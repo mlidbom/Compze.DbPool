@@ -1,8 +1,8 @@
 ﻿using System.Data;
 
-namespace Composable.Testing.Databases
+namespace Composable.Persistence.SqlServer.Testing.Databases
 {
-    static class DatabaseHelpers
+    static class SqlServerDatabaseHelpers
     {
         static readonly string DropAllObjectsStatement = @"
 
