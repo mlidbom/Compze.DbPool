@@ -5,15 +5,15 @@ using System.Threading;
 using System.Transactions;
 using Composable.Contracts;
 using Composable.Logging;
-using Composable.Persistence;
+using Composable.Persistence.SqlServer.Configuration;
+using Composable.Persistence.SqlServer.SystemExtensions;
 using Composable.System;
 using Composable.System.Configuration;
-using Composable.System.Data.SqlClient;
 using Composable.System.Threading;
 using Composable.System.Threading.ResourceAccess;
 using Composable.System.Transactions;
 
-namespace Composable.Testing.Databases
+namespace Composable.Persistence.SqlServer.Testing.Databases
 {
     sealed partial class SqlServerDatabasePool : StrictlyManagedResourceBase<SqlServerDatabasePool>
     {
@@ -47,7 +47,7 @@ namespace Composable.Testing.Databases
 
                 var composableDatabasePoolMasterConnectionstringName = "COMPOSABLE_DATABASE_POOL_MASTER_CONNECTIONSTRING";
                 var masterConnectionString = Environment.GetEnvironmentVariable(composableDatabasePoolMasterConnectionstringName);
-                _masterConnectionString = masterConnectionString ?? new ConfigurationSqlConnectionProviderSource(_configurationParameterProvider).GetConnectionProvider(composableDatabasePoolMasterConnectionstringName).ConnectionString;
+                _masterConnectionString = masterConnectionString ?? new ConfigurationSqlServerConnectionProviderSource(_configurationParameterProvider).GetConnectionProvider(composableDatabasePoolMasterConnectionstringName).ConnectionString;
 
                 _masterConnectionString = _masterConnectionString.Replace("\\", "_");
 
@@ -75,7 +75,7 @@ namespace Composable.Testing.Databases
 
         public void SetLogLevel(LogLevel logLevel) => _guard.Update(() => _log = _log.WithLogLevel(logLevel));
 
-        public ISqlConnectionProvider ConnectionProviderFor(string reservationName) => new LazySqlServerConnectionProvider(() => ConnectionStringFor(reservationName));
+        public ISqlServerConnectionProvider ConnectionProviderFor(string reservationName) => new LazySqlServerConnectionProvider(() => ConnectionStringFor(reservationName));
 
         string ConnectionStringFor(string reservationName) => _guard.Update(() =>
         {
