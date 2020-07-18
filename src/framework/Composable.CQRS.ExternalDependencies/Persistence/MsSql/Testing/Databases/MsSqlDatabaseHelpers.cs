@@ -1,10 +1,11 @@
 ﻿using System.Data;
+using System.Data.SqlClient;
 
-namespace Composable.Persistence.SqlServer.Testing.Databases
+namespace Composable.Persistence.MsSql.Testing.Databases
 {
-    static class SqlServerDatabaseHelpers
+    static class MsSqlDatabaseHelpers
     {
-        static readonly string DropAllObjectsStatement = @"
+        const string DropAllObjectsStatement = @"
 
 DECLARE @statements nvarchar(max)
 
@@ -33,7 +34,7 @@ FROM (SELECT CASE
 execute sp_executesql @statements
 ";
 
-        internal static readonly string SetReadCommittedSnapshotOnStatement = @"
+        internal const string SetReadCommittedSnapshotOnStatement = @"
 declare @databaseName varchar(1000)
 select @databaseName = DB_NAME()
 declare @sql nvarchar(500)
@@ -47,7 +48,7 @@ exec sp_executesql @sql";
             cmd.ExecuteNonQuery();
         }
 
-        internal static void DropAllObjectsAndSetReadCommittedSnapshotIsolationLevel(this IDbConnection connection)
+        internal static void DropAllObjectsAndSetReadCommittedSnapshotIsolationLevel(this SqlConnection connection)
         {
             using var cmd = connection.CreateCommand();
             cmd.CommandText = DropAllObjectsStatement + SetReadCommittedSnapshotOnStatement;
