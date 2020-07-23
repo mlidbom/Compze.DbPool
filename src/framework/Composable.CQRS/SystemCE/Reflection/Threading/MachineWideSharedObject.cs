@@ -5,10 +5,10 @@ using System.IO.MemoryMappedFiles;
 using Composable.Contracts;
 using Composable.Persistence;
 using Composable.Serialization;
-using Composable.System.Collections;
-using Composable.System.Threading.ResourceAccess;
+using Composable.SystemCE.Collections;
+using Composable.SystemCE.Reflection.Threading.ResourceAccess;
 
-namespace Composable.System.Threading
+namespace Composable.SystemCE.Reflection.Threading
 {
     class MachineWideSharedObject
     {

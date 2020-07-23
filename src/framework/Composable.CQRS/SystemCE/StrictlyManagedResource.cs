@@ -1,11 +1,11 @@
 ﻿using System;
 using System.Diagnostics;
 using Composable.Logging;
-using Composable.System.Configuration;
-using Composable.System.Linq;
-using Composable.System.Reflection;
+using Composable.SystemCE.Configuration;
+using Composable.SystemCE.Linq;
+using Composable.SystemCE.Reflection;
 
-namespace Composable.System
+namespace Composable.SystemCE
 {
     static class StrictlyManagedResources
     {
