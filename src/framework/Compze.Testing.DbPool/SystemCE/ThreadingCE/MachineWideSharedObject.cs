@@ -1,21 +1,19 @@
-﻿    using System;
-    using System.IO;
-    using System.Text;
-    using Compze.Contracts;
-    using Compze.Functional;
-    using Compze.Persistence;
-    using Compze.Serialization;
-    using Compze.SystemCE.LinqCE;
-    using Newtonsoft.Json;
+﻿using System.Text;
+using Compze.Serialization;
+using Compze.Utilities.Contracts;
+using Compze.Utilities.Functional;
+using Compze.Utilities.SystemCE;
+using Compze.Utilities.SystemCE.LinqCE;
+using Newtonsoft.Json;
 
-    namespace Compze.SystemCE.ThreadingCE;
+namespace Compze.Testing.DbPool.SystemCE.ThreadingCE;
 
-    class MachineWideSharedObject
+    public class MachineWideSharedObject
     {
        protected static readonly string DataFolder = CompzeTempFolder.EnsureFolderExists("SharedFiles");
     }
 
-    class MachineWideSharedObject<TObject> : MachineWideSharedObject, IDisposable where TObject : new()
+    public sealed class MachineWideSharedObject<TObject> : MachineWideSharedObject, IDisposable where TObject : new()
     {
        class ReferenceCountingWrapper
        {

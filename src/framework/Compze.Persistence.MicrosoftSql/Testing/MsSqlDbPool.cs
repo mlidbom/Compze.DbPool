@@ -1,9 +1,9 @@
-﻿using System;
-using Compze.Persistence.MsSql.SystemExtensions;
-using Compze.Persistence.MsSql.Testing.Databases;
+using Compze.Persistence.MicrosoftSql.Infrastructure;
+using Compze.Persistence.MicrosoftSql.Testing.Databases;
+using Compze.Testing.DbPool;
 using Microsoft.Data.SqlClient;
 
-namespace Compze.Testing.Persistence.MsSql;
+namespace Compze.Persistence.MicrosoftSql.Testing;
 
 class MsSqlDbPool : DbPool
 {
