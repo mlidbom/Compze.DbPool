@@ -1,8 +1,8 @@
 using System;
-using Compze.Persistence.Common.Abstractions;
-using Compze.Persistence.MicrosoftSql.Infrastructure;
-using Compze.Persistence.MySql.Infrastructure.SystemExtensions;
-using Compze.Persistence.PostgreSql.Infrastructure;
+using Compze.Sql.Common.Abstractions;
+using Compze.Sql.MicrosoftSql.Infrastructure;
+using Compze.Sql.MySql.Infrastructure.SystemExtensions;
+using Compze.Sql.PostgreSql.Infrastructure;
 using Compze.Tessaging.Hosting.Testing;
 using Compze.Tests.Infrastructure;
 using Compze.Utilities.Testing.DbPool;
@@ -12,30 +12,30 @@ using Compze.Utilities.Testing.DbPool.PostgreSql;
 using Compze.Wiring;
 using Compze.Tests.Infrastructure.NUnit;
 
-namespace Compze.Tests.Integration.Internals.Testing.Persistence;
+namespace Compze.Tests.Integration.Internals.Testing.Sql;
 
 public abstract class DbPoolTest(string pluggableComponentsCombination) : DuplicateByPluggableComponentTest(pluggableComponentsCombination)
 {
    public static DbPool CreatePool() =>
-      TestEnv.PersistenceLayer.Current switch
+      TestEnv.SqlLayer.Current switch
       {
-         PersistenceLayer.MicrosoftSqlServer => new MsSqlDbPool(),
-         PersistenceLayer.MySql => new MySqlDbPool(),
-         PersistenceLayer.PostgreSql => new PgSqlDbPool(),
+         SqlLayer.MicrosoftSqlServer => new MsSqlDbPool(),
+         SqlLayer.MySql => new MySqlDbPool(),
+         SqlLayer.PostgreSql => new PgSqlDbPool(),
          _ => throw new ArgumentOutOfRangeException()
       };
 
    internal static void UseConnection(string connectionString, DbPool pool, Action<ICompzeDbConnection> func)
    {
-      switch(TestEnv.PersistenceLayer.Current)
+      switch(TestEnv.SqlLayer.Current)
       {
-         case PersistenceLayer.MicrosoftSqlServer:
+         case SqlLayer.MicrosoftSqlServer:
             UseMsSqlConnection(pool.ConnectionStringFor(connectionString), func);
             break;
-         case PersistenceLayer.PostgreSql:
+         case SqlLayer.PostgreSql:
             UsePgSqlConnection(pool.ConnectionStringFor(connectionString), func);
             break;
-         case PersistenceLayer.MySql:
+         case SqlLayer.MySql:
             UseMySqlConnection(pool.ConnectionStringFor(connectionString), func);
             break;
          default:
