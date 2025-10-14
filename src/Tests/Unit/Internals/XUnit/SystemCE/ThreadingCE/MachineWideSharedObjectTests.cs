@@ -9,21 +9,23 @@ using Compze.Utilities.Testing.DbPool.SystemCE.ThreadingCE;
 using FluentAssertions;
 using FluentAssertions.Extensions;
 using JetBrains.Annotations;
-using NUnit.Framework;
-using Compze.Tests.Infrastructure.NUnit;
+using Xunit;
+using Compze.Tests.Infrastructure.XUnit;
+using Compze.Tests.Infrastructure.XUnit.TestFrameworkExtensions;
+using Compze.Utilities.Threading.TasksCE;
 
 // ReSharper disable ImplicitlyCapturedClosure
 
-namespace Compze.Tests.Unit.Internals.SystemCE.ThreadingCE;
+namespace Compze.Tests.Unit.Internals.XUnit.SystemCE.ThreadingCE;
 
 [UsedImplicitly] public class SharedObject
 {
    public string Name { get; set; } = "Default";
 }
 
-[TestFixture] public class MachineWideSharedObjectTests : NUnitTestBase
+ public class MachineWideSharedObjectTests : XUnitTestBase
 {
-   [Test] public void Create()
+   [XFact] public void Create()
    {
       var name = Guid.NewGuid().ToString();
       using var shared = MachineWideSharedObject<SharedObject>.For(name);
@@ -32,7 +34,7 @@ namespace Compze.Tests.Unit.Internals.SystemCE.ThreadingCE;
       test.Name.Should().Be("Default");
    }
 
-   [Test] public void Create_update_and_get()
+   [XFact] public void Create_update_and_get()
    {
       var name = Guid.NewGuid().ToString();
       using var shared = MachineWideSharedObject<SharedObject>.For(name);
@@ -49,7 +51,7 @@ namespace Compze.Tests.Unit.Internals.SystemCE.ThreadingCE;
       value.Name.Should().Be("Updated");
    }
 
-   [Test] public void Two_instances_with_same_name_share_data()
+   [XFact] public void Two_instances_with_same_name_share_data()
    {
       var name = Guid.NewGuid().ToString();
       using var shared1 = MachineWideSharedObject<SharedObject>.For(name);
@@ -70,7 +72,7 @@ namespace Compze.Tests.Unit.Internals.SystemCE.ThreadingCE;
       test1.Name.Should().Be("Updated");
    }
 
-   [Test] public void Non_persistent_Once_all_instance_are_disposed_data_is_gone()
+   [XFact] public void Non_persistent_Once_all_instance_are_disposed_data_is_gone()
    {
       var name = Guid.NewGuid().ToString();
       MachineWideSharedObject<SharedObject> shared2;
@@ -90,7 +92,7 @@ namespace Compze.Tests.Unit.Internals.SystemCE.ThreadingCE;
       }
    }
 
-   [Test] public void Persistent_Once_all_instance_are_disposed_data_is_retained()
+   [XFact] public void Persistent_Once_all_instance_are_disposed_data_is_retained()
    {
       const string name = "40BD77DF-7C32-4B28-9A49-DA2CE202CC4F";
       var newName = Guid.NewGuid().ToString();
@@ -111,7 +113,7 @@ namespace Compze.Tests.Unit.Internals.SystemCE.ThreadingCE;
       }
    }
 
-   [Test] public async Task Update_blocks_GetCopy_and_Update_from_both_same_and_other_instances()
+   [XFact] public async Task Update_blocks_GetCopy_and_Update_from_both_same_and_other_instances()
    {
       var timeout = 1.Seconds();
       var updateGate = ThreadGate.CreateClosedWithTimeout(timeout);
@@ -132,11 +134,11 @@ namespace Compze.Tests.Unit.Internals.SystemCE.ThreadingCE;
       using var shared2 = MachineWideSharedObject<SharedObject>.For(name);
       // ReSharper disable AccessToDisposedClosure
       var tasks = Task.WhenAll(
-         Task.Run(() => shared1.Update(_ => { updateGate.AwaitPassThrough(); })),
-         Task.Run(() => conflictingUpdateSectionSameInstance.Execute(() => shared1.Update(_ => {}))),
-         Task.Run(() => conflictingGetCopySectionSameInstance.Execute(() => shared1.GetCopy())),
-         Task.Run(() => conflictingUpdateSectionOtherInstance.Execute(() => shared2.Update(_ => {}))),
-         Task.Run(() => conflictingGetCopySectionOtherInstance.Execute(() => shared2.GetCopy())));
+         TaskCE.Run(() => shared1.Update(_ => { updateGate.AwaitPassThrough(); })),
+         TaskCE.Run(() => conflictingUpdateSectionSameInstance.Execute(() => shared1.Update(_ => {}))),
+         TaskCE.Run(() => conflictingGetCopySectionSameInstance.Execute(() => shared1.GetCopy())),
+         TaskCE.Run(() => conflictingUpdateSectionOtherInstance.Execute(() => shared2.Update(_ => {}))),
+         TaskCE.Run(() => conflictingGetCopySectionOtherInstance.Execute(() => shared2.GetCopy())));
 
       updateGate.AwaitQueueLengthEqualTo(1);
       conflictingSections.ForEach(section =>
