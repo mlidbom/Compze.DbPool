@@ -1,14 +1,14 @@
 using System;
 using Compze.Tests.Common.Testing.Sql;
 using Compze.Tests.Infrastructure.XUnit.PluggableComponents;
-using Compze.Tests.Unit.Internals.XUnit;
+using Compze.Tests.Unit.Internals;
 using Compze.Utilities.Functional;
 using Compze.Utilities.SystemCE;
 using FluentAssertions;
 using Xunit;
 using static FluentAssertions.FluentActions;
 
-namespace Compze.Tests.Integration.XUnit.Testing.Sql;
+namespace Compze.Tests.Integration.Testing.Sql;
 
 [Collection(nameof(NonParallelCollection))]
 public class If_not_disposed_ : DbPoolTestBase

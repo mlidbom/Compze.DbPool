@@ -5,7 +5,7 @@ using Compze.Tests.Infrastructure.XUnit.PluggableComponents;
 using Compze.Wiring;
 using FluentAssertions;
 
-namespace Compze.Tests.Integration.XUnit.Testing.Sql;
+namespace Compze.Tests.Integration.Testing.Sql;
 
 public class After_Creating_Two_Dbs_Named_DB1_And_DB2 : DbPoolTestBase
 {

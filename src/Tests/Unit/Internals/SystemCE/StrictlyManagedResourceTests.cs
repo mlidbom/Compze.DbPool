@@ -9,7 +9,7 @@ using static FluentAssertions.FluentActions;
 using Compze.Tests.Infrastructure.XUnit;
 using Compze.Tests.Infrastructure.XUnit.TestFrameworkExtensions;
 
-namespace Compze.Tests.Unit.Internals.XUnit.SystemCE;
+namespace Compze.Tests.Unit.Internals.SystemCE;
 
 [Collection(nameof(NonParallelCollection))]
 public class StrictlyManagedResourceTests : XUnitTestBase

@@ -7,7 +7,7 @@ using Compze.Utilities.SystemCE;
 using Compze.Utilities.Testing.DbPool.SystemCE.ThreadingCE;
 using FluentAssertions;
 
-namespace Compze.Tests.Performance.Internals.XUnit.SystemCE.ThreadingCE;
+namespace Compze.Tests.Performance.Internals.SystemCE.ThreadingCE;
 
 [Performance]
 public class MachineWideSharedObjectPerformanceTests : UniversalTestBase

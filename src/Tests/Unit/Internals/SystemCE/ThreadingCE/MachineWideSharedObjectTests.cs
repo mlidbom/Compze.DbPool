@@ -14,7 +14,7 @@ using Compze.Utilities.Threading.TasksCE;
 
 // ReSharper disable ImplicitlyCapturedClosure
 
-namespace Compze.Tests.Unit.Internals.XUnit.SystemCE.ThreadingCE;
+namespace Compze.Tests.Unit.Internals.SystemCE.ThreadingCE;
 
 [UsedImplicitly] public class SharedObject
 {

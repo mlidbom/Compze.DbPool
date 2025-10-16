@@ -11,7 +11,7 @@ using Compze.Utilities.Logging;
 using Compze.Utilities.SystemCE;
 using Compze.Wiring;
 
-namespace Compze.Tests.Performance.Internals.XUnit.ExternalDependencies.DatabasePoolTests;
+namespace Compze.Tests.Performance.Internals.ExternalDependencies.DatabasePoolTests;
 
 public class DbPoolPerformanceTests : DbPoolTestBase
 {
