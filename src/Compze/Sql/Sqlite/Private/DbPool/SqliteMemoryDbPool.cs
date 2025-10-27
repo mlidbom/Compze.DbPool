@@ -6,27 +6,16 @@ using Compze.Utilities.SystemCE.LinqCE;
 using Compze.Utilities.Threading.ResourceAccess;
 using Microsoft.Data.Sqlite;
 
-namespace Compze.Sql.Sqlite.DbPool;
-
-static class SqliteMemoryDbPoolRegistrar
-{
-   public static IComponentRegistrar SqliteMemoryDbPoolSqlLayerIfNotAlreadyRegistered(this IComponentRegistrar registrar) =>
-      SqliteMemoryDbPoolSqlLayer.RegisterWith(registrar);
-}
+namespace Compze.Sql.Sqlite.Private.DbPool;
 
 class SqliteMemoryDbPoolSqlLayer : IDbPoolSqlLayer
 {
-   internal static IComponentRegistrar RegisterWith(IComponentRegistrar registrar)
-   {
-      if(registrar.Container().IsRegistered<IDbPoolSqlLayer>())
-         return registrar;
+   internal static IComponentRegistrar RegisterWith(IComponentRegistrar registrar) =>
+      registrar.Register(Singleton.For<IDbPoolSqlLayer>()
+                                  .CreatedBy(() => new SqliteMemoryDbPoolSqlLayer())
+                                  .DelegateToParentServiceLocatorWhenCloning());
 
-      return registrar.Register(Singleton.For<IDbPoolSqlLayer>()
-                                         .CreatedBy(() => new SqliteMemoryDbPoolSqlLayer())
-                                         .DelegateToParentServiceLocatorWhenCloning());
-   }
-
-   // Keep one connection open per database to prtevent the in-memory database from disappearing when the last connection is closed
+   // Keep one connection open per database to prevent the in-memory database from disappearing when the last connection is closed
    readonly IThreadShared<IDictionary<string, SqliteConnection>> _keepInMemoryDatabaseAliveConnections = IThreadShared.WithDefaultTimeout(new Dictionary<string, SqliteConnection>());
 
    public string ConnectionStringFor(DbPoolDatabase db)

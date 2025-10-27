@@ -8,25 +8,14 @@ using Compze.Utilities.DependencyInjection;
 using Compze.Utilities.DependencyInjection.Abstractions;
 using Microsoft.Data.Sqlite;
 
-namespace Compze.Sql.Sqlite.DbPool;
-
-static class SqliteDbPoolRegistrar
-{
-   public static IComponentRegistrar SqliteDbPoolSqlLayerIfNotAlreadyRegistered(this IComponentRegistrar registrar) =>
-      SqliteDbPoolSqlLayer.RegisterWith(registrar);
-}
+namespace Compze.Sql.Sqlite.Private.DbPool;
 
 class SqliteDbPoolSqlLayer : IDbPoolSqlLayer
 {
-   internal static IComponentRegistrar RegisterWith(IComponentRegistrar registrar)
-   {
-      if(registrar.Container().IsRegistered<IDbPoolSqlLayer>())
-         return registrar;
-
-      return registrar.Register(Singleton.For<IDbPoolSqlLayer>()
-                                         .CreatedBy(() => new SqliteDbPoolSqlLayer())
-                                         .DelegateToParentServiceLocatorWhenCloning());
-   }
+   internal static IComponentRegistrar RegisterWith(IComponentRegistrar registrar) =>
+      registrar.Register(Singleton.For<IDbPoolSqlLayer>()
+                                  .CreatedBy(() => new SqliteDbPoolSqlLayer())
+                                  .DelegateToParentServiceLocatorWhenCloning());
 
    readonly string _baseDirectory;
 

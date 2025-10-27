@@ -1,34 +1,17 @@
 using System;
 using Compze.Sql.Common.DbPool;
-using Compze.Sql.MicrosoftSql.DbPool.Databases;
 using Compze.Utilities.DependencyInjection;
 using Compze.Utilities.DependencyInjection.Abstractions;
 using Microsoft.Data.SqlClient;
 
-namespace Compze.Sql.MicrosoftSql.DbPool;
-
-static class MicrosoftSqlDbPoolRegistrar
-{
-   public static IComponentRegistrar MicrosoftSqlDbPoolSqlLayerAndConnectionFactory(this IComponentRegistrar registrar, string connectionStringName)
-   {
-      return registrar.MsSqlDbPoolSqlLayerIfNotAlreadyRegistered();
-   }
-
-   public static IComponentRegistrar MsSqlDbPoolSqlLayerIfNotAlreadyRegistered(this IComponentRegistrar registrar) =>
-      MsSqlDbPoolSqlLayer.RegisterWith(registrar);
-}
+namespace Compze.Sql.MicrosoftSql.Private.DbPool;
 
 class MsSqlDbPoolSqlLayer : IDbPoolSqlLayer
 {
-   internal static IComponentRegistrar RegisterWith(IComponentRegistrar registrar)
-   {
-      if(registrar.Container().IsRegistered<IDbPoolSqlLayer>())
-         return registrar;
-
-      return registrar.Register(Singleton.For<IDbPoolSqlLayer>()
-                                         .CreatedBy(() => new MsSqlDbPoolSqlLayer())
-                                         .DelegateToParentServiceLocatorWhenCloning());
-   }
+   internal static IComponentRegistrar RegisterWith(IComponentRegistrar registrar) =>
+      registrar.Register(Singleton.For<IDbPoolSqlLayer>()
+                                  .CreatedBy(() => new MsSqlDbPoolSqlLayer())
+                                  .DelegateToParentServiceLocatorWhenCloning());
 
    readonly string _masterConnectionString;
    readonly IMsSqlConnectionPool _masterConnectionPool;
