@@ -1,4 +1,4 @@
-namespace Compze.Core.Serialization.Internal.DbPool;
+namespace Compze.Utilities.SystemCE.ThreadingCE.ResourceAccess;
 
 interface ISharedObjectSerializer
 {
