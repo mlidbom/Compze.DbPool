@@ -1,9 +1,9 @@
 using System.Text;
 using Compze.Threading;
 using Compze.Threading.ResourceAccess;
-using Compze.Utilities.SystemCE.IOCE;
+using Compze.Internals.SystemCE.IOCE;
 
-namespace Compze.Utilities.SystemCE.ThreadingCE.ResourceAccess;
+namespace Compze.Internals.SystemCE.ThreadingCE.ResourceAccess;
 
 public abstract class MachineWideSharedObject
 {
