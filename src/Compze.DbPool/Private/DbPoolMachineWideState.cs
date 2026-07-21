@@ -1,10 +1,10 @@
-using Compze.DbPool.MachineWideState;
+using Compze.DbPool.Private.MachineWideState;
 using Compze.InterprocessObject;
 using Compze.Internals.SystemCE;
 using Compze.Internals.SystemCE.IOCE;
 using Compze.Threading;
 
-namespace Compze.DbPool;
+namespace Compze.DbPool.Private;
 
 class DbPoolMachineWideState
 {

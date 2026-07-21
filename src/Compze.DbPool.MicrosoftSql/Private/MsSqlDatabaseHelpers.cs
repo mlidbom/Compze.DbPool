@@ -1,6 +1,6 @@
 using Compze.Internals.Sql.MicrosoftSql;
 
-namespace Compze.DbPool.MicrosoftSql;
+namespace Compze.DbPool.MicrosoftSql.Private;
 
 static class MsSqlDatabaseHelpers
 {

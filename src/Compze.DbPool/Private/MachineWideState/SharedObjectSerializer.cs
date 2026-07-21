@@ -2,7 +2,7 @@ using Compze.Contracts;
 using Compze.InterprocessObject;
 using MemoryPack;
 
-namespace Compze.DbPool.MachineWideState;
+namespace Compze.DbPool.Private.MachineWideState;
 
 class MemoryPackDbPoolStateSerializer : IInterprocessObjectSerializer<DbPoolState>
 {

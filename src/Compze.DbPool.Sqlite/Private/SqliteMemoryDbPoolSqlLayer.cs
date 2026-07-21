@@ -4,7 +4,7 @@ using Compze.Internals.SystemCE.LinqCE;
 using Compze.Threading.ResourceAccess;
 using Microsoft.Data.Sqlite;
 
-namespace Compze.DbPool.Sqlite;
+namespace Compze.DbPool.Sqlite.Private;
 
 class SqliteMemoryDbPoolSqlLayer : IDbPoolSqlLayer
 {

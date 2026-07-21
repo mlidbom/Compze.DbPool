@@ -3,7 +3,7 @@ using Compze.DependencyInjection;
 using Compze.DependencyInjection.Abstractions;
 using Microsoft.Data.SqlClient;
 
-namespace Compze.DbPool.MicrosoftSql;
+namespace Compze.DbPool.MicrosoftSql.Private;
 
 class MsSqlDbPoolSqlLayer : IDbPoolSqlLayer
 {
