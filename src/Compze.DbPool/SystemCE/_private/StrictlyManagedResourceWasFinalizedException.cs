@@ -1,7 +1,7 @@
 using Compze.Internals.SystemCE;
 using Compze.Internals.SystemCE.ReflectionCE;
 
-namespace Compze.DbPool.SystemCE.Private;
+namespace Compze.DbPool.SystemCE._private;
 
 ///<summary><see cref="IStrictlyManagedResource"/></summary>
 class StrictlyManagedResourceWasFinalizedException(Type instanceType, string? reservationCallStack) : Exception(FormatTessage(instanceType, reservationCallStack))

@@ -8,7 +8,7 @@ using Npgsql;
 
 #pragma warning disable CA1308 // Normalize strings to uppercase
 
-namespace Compze.DbPool.PostgreSql.Private;
+namespace Compze.DbPool.PostgreSql._private;
 
 sealed class PgSqlDbPoolSqlLayer : IDbPoolSqlLayer
 {

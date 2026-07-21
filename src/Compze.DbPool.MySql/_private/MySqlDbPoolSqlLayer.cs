@@ -5,7 +5,7 @@ using Compze.DependencyInjection.Abstractions;
 using Compze.Threading.ResourceAccess;
 using MySqlConnector;
 
-namespace Compze.DbPool.MySql.Private;
+namespace Compze.DbPool.MySql._private;
 
 sealed class MySqlDbPoolSqlLayer : IDbPoolSqlLayer
 {
