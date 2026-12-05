@@ -15,7 +15,8 @@ function C-Update-InstalledDbPoolService {
     file there, as through Invoke-Command -FilePath, and call the function in the same script block.
 
     .PARAMETER Version
-    The version of the NuGet package Compze.DbPool.Service to update to, such as 0.3.4-alpha.
+    The version of the NuGet package Compze.DbPool.Service to update to, such as 0.3.4-alpha: a later one, or an earlier one, to
+    put back a release that turned out broken.
 
     .PARAMETER PatienceWithClients
     How long to wait for the last client to go before giving up, changing nothing.
@@ -46,7 +47,7 @@ function C-Update-InstalledDbPoolService {
     try {
         # An array passed as a variable reaches dotnet as one argument each: splatting a one-element array, as @('-g'), passed 'g'.
         [string[]]$whereItIsInstalled = if ($installed.ToolFolder -eq (Join-Path $HOME '.dotnet\tools')) { '-g' } else { '--tool-path', $installed.ToolFolder }
-        $arguments = @('tool', 'update') + $whereItIsInstalled + @('Compze.DbPool.Service', '--version', $Version)
+        $arguments = @('tool', 'update') + $whereItIsInstalled + @('Compze.DbPool.Service', '--version', $Version, '--allow-downgrade')
         $output = dotnet $arguments 2>&1
         if ($LASTEXITCODE -ne 0) { Write-Error "Updating the tool failed, so the service runs the version it ran before: $output" }
     } finally {

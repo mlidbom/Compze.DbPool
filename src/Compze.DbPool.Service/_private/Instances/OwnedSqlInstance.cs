@@ -362,9 +362,21 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
    /// <paramref name="returnedBy"/> returned, or an earlier ownership left when it is null, and logs it as a warning, naming them and the<br/>
    /// reservation: so that the service can empty the database and lend it again. The sessions' locks would keep that waiting, and their<br/>
    /// connections would go on using a database lent to another pool. A connection that sits idle in a client's pool holds none, and stays.</summary>
+   ///<remarks>A failure to end them is logged, and the database's check or reset goes on, as it did before the service ended any: it may then<br/>
+   /// wait for the locks, but a database is no worse for a session that couldn't be ended.</remarks>
    async Task EndTheSessionsStillHoldingLocksInAsync(string databaseName, string? returnedBy)
    {
-      var ended = await _instance.EndTheSessionsHoldingLocksInAsync(databaseName, _stopping.Token).caf();
+      IReadOnlyList<string> ended;
+      try
+      {
+         ended = await _instance.EndTheSessionsHoldingLocksInAsync(databaseName, _stopping.Token).caf();
+      }
+      catch(DbException failed) when(!_stopping.IsCancellationRequested) //The guard around a step its database's check or reset goes on without: the failure is logged.
+      {
+         ServiceLog.Error(failed, $"Ending the sessions still holding locks in {databaseName} failed. Its check or reset goes on, and may wait for their locks.");
+         return;
+      }
+
       if(ended.Count == 0) return;
       var cameBackFrom = returnedBy is null ? "came back from an earlier ownership of the instance" : $"was returned by the reservation '{returnedBy}'";
       ServiceLog.Warning($"{databaseName} {cameBackFrom} while {ended.Count} session(s) still held locks in it. The service ended them, to empty the database and lend it again: {string.Join("; ", ended)}. Whoever returned a database it still uses has a bug.");

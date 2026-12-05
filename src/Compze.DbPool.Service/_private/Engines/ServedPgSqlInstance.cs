@@ -46,14 +46,28 @@ sealed class ServedPgSqlInstance : ServedSqlInstance
    }
 
    ///<remarks>Each lock a session holds in a database names the database: an advisory lock the database it was taken in, a lock of a<br/>
-   /// transaction the database of the table or row it locks.</remarks>
-   protected override string SqlThatSelectsTheSessionsHoldingLocksIn(string databaseName) => $"""
+   /// transaction the database of the table or row it locks. A session whose <c>backend_type</c> is other than <c>client backend</c> is one of<br/>
+   /// the server's own, such as an autovacuum worker.</remarks>
+   protected override string SqlThatSelectsTheUserSessionsHoldingLocksIn(string databaseName) => $"""
       SELECT DISTINCT activity.pid, activity.application_name, COALESCE(host(activity.client_addr), 'a local socket of the server')
       FROM pg_locks locks JOIN pg_stat_activity activity ON activity.pid = locks.pid
-      WHERE locks.database = (SELECT oid FROM pg_database WHERE datname = '{databaseName}') AND locks.pid <> pg_backend_pid()
+      WHERE {LocksOfTheDatabase(databaseName)} AND locks.pid <> pg_backend_pid() AND activity.backend_type = 'client backend'
       """;
 
-   protected override string SqlThatEndsTheSession(long sessionId) => $"SELECT pg_terminate_backend({sessionId})";
+   ///<remarks>The check and the termination are one statement, the check first, so that the process it ends is the one that holds the lock:<br/>
+   /// one with the same id that holds no lock in the database is a new one. <c>pg_terminate_backend</c> of a process that ended meanwhile<br/>
+   /// returns false.</remarks>
+   internal override async Task<bool> TryToEndTheSessionIfItStillHoldsALockInAsync(long sessionId, string databaseName, CancellationToken cancellationToken) =>
+      await ScalarOnMasterAsync($"""
+                                WITH still_holding AS MATERIALIZED (
+                                   SELECT activity.pid FROM pg_stat_activity activity
+                                   WHERE activity.pid = {sessionId} AND activity.backend_type = 'client backend'
+                                     AND EXISTS (SELECT 1 FROM pg_locks locks WHERE locks.pid = activity.pid AND {LocksOfTheDatabase(databaseName)}))
+                                SELECT count(*) FROM still_holding WHERE pg_terminate_backend(still_holding.pid)
+                                """, cancellationToken).caf() == 1;
+
+   ///<summary>The locks of <c>pg_locks</c>, as <c>locks</c>, that a session holds in the database <paramref name="databaseName"/>.</summary>
+   static string LocksOfTheDatabase(string databaseName) => $"locks.database = (SELECT oid FROM pg_database WHERE datname = '{databaseName}')";
 
    internal override string ConnectionStringFor(string databaseName) =>
       new NpgsqlConnectionStringBuilder(MasterConnectionString) { Database = databaseName, MinPoolSize = 1, ConnectionIdleLifetime = 10 }.ConnectionString;
