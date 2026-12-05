@@ -39,8 +39,8 @@ A merge to main that changes a package is released, as in Compze:
    each package. All seven packages are released at that version, whatever changed.
 2. **Verify:** zero warnings; the specifications on all five layers; a CI run of the commit.
 3. **The go:** send `compze-owner-rep` the SHA and the evidence. On its go, fast-forward main to the SHA, push main, then
-   push the tag `v<version>` on it. That tag starts `.github/workflows/publish.yml`, which runs the specifications again,
-   publishes to the shared feed and nuget.org, and makes the GitHub release.
+   push the tag `v<version>` on it. That tag starts `.github/workflows/publish.yml`, which checks that a CI run of the commit
+   passed, publishes to the shared feed and nuget.org, and makes the GitHub release once the shared feed serves the version.
 4. **Follow it:** tell `compze-owner-rep` when the shared feed serves the version and when nuget.org has it. The release
    is done then; `prune` is for nobody to wait for. Then upgrade the services of Magnus's machines if the service
    changed, and tell `compze-owner-rep`: Compze's CI runs the service at the version `.config/dotnet-tools.json` pins in

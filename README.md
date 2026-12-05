@@ -30,9 +30,9 @@ DbPool service.
 
 ## Releasing
 
-All seven packages are released together, at the version in `Directory.Build.props`, by pushing the tag `v<version>`:
-`.github/workflows/publish.yml` runs the specifications on every SQL layer, then publishes to the shared feed,
-nuget.deskmancer.com, and to nuget.org, with that version's section of `CHANGELOG.md` as the GitHub release's notes.
+All seven packages are released together, at the version in `Directory.Build.props`, by pushing the tag `v<version>` on a
+commit whose CI run passed: `.github/workflows/publish.yml` publishes them to the shared feed, nuget.deskmancer.com, and to
+nuget.org, with that version's section of `CHANGELOG.md` as the GitHub release's notes.
 
 ## License
 

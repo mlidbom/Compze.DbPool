@@ -1,7 +1,7 @@
-# Publishes a release of the DbPool family when its tag, v<version>, is pushed: the specifications on every SQL layer first,
-# then the seven packages to the shared feed and to nuget.org, and a GitHub release with that version's section of
-# CHANGELOG.md. The release is done when nuget.org has it; prune, which then takes those versions off the shared feed, is
-# for nobody to wait for.
+# Publishes a release of the DbPool family when its tag, v<version>, is pushed on a commit whose CI run passed: the seven
+# packages to the shared feed and to nuget.org, and a GitHub release with that version's section of CHANGELOG.md once the
+# shared feed serves them. Nothing waits for nuget.org; prune, which takes the versions off the shared feed once nuget.org
+# serves them, is for nobody to wait for either.
 name: Publish
 
 on:
@@ -20,11 +20,25 @@ env:
   DOTNET_NOLOGO: "true"
 
 jobs:
-  build-and-test:
-    uses: ./.github/workflows/build-and-test.yml
+  # The release's go is given on a commit whose CI run passed, the specifications on every SQL layer: this checks that one
+  # did, rather than running them all again.
+  ci-passed:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    steps:
+      - name: Require a passed CI run of the tagged commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          passed=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --commit "$GITHUB_SHA" --status success --json databaseId --jq 'length')
+          if [ "$passed" -eq 0 ]; then
+            echo "::error::No CI run of $GITHUB_SHA has passed: run ci.yml on it, then push the tag again."
+            exit 1
+          fi
 
   pack:
-    needs: build-and-test
+    needs: ci-passed
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
@@ -81,11 +95,34 @@ jobs:
     secrets:
       deploy-key: ${{ secrets.NUGET_FEED_DEPLOY_KEY }}
 
+  # Once the shared feed serves the release, consumers can restore it: the GitHub release says so then, not after nuget.org.
+  github-release:
+    needs: [pack, shared-feed]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.pack.outputs.artifact }}
+          path: release
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.pack.outputs.artifact }}-symbols-and-notes
+          path: release
+
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.pack.outputs.version }}
+        run: |
+          prerelease=$([[ "$VERSION" == *-* ]] && echo --prerelease || true)
+          gh release create "$GITHUB_REF_NAME" release/*.nupkg --repo "$GITHUB_REPOSITORY" --title "$VERSION" --notes-file release/release-notes.md $prerelease
+
   nuget-org:
     needs: pack
     runs-on: ubuntu-latest
     permissions:
-      contents: write
       id-token: write  # lets the nuget.org Trusted Publishing step request the GitHub OIDC token that nuget.org exchanges for a short-lived API key
     steps:
       # Into one folder, where dotnet nuget push finds each .nupkg's .snupkg beside it.
@@ -110,14 +147,6 @@ jobs:
       # Skipping duplicates lets a rerun of this job finish a release that a failure interrupted.
       - name: Push to nuget.org
         run: dotnet nuget push "release/*.nupkg" --api-key "${{ steps.nuget-login.outputs.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json --skip-duplicate
-
-      - name: Create the GitHub release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ needs.pack.outputs.version }}
-        run: |
-          prerelease=$([[ "$VERSION" == *-* ]] && echo --prerelease || true)
-          gh release create "$GITHUB_REF_NAME" release/*.nupkg --repo "$GITHUB_REPOSITORY" --title "$VERSION" --notes-file release/release-notes.md $prerelease
 
   prune:
     needs: [pack, shared-feed, nuget-org]

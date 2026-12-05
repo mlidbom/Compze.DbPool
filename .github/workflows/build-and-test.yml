@@ -1,6 +1,6 @@
 # Builds Compze.DbPool.slnx and runs DbPool's specifications on each SQL layer, a job each: the five on Linux, with the job's
 # database server in a service container, and the two SQLite layers on Windows too. ci.yml runs it for main and pull
-# requests, and publish.yml before it publishes a release.
+# requests.
 name: Build and test
 
 on:
