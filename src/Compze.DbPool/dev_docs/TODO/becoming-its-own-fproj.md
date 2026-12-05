@@ -175,6 +175,12 @@ From `compze-owner-rep`, Magnus on topic `54e2094d5a4e4b208d4352eb8eeab117`, the
   the database back, then empties it and lends it again. Idle pooled connections hold no locks, so none is touched.
 - **Compze, beside it:** the memory image store's message for a missing holder row names the second cause, a holder
   row dropped with the tables. After the move these are two releases, one per repository.
+- **As built,** 0.15.0-alpha: before the service checks, empties or resets a database that came back, it ends each session
+  holding a lock in it, and logs a warning naming the reservation that returned it. On MySQL, a named lock counts as the
+  database's when its session's current database is that one: such lock names are the server's. The specification
+  `A_database_returned_while_leaked_connections_use_it` replaces the one of a reset that waited for a lock.
+- **Beside it, for gate-performance:** each minute it lent or took back databases, the service logs how, with the distinct
+  schemas lent: a test suite's rate of databases lent again with their tables.
 
 ### 7. After the move: a pool's databases come back when its process ends
 

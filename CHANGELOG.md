@@ -10,6 +10,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.15.0-alpha] - 2026-12-05
+
+- **Compze.DbPool.Service lends a database again that came back while a session still held a lock in it.** It ends just those
+  sessions, which a borrower's leaked connection may leave: one in a transaction left open, or one holding a lock it took,
+  such as an advisory, application or named lock. It logs a warning naming the reservation that returned the database and the
+  sessions it ended. Before, the database's reset waited for the lock, and the database wasn't lent again until its holder
+  released it, or until the reset gave up and the database was retired. A connection idle in a client's pool holds no lock,
+  and is left alone.
+- **Compze.DbPool.Service logs, each minute it lent or took back databases, what it did with them:** how many it lent ready
+  with the tables their pools declared, ready empty, or prepared first, set up on an empty database, created or reset from
+  other tables, with how many distinct schemas; and how many came back and were emptied keeping their tables, refused for
+  changed tables, or reset, and how many reservations ended before their return.
+- The other packages are unchanged, released at the family's version.
+
 ## [0.14.0-alpha] - 2026-12-05
 
 - **The family's first release from its own repository, [mlidbom/Compze.DbPool](https://github.com/mlidbom/Compze.DbPool),**
