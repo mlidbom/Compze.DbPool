@@ -24,8 +24,11 @@ nuget, through one new package per database, which hold what is Compze.Sql's.
   Both machines' services run 0.5.2.
 - **Step 4 released, 2026-12-05** (Create Releases 47507565181, main ad9b00434): Compze takes DbPool and its service from
   nuget, with Compze.xUnitMatrix 0.12.4-beta, whose current SystemCE minimum ended the harness's NU1608 warning.
-- **Step 5 under way:** this repository, `mlidbom/Compze.DbPool`, holds DbPool's history and builds on its own (as built,
-  under the step). Its first release, the family at 0.14.0-alpha, then Compze's switch to it, follow.
+- **Step 5 released, 2026-12-05:** this repository, `mlidbom/Compze.DbPool`, holds DbPool's history and builds on its own
+  (as built, under the step). The family at 0.14.0-alpha was its first release, and Compze switched to it.
+- **Step 6 released, 2026-12-05:** 0.15.0-alpha, rolled back the same day for two bugs, and 0.15.1-alpha with their fix
+  (under the step). Both machines' services, and Compze's pin of the service tool, run 0.15.1-alpha.
+- **Step 7 built:** the family at 0.16.0-alpha, on the branch `pools-end-with-their-process` (as built, under the step).
 
 ## The steps
 
@@ -181,6 +184,17 @@ From `compze-owner-rep`, Magnus on topic `54e2094d5a4e4b208d4352eb8eeab117`, the
   `A_database_returned_while_leaked_connections_use_it` replaces the one of a reset that waited for a lock.
 - **Beside it, for gate-performance:** each minute it lent or took back databases, the service logs how, with the distinct
   schemas lent: a test suite's rate of databases lent again with their tables.
+- **0.15.0-alpha had two bugs, rolled back the same day and fixed in 0.15.1-alpha** (Compze CI run 47523048602, found by
+  `cut-release-drag`). Both machines' services and Compze's pin went back to 0.14.0-alpha for the half hour between.
+  - It took SQL Server's own sessions, whose `KILL` fails with error 6107, and that failure failed the check, which retired
+    the databases. Now it takes user sessions only, on each server.
+  - It ended a session by the id it had selected a moment before, and SQL Server gives a new session an ended one's id at
+    once: a test's session, connected to the test's own database, was most likely ended that way. Now the service checks that
+    the session holds a lock in the returned database, and ends it, in one statement on SQL Server and on PostgreSQL. MySQL
+    never gives two sessions one id.
+  - A failure to end the sessions is logged, and the database's check or reset goes on.
+  - Specified by `Ending_a_session_by_its_id_in_a_returned_database`. That the selection skips a server's own session
+    holding a lock in the database is not: no test can have SQL Server's background work hold one.
 
 ### 7. After the move: a pool's databases come back when its process ends
 
@@ -216,6 +230,26 @@ reserved until the reservations lapse. An experiment's ~95 leaked pools blocked 
     of lost answers cover an `OpenPool` sent again.
   - **Released as** the family's 0.16.0-alpha. Then both machines' services are updated, and Compze raises its DbPool
     packages and its pin of the service tool.
+- **As built,** 0.16.0-alpha, on 0.15.1-alpha. `compze-owner-rep`'s go of the design asked for four things, each settled:
+  - **No thread per held connection.** The listener hands each request the `ConnectionOfARequest` it came over. An
+    `OpenPool` of version 2 has the instance hold it open (`Pool.HoldOpenBy`), and the listener then waits for its end with
+    a pending read. The end, unless the service is stopping, has the instance take the pool back
+    (`TheConnectionHoldingAPoolOpenEnded`), if that connection still holds it.
+  - **Keepalive set explicitly** on the service's side of each held socket: 10 seconds idle, then a probe every 2 seconds,
+    and the connection ends after 5 unanswered. Windows' default waits two hours before the first probe.
+  - **A pool moved to a new connection by a resent `OpenPool`:** the old connection's end takes nothing back. The proxy of
+    `A_pool_whose_answers_from_the_service_are_lost` keeps the connection of a lost answer open until the pool has been
+    opened again and has reserved, then ends it; another pool is still refused the only database, which the pool holds.
+  - **The peak, measured** on threadripper, alone: Compze's full suite on the 10 combinations, against a service of this
+    build beside the installed one, of a pool of its own. In two runs with the new client, at most 12 pools were open at
+    once on SQL Server, 10 on PostgreSQL and 8 on MySQL, each held by its connection; none was taken back. With the client
+    of 0.14.0-alpha, which no connection holds, at most 14, 10 and 7. The suite took 15 min 43 s with the new client as the
+    service created its databases, then 15 min 50 s with the old client and 15 min 39 s with the new one: unchanged.
+  - `A_pool_whose_process_ends_without_returning_it`: a pool in a child process reserves the service's only database,
+    creates a table, and the process is killed. The next pool is given the database, emptied, within seconds. With the
+    take-back left out, each of its six cases fails.
+  - The minute's tally logs the most pools open at once, how many their connections held open, and how many were taken
+    back. The CI jobs' durations are unchanged.
 
 ### Owed beside the steps
 
