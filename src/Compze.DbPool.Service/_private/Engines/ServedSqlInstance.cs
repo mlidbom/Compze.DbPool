@@ -18,6 +18,16 @@ abstract class ServedSqlInstance
 
    protected ServedSqlInstance(string masterConnectionString) => MasterConnectionString = masterConnectionString;
 
+   ///<summary>Each SQL instance <paramref name="configuration"/> names, at most one of each <see cref="SqlEngine"/>.</summary>
+   internal static IReadOnlyList<ServedSqlInstance> EachConfiguredIn(DbPoolServiceConfiguration configuration)
+   {
+      var served = new List<ServedSqlInstance>();
+      if(configuration.PostgreSql is {} postgreSql) served.Add(new ServedPgSqlInstance(postgreSql));
+      if(configuration.MySql is {} mySql) served.Add(new ServedMySqlInstance(mySql));
+      if(configuration.MicrosoftSql is {} microsoftSql) served.Add(new ServedMsSqlInstance(microsoftSql));
+      return served;
+   }
+
    ///<summary>A login that may create and drop databases, to the instance's master database.</summary>
    protected string MasterConnectionString { get; }
 

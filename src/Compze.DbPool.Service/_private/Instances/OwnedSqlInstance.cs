@@ -66,7 +66,10 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
    }
 
    ///<summary>The name of the lock on the instance that makes one service the owner of the pool's databases there.</summary>
-   string LockName => $"Compze.DbPool:{_poolName}";
+   string LockName => LockNameOf(_poolName);
+
+   ///<summary>The name of the lock on an instance that makes one service the owner of the databases of the pool <paramref name="poolName"/> there.</summary>
+   internal static string LockNameOf(string poolName) => $"Compze.DbPool:{poolName}";
 
    ///<summary>Completes once the service owns the instance, or once it has failed to reach it, as when its server hasn't started yet: then it<br/>
    /// goes on trying in the background. Fails with <see cref="AnotherServiceOwnsTheInstanceException"/> when another service holds the<br/>

@@ -14,11 +14,7 @@ sealed class OwnedSqlInstances : IAsyncDisposable
 
    internal OwnedSqlInstances(DbPoolServiceConfiguration configuration)
    {
-      var served = new List<ServedSqlInstance>();
-      if(configuration.PostgreSql is {} postgreSql) served.Add(new ServedPgSqlInstance(postgreSql));
-      if(configuration.MySql is {} mySql) served.Add(new ServedMySqlInstance(mySql));
-      if(configuration.MicrosoftSql is {} microsoftSql) served.Add(new ServedMsSqlInstance(microsoftSql));
-      _byEngine = served.ToDictionary(it => it.Engine, it => new OwnedSqlInstance(it, configuration));
+      _byEngine = ServedSqlInstance.EachConfiguredIn(configuration).ToDictionary(it => it.Engine, it => new OwnedSqlInstance(it, configuration));
    }
 
    ///<summary>Completes once the service owns each instance, or has found it unreachable for now: see <see cref="OwnedSqlInstance.Started"/>.</summary>

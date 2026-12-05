@@ -19,6 +19,8 @@ dotnet test Compze.DbPool.slnx --no-build
 `Import-Module ./DevScripts/Compze.DbPool.psm1 -DisableNameChecking`, then:
 
 - `C-Start-DbPoolService`, `C-Stop-DbPoolService`: a service from this checkout's build, beside the installed one.
+- `C-Remove-DbPoolDatabases -PoolName <pool>`, or `C-Stop-DbPoolService -DropItsDatabases`: drops the databases a service
+  of a pool of its own, as for a measurement, leaves on the SQL instances.
 - `C-Update-InstalledDbPoolService -Version <version>`: upgrades the installed service of a machine to a released version.
   Magnus's standing approval covers keeping the services of his machines, this one and threadripper, at the latest
   release, without asking.

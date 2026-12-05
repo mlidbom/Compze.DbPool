@@ -22,7 +22,7 @@ function C-Start-DbPoolService {
     none of its databases: a pool of its own, whose databases' names start with the pool name, under a lock of its own. Give it
     a -Port of its own too, and point the tests at it with the build property, as through the environment:
     $env:CompzeDbPoolService = '127.0.0.1:7541'. Its databases stay on the instances when it stops: the next service of the
-    pool resets them as it starts.
+    pool resets them as it starts. C-Stop-DbPoolService -DropItsDatabases drops them instead, as C-Remove-DbPoolDatabases does.
 
     .PARAMETER Port
     The port the service listens at: 7531, where the tests find a service on their own machine, unless given
@@ -60,18 +60,8 @@ function C-Start-DbPoolService {
     if (-not (Test-Path $program)) { throw "There is no build of the DbPool service at $($program): run dotnet build Compze.DbPool.slnx first." }
 
     New-Item -ItemType Directory -Force $service.Folder | Out-Null
-    $masterConnectionString = @{
-        PostgreSql   = [Environment]::GetEnvironmentVariable('COMPOSABLE_PGSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING') ?? 'Host=localhost;Database=postgres;Username=postgres;Password=Development!1;'
-        MySql        = [Environment]::GetEnvironmentVariable('COMPOSABLE_MYSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING') ?? 'Server=localhost;Database=mysql;Uid=root;Pwd=Development!1;'
-        MicrosoftSql = [Environment]::GetEnvironmentVariable('COMPOSABLE_MSSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING') ?? 'Data Source=localhost;Initial Catalog=master;Integrated Security=True;TrustServerCertificate=True;'
-    }
-    [ordered]@{
-        ListenOn           = $ListenOn
-        Port               = $Port
-        PostgreSql         = $masterConnectionString.PostgreSql
-        MySql              = $masterConnectionString.MySql
-        MicrosoftSql       = $masterConnectionString.MicrosoftSql
-    } | ConvertTo-Json | Set-Content $service.ConfigurationFile -Encoding utf8
+    Set-DbPoolServiceConfigurationFile $service.ConfigurationFile -ListenOn $ListenOn -Port $Port
+    if ($PoolName) { Set-Content $service.PoolNameFile $PoolName } else { Remove-Item $service.PoolNameFile -ErrorAction SilentlyContinue }
 
     # No window: a console program started without one to inherit gets a terminal window of its own here.
     $startInfo = [Diagnostics.ProcessStartInfo]::new('pwsh')
@@ -91,7 +81,21 @@ function C-Start-DbPoolService {
     }
 }
 
-# Where this checkout's DbPool service runs from, and keeps its configuration, log and process id.
+# Writes the configuration file of a service that owns the SQL instances the master connection strings name, as the tests
+# of this machine always found them: the environment variables COMPOSABLE_*_DATABASE_POOL_MASTER_CONNECTIONSTRING, or the
+# servers on this machine with the development credentials.
+function Set-DbPoolServiceConfigurationFile([string]$Path, [string]$ListenOn, [int]$Port) {
+    [ordered]@{
+        ListenOn     = $ListenOn
+        Port         = $Port
+        PostgreSql   = [Environment]::GetEnvironmentVariable('COMPOSABLE_PGSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING') ?? 'Host=localhost;Database=postgres;Username=postgres;Password=Development!1;'
+        MySql        = [Environment]::GetEnvironmentVariable('COMPOSABLE_MYSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING') ?? 'Server=localhost;Database=mysql;Uid=root;Pwd=Development!1;'
+        MicrosoftSql = [Environment]::GetEnvironmentVariable('COMPOSABLE_MSSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING') ?? 'Data Source=localhost;Initial Catalog=master;Integrated Security=True;TrustServerCertificate=True;'
+    } | ConvertTo-Json | Set-Content $Path -Encoding utf8
+}
+
+# Where this checkout's DbPool service runs from, and keeps its configuration, log, process id and, for a pool of its
+# own, the pool's name.
 function Get-DbPoolServiceOfThisCheckout {
     $checkoutId = [BitConverter]::ToString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($script:RepositoryRoot.ToLowerInvariant()))).Replace('-', '').Substring(0, 12)
     $folder = Join-Path ([IO.Path]::GetTempPath()) "Compze.DbPool.Service\$checkoutId"
@@ -102,6 +106,7 @@ function Get-DbPoolServiceOfThisCheckout {
         ConfigurationFile = Join-Path $folder 'configuration.json'
         LogFile           = Join-Path $folder 'service.log'
         ProcessIdFile     = Join-Path $folder 'process.id'
+        PoolNameFile      = Join-Path $folder 'pool.name'
     }
 }
 
