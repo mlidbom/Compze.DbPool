@@ -1,0 +1,128 @@
+# Publishes a release of the DbPool family when its tag, v<version>, is pushed: the specifications on every SQL layer first,
+# then the seven packages to the shared feed and to nuget.org, and a GitHub release with that version's section of
+# CHANGELOG.md. The release is done when nuget.org has it; prune, which then takes those versions off the shared feed, is
+# for nobody to wait for.
+name: Publish
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "true"
+
+jobs:
+  build-and-test:
+    uses: ./.github/workflows/build-and-test.yml
+
+  pack:
+    needs: build-and-test
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      artifact: ${{ steps.version.outputs.artifact }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '11.0.x'
+
+      - name: The version the tag names
+        id: version
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "artifact=packages-$version" >> "$GITHUB_OUTPUT"
+
+      - name: Pack
+        run: dotnet pack Compze.DbPool.slnx --configuration Release --output artifacts
+
+      # Each package at the tag's version, each depending on the others of the family at exactly that version, and the
+      # version's section of CHANGELOG.md, which becomes the GitHub release's notes.
+      - name: Check the packages and take the release notes
+        run: python3 .github/scripts/check_the_release.py artifacts "${{ steps.version.outputs.version }}" artifacts/release-notes.md
+
+      # The packages alone, at the artifact's root, as the shared feed's workflows take them; the symbol packages and the
+      # release notes in an artifact of their own, for nuget.org and the GitHub release.
+      - name: Separate the packages from the rest
+        run: |
+          mkdir packages
+          mv artifacts/*.nupkg packages/
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.version.outputs.artifact }}
+          path: packages/
+          if-no-files-found: error
+          compression-level: 0
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.version.outputs.artifact }}-symbols-and-notes
+          path: artifacts/
+          if-no-files-found: error
+          compression-level: 0
+
+  # The shared feed, nuget.deskmancer.com, serves the release within minutes, before nuget.org has validated it.
+  shared-feed:
+    needs: pack
+    uses: mlidbom/nuget-feed/.github/workflows/publish.yml@7f030ef9cdb0cb28e14c2392f334aa8098c42aaf
+    with:
+      artifact: ${{ needs.pack.outputs.artifact }}
+    secrets:
+      deploy-key: ${{ secrets.NUGET_FEED_DEPLOY_KEY }}
+
+  nuget-org:
+    needs: pack
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write  # lets the nuget.org Trusted Publishing step request the GitHub OIDC token that nuget.org exchanges for a short-lived API key
+    steps:
+      # Into one folder, where dotnet nuget push finds each .nupkg's .snupkg beside it.
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.pack.outputs.artifact }}
+          path: release
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.pack.outputs.artifact }}-symbols-and-notes
+          path: release
+
+      # nuget.org Trusted Publishing: a policy on nuget.org (owner MagnusLidbom) trusts repository mlidbom/Compze.DbPool,
+      # workflow file publish.yml. Renaming this file or the repository stops publishing until that policy is updated. The key
+      # expires after one hour, so this step stays immediately before the push.
+      - name: Get a short-lived nuget.org API key (Trusted Publishing)
+        id: nuget-login
+        uses: NuGet/login@v1
+        with:
+          user: MagnusLidbom
+
+      # Skipping duplicates lets a rerun of this job finish a release that a failure interrupted.
+      - name: Push to nuget.org
+        run: dotnet nuget push "release/*.nupkg" --api-key "${{ steps.nuget-login.outputs.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json --skip-duplicate
+
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.pack.outputs.version }}
+        run: |
+          prerelease=$([[ "$VERSION" == *-* ]] && echo --prerelease || true)
+          gh release create "$GITHUB_REF_NAME" release/*.nupkg --repo "$GITHUB_REPOSITORY" --title "$VERSION" --notes-file release/release-notes.md $prerelease
+
+  prune:
+    needs: [pack, shared-feed, nuget-org]
+    uses: mlidbom/nuget-feed/.github/workflows/prune.yml@7f030ef9cdb0cb28e14c2392f334aa8098c42aaf
+    with:
+      artifact: ${{ needs.pack.outputs.artifact }}
+    secrets:
+      deploy-key: ${{ secrets.NUGET_FEED_DEPLOY_KEY }}
