@@ -12,14 +12,10 @@ namespace Compze.DbPool.ServiceClient._internal.Protocol;
 /// saying which it serves, so that a client and a service that can't work together tell why.</remarks>
 sealed class DbPoolServiceWire
 {
-   ///<summary>The version of the protocol that this client speaks, and the latest this service serves: a change to a message, or to what a<br/>
-   /// connection carries, that the other end could not work with raises it. In version 2, the connection an <see cref="OpenPool"/> came over<br/>
-   /// holds the pool open.</summary>
+   ///<summary>The version of the protocol that this client speaks, and the one this service serves: a change to a message, or to what a<br/>
+   /// connection carries, that the other end could not work with raises it. Since version 2, of DbPool 0.16.0-alpha, the connection an<br/>
+   /// <see cref="OpenPool"/> came over holds the pool open.</summary>
    internal const int ProtocolVersion = 2;
-
-   ///<summary>The earliest version of the protocol this service serves: version 1, whose pools no connection holds open, so that the clients<br/>
-   /// of DbPool 0.15.0-alpha and earlier keep working with this service.</summary>
-   internal const int EarliestProtocolVersionServed = 1;
 
    ///<summary>How long a client waits for the service's answer to a request, and for a read or a write of the connection: 45 seconds. The<br/>
    /// service answers within less, as the longest its configuration may make a pool wait is 10 seconds shorter.</summary>
@@ -60,16 +56,13 @@ sealed class DbPoolServiceWire
    internal async Task<TAnswer> ReadAnswerAsync<TAnswer>(CancellationToken cancellationToken) where TAnswer : AnswerOfTheDbPoolService =>
       Read<TAnswer>(await ReadMessageAsync(cancellationToken).caf());
 
-   ///<summary>Reads a pool's request: throws <see cref="UnreadableDbPoolServiceMessageException"/> when what comes is no request of a version<br/>
-   /// from <see cref="EarliestProtocolVersionServed"/> to <see cref="ProtocolVersion"/>, and <see cref="EndOfStreamException"/> when the<br/>
-   /// connection ends before the whole request came.</summary>
+   ///<summary>Reads a pool's request: throws <see cref="UnreadableDbPoolServiceMessageException"/> when what comes is no request of version<br/>
+   /// <see cref="ProtocolVersion"/>, and <see cref="EndOfStreamException"/> when the connection ends before the whole request came.</summary>
    internal async Task<DbPoolServiceRequest> ReadRequestAsync(CancellationToken cancellationToken)
    {
       var message = await ReadMessageAsync(cancellationToken).caf();
-      //todo: (compze-owner-rep, 2026-12-05) Serve version 2 alone once Compze takes DbPool 0.16.0-alpha or later: remove
-      //   EarliestProtocolVersionServed, OpenPool.IsHeldOpenByItsConnection, and the pools held open by no connection.
-      if(VersionOfTheRequestIn(message) is var version && version is < EarliestProtocolVersionServed or > ProtocolVersion)
-         throw new UnreadableDbPoolServiceMessageException($"The request is of version {version} of the DbPool service's protocol, and the service serves versions {EarliestProtocolVersionServed} to {ProtocolVersion}: a pool's client must be of a version its service serves.");
+      if(VersionOfTheRequestIn(message) is var version && version != ProtocolVersion)
+         throw new UnreadableDbPoolServiceMessageException($"The request is of version {version} of the DbPool service's protocol, and the service serves version {ProtocolVersion}: a pool's client must be of the version its service serves.");
       return Read<DbPoolServiceRequest>(message);
    }
 

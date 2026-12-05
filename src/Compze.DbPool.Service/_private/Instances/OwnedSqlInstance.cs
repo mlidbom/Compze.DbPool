@@ -26,10 +26,6 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
    /// service killed a moment ago holds it until its server has noticed that its connection ended.</summary>
    static readonly TimeSpan PatienceWithAnotherOwnerAtTheStart = TimeSpan.FromSeconds(10);
 
-   ///<summary>How long a pool that no connection holds open, of a client of version 1 of the protocol, may stay open with no database reserved<br/>
-   /// before the service forgets it: one whose process ended without returning it would stay in the service's memory for good otherwise.</summary>
-   static readonly TimeSpan PoolsWithNothingReservedAreForgottenAfter = TimeSpan.FromDays(1);
-
    readonly ServedSqlInstance _instance;
    readonly string _poolName;
    readonly int _maximumNumberOfDatabases;
@@ -76,9 +72,8 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
    /// instance's lock throughout <see cref="PatienceWithAnotherOwnerAtTheStart"/>.</summary>
    internal Task Started => _started.Task;
 
-   ///<summary>Opens the pool <paramref name="poolId"/>, held open by <paramref name="heldOpenBy"/>, or by no connection for a client of version 1<br/>
-   /// of the protocol.</summary>
-   internal Task<PoolOpened> OpenPoolAsync(Guid poolId, TimeSpan reservationLength, ConnectionOfARequest? heldOpenBy) =>
+   ///<summary>Opens the pool <paramref name="poolId"/>, held open by <paramref name="heldOpenBy"/>, the connection its request came over.</summary>
+   internal Task<PoolOpened> OpenPoolAsync(Guid poolId, TimeSpan reservationLength, ConnectionOfARequest heldOpenBy) =>
       AskAsync(new OpenPoolRequest(poolId, reservationLength, heldOpenBy, DeadlineOfARequest()));
 
    internal Task<DatabaseReserved> ReserveAsync(Guid poolId, string reservationName, Schema schema) => AskAsync(new ReserveRequest(poolId, reservationName, schema, DeadlineOfARequest()));
@@ -171,7 +166,6 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
          await ownership.AssertTheLockIsHeldAsync(_stopping.Token).caf();
          var now = DateTime.UtcNow;
          RetireTheDatabasesWhoseReservationsEnded(ownership, now);
-         ForgetThePoolsLeftOpen(ownership, now);
          StartDrops(ownership);
          _lendingTally.TellEachMinute(_instance.Description, now, ownership.Pools);
       }
@@ -272,22 +266,10 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
       }
    }
 
-   ///<summary>Forgets each pool that no connection holds open, and that has had nothing reserved since <see cref="PoolsWithNothingReservedAreForgottenAfter"/>.</summary>
-   static void ForgetThePoolsLeftOpen(Ownership ownership, DateTime now)
-   {
-      var poolsHoldingDatabases = ownership.Databases.Where(it => it.State == PoolDatabaseState.Reserved).Select(it => it.PoolId).ToHashSet();
-      foreach(var forgotten in ownership.Pools.Where(it => it.HeldOpenBy == null && it.OpenedAt < now - PoolsWithNothingReservedAreForgottenAfter && !poolsHoldingDatabases.Contains(it.Id)).ToList())
-         ownership.Forget(forgotten);
-   }
-
-   ///<summary>Has <paramref name="connection"/> hold <paramref name="pool"/> open: the service takes the pool back once the connection ends, unless<br/>
-   /// the pool was returned first, or opened again over another connection.</summary>
-   void HoldOpen(Pool pool, ConnectionOfARequest connection)
-   {
-      pool.HoldOpenBy(connection);
-      var poolId = pool.Id;
+   ///<summary>Has <paramref name="connection"/>, which holds the pool <paramref name="poolId"/> open, stay open until its client ends it: the<br/>
+   /// service then takes the pool back, unless it was returned first, or opened again over another connection.</summary>
+   void TakeThePoolBackOnceItsConnectionEnds(Guid poolId, ConnectionOfARequest connection) =>
       connection.HoldOpenUntilItEnds(() => _work.Writer.TryWrite(new TheConnectionHoldingAPoolOpenEnded(poolId, connection)));
-   }
 
    ///<summary>Takes the pool back, as its return would, unless it was returned first, or opened again over another connection: the process that<br/>
    /// held it ended, or lost the service, before returning it.</summary>

@@ -28,7 +28,10 @@ nuget, through one new package per database, which hold what is Compze.Sql's.
   (as built, under the step). The family at 0.14.0-alpha was its first release, and Compze switched to it.
 - **Step 6 released, 2026-12-05:** 0.15.0-alpha, rolled back the same day for two bugs, and 0.15.1-alpha with their fix
   (under the step). Both machines' services, and Compze's pin of the service tool, run 0.15.1-alpha.
-- **Step 7 built:** the family at 0.16.0-alpha, on the branch `pools-end-with-their-process` (as built, under the step).
+- **Step 7 released, 2026-12-05:** 0.16.0-alpha (as built, under the step). Compze and the tooling took its client the same
+  day, and both machines' services run it.
+- **Version 1 of the protocol removed:** 0.17.0-alpha, once Compze and the tooling ran the client of 0.16.0-alpha. It also
+  carries the specifications' drop of the pools that killed runs of theirs left.
 
 ## The steps
 
@@ -217,7 +220,7 @@ reserved until the reservations lapse. An experiment's ~95 leaked pools blocked 
     old connection's end takes nothing back.
   - **Protocol version 2.** For a while the service also serves version 1, whose pools no connection holds: Compze's main
     and its branches take DbPool's client from nuget at 0.14.0-alpha, and would otherwise fail against the machines'
-    updated services until they move. A `todo:` marks it for removal once they have moved.
+    updated services until they move. A `todo:` marked it for removal once they had moved, which 0.17.0-alpha did.
   - **Not a per-process presence connection with a grace period,** which I first meant: one connection per process,
     identified by a GUID that `OpenPool` carried, which the process would reconnect within a grace period. A connection
     breaks only when its process or machine ends, or when the service restarts, and a restarted service has forgotten
@@ -248,8 +251,8 @@ reserved until the reservations lapse. An experiment's ~95 leaked pools blocked 
   - `A_pool_whose_process_ends_without_returning_it`: a pool in a child process reserves the service's only database,
     creates a table, and the process is killed. The next pool is given the database, emptied, within seconds. With the
     take-back left out, each of its six cases fails.
-  - The minute's tally logs the most pools open at once, how many their connections held open, and how many were taken
-    back. The CI jobs' durations are unchanged.
+  - The minute's tally logs the most pools open at once, how many their connections held open (until 0.17.0-alpha, since
+    which all are), and how many were taken back. The CI jobs' durations are unchanged.
 
 ### Owed beside the steps
 

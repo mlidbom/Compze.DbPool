@@ -19,9 +19,9 @@ abstract class DbPoolServiceRequest
       PoolId = poolId;
    }
 
-   ///<summary>The version of the protocol the request is of: <see cref="DbPoolServiceWire.ProtocolVersion"/> for a request this client makes,<br/>
-   /// and the one its client wrote for a request the service reads, which <see cref="DbPoolServiceWire"/> reads before the rest of it.</summary>
-   public int ProtocolVersion { get; init; } = DbPoolServiceWire.ProtocolVersion;
+   ///<summary>The version of the protocol the request is of, <see cref="DbPoolServiceWire.ProtocolVersion"/>: written with each request, so that<br/>
+   /// the service, which reads it before the rest of the request, refuses one of another version, saying which it serves.</summary>
+   public int ProtocolVersion => DbPoolServiceWire.ProtocolVersion;
 
    public SqlEngine Engine { get; }
 

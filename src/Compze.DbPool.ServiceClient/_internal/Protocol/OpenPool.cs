@@ -18,8 +18,4 @@ sealed class OpenPool : RequestAnsweredWith<PoolOpened>
 
    ///<summary>How long, from the service's grant, each of the pool's reservations lasts.</summary>
    public TimeSpan ReservationLength { get; }
-
-   ///<summary>Whether the connection the request came over holds the pool open: not for a client of version 1 of the protocol, which aborts<br/>
-   /// the connection once it has read the answer.</summary>
-   internal bool IsHeldOpenByItsConnection => ProtocolVersion >= 2;
 }

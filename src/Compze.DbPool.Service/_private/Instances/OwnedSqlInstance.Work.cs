@@ -181,10 +181,10 @@ sealed partial class OwnedSqlInstance
       readonly Guid _poolId;
       readonly TimeSpan _reservationLength;
 
-      ///<summary>The connection the request came over, or null for a client of version 1 of the protocol, whose pools no connection holds open.</summary>
-      readonly ConnectionOfARequest? _heldOpenBy;
+      ///<summary>The connection the request came over.</summary>
+      readonly ConnectionOfARequest _heldOpenBy;
 
-      internal OpenPoolRequest(Guid poolId, TimeSpan reservationLength, ConnectionOfARequest? heldOpenBy, DateTime deadline) : base(deadline)
+      internal OpenPoolRequest(Guid poolId, TimeSpan reservationLength, ConnectionOfARequest heldOpenBy, DateTime deadline) : base(deadline)
       {
          _poolId = poolId;
          _reservationLength = reservationLength;
@@ -193,8 +193,9 @@ sealed partial class OwnedSqlInstance
 
       internal override bool TryServe(OwnedSqlInstance instance, Ownership ownership)
       {
-         if(ownership.PoolWithId(_poolId) is not {} pool) ownership.Add(pool = new Pool(_poolId, _reservationLength, DateTime.UtcNow));
-         if(_heldOpenBy is {} connection) instance.HoldOpen(pool, connection);
+         if(ownership.PoolWithId(_poolId) is {} openAlready) openAlready.HoldOpenBy(_heldOpenBy);
+         else ownership.Add(new Pool(_poolId, _reservationLength, _heldOpenBy));
+         instance.TakeThePoolBackOnceItsConnectionEnds(_poolId, _heldOpenBy);
          instance._lendingTally.PoolsOpen(ownership.Pools);
          return Answered(PoolOpened.Opened());
       }

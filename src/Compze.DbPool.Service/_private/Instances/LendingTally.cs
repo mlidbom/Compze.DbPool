@@ -10,7 +10,7 @@ sealed class LendingTally
    readonly HashSet<string> _schemasLent = [];
    int _lentReadyWithTheirTables, _lentReadyEmpty, _setUpOnAnEmptyDatabase, _created, _resetFromOtherTables;
    int _emptiedKeepingTheirTables, _refusedForChangedTables, _resetAsTheyHadNoTables, _reservationsThatEnded;
-   int _mostPoolsOpen, _mostPoolsHeldOpenByConnections, _takenBackAsTheirConnectionsEnded;
+   int _mostPoolsOpen, _takenBackAsTheirConnectionsEnded;
    DateTime _since = DateTime.UtcNow;
 
    ///<summary>A database lent with <paramref name="schema"/>, ready or prepared for the reservation.</summary>
@@ -33,12 +33,7 @@ sealed class LendingTally
    internal void TakenBackAsItsConnectionEnded() => _takenBackAsTheirConnectionsEnded++;
 
    ///<summary>The pools open now, as one opens, or one is returned or taken back: the tally keeps the most at once.</summary>
-   internal void PoolsOpen(IEnumerable<Pool> pools)
-   {
-      var open = pools.ToList();
-      _mostPoolsOpen = Math.Max(_mostPoolsOpen, open.Count);
-      _mostPoolsHeldOpenByConnections = Math.Max(_mostPoolsHeldOpenByConnections, open.Count(it => it.HeldOpenBy != null));
-   }
+   internal void PoolsOpen(IEnumerable<Pool> pools) => _mostPoolsOpen = Math.Max(_mostPoolsOpen, pools.Count());
 
    ///<summary>Logs what was tallied, and starts over with <paramref name="poolsOpenNow"/>, once a minute has passed since it last did, unless<br/>
    /// nothing was.</summary>
@@ -53,14 +48,14 @@ sealed class LendingTally
                          $"({_setUpOnAnEmptyDatabase} set up on an empty database, {_created} created, {_resetFromOtherTables} reset from other tables); distinct schemas lent: {_schemasLent.Count}. " +
                          $"Took back {cameBack}: {_emptiedKeepingTheirTables} emptied keeping their tables, {_refusedForChangedTables} refused for changed tables and reset, " +
                          $"{_resetAsTheyHadNoTables} reset as they had none. {_reservationsThatEnded} reservations ended before their pools returned them. " +
-                         $"Pools open at most: {_mostPoolsOpen}, {_mostPoolsHeldOpenByConnections} of them held open by their connections; " +
+                         $"Pools open at most: {_mostPoolsOpen}; " +
                          $"{_takenBackAsTheirConnectionsEnded} taken back as their connections ended before they were returned.");
       Restart(now, poolsOpenNow);
    }
 
    void Restart(DateTime now, IEnumerable<Pool> poolsOpenNow)
    {
-      _mostPoolsOpen = _mostPoolsHeldOpenByConnections = _takenBackAsTheirConnectionsEnded = 0;
+      _mostPoolsOpen = _takenBackAsTheirConnectionsEnded = 0;
       PoolsOpen(poolsOpenNow);
       _schemasLent.Clear();
       _lentReadyWithTheirTables = _lentReadyEmpty = _setUpOnAnEmptyDatabase = _created = _resetFromOtherTables = 0;
