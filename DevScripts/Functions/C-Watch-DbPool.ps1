@@ -48,7 +48,7 @@ function C-Watch-DbPool {
 
     .EXAMPLE
     C-Watch-DbPool -StopAfterIdle 00:00:30
-    Watches the SqliteMemory pool until it has held no database for 30 seconds: start it, then C-Test in another shell
+    Watches the SqliteMemory pool until it has held no database for 30 seconds: start it, then the tests in another shell
 
     .EXAMPLE
     C-Watch-DbPool -SqlLayer MySql -Duration 00:05:00
@@ -68,7 +68,7 @@ function C-Watch-DbPool {
 
         [string]$LogPath,
 
-        [string]$Checkout = $script:CompzeRoot,
+        [string]$Checkout = $script:RepositoryRoot,
 
         [TimeSpan]$ReservationLength = [TimeSpan]::FromSeconds(65)
     )
@@ -89,7 +89,7 @@ function C-Watch-DbPool {
     }
 
     if (-not $LogPath) {
-        $LogPath = Join-Path $script:CompzeRoot "obj\dbpool-watch-$SqlLayer-$(Get-Date -Format 'yyyyMMdd-HHmmss').log"
+        $LogPath = Join-Path $script:RepositoryRoot "obj\dbpool-watch-$SqlLayer-$(Get-Date -Format 'yyyyMMdd-HHmmss').log"
     }
     New-Item -ItemType Directory -Force (Split-Path -Parent $LogPath) | Out-Null
 

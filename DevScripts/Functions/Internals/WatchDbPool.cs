@@ -1,5 +1,5 @@
 #:package MemoryPack@1.21.4
-#:package Compze.Threading.Interprocess@0.13.0-alpha
+#:package Compze.Threading.Interprocess@0.17.0-alpha
 #:property NuGetAuditMode=direct
 #:property Nullable=enable
 #:property PublishAot=false
@@ -51,10 +51,7 @@ log.WriteLine($"Watching {stateFile.FullName}, a sample every {sampleInterval.To
 Console.WriteLine($"Watching {stateFile.Name}; the log: {logPath}");
 
 var startedAt = DateTime.UtcNow;
-//bug: a v5 state's mutex is the awaitable mutex over {state file}.signal, which Compze.Threading.Interprocess 0.17 names by that file. The 0.13
-//   pinned above names it by the state's name, which a v5 pool doesn't take, so watching a v5 pool reads the file under no lock, and on
-//   Windows can keep the pool from replacing it. Once 0.17 is released, pin it, and take IAwaitableMutex.Global(new FileInfo($"{stateFile.FullName}.signal")).
-using var snapshotMutex = dbPool.ReplacesTheStateFile ? IAwaitableMutex.Global(stateName, stateFile.Directory!) : null;
+using var snapshotMutex = dbPool.LocksTheStateByItsSignalFile ? IAwaitableMutex.Global(new FileInfo($"{stateFile.FullName}.signal")) : null;
 var lastReportAt = DateTime.MinValue;
 DateTime? lastReservationSeenAt = null;
 while(!stopRequested)
@@ -141,13 +138,13 @@ sealed class DbPoolAssembly
 
    DbPoolAssembly(Assembly assembly)
    {
-      _stateType = assembly.GetType("Compze.DbPool.DbPoolState", throwOnError: true)!;
+      _stateType = assembly.GetType("Compze.DbPool._private.DbPoolState", throwOnError: true)!;
       _databases = _stateType.GetProperty("Databases")!;
       var formatVersion = assembly.GetType("Compze.DbPool._private.DbPoolMachineWideState", throwOnError: true)!
                                   .GetField("FormatVersion", BindingFlags.NonPublic | BindingFlags.Static)
                                  ?.GetRawConstantValue() as string;
       StateNameSuffix = formatVersion is null ? "" : $"_{formatVersion}";
-      ReplacesTheStateFile = formatVersion is not (null or "v1" or "v2" or "v3");
+      LocksTheStateByItsSignalFile = formatVersion is not (null or "v1" or "v2" or "v3" or "v4");
    }
 
    ///<summary>Loads the assembly at <paramref name="path"/>, resolving the Compze assemblies it uses from its folder, from their bytes too.</summary>
@@ -165,7 +162,10 @@ sealed class DbPoolAssembly
    ///<summary>What follows the SQL layer's name in the machine-wide state's name: the format version, which DbPool 0.4.0 introduced, nothing<br/>
    /// before it.</summary>
    internal string StateNameSuffix { get; }
-   internal bool ReplacesTheStateFile { get; }
+   ///<summary>Whether the pools lock the state by the awaitable mutex over its file's <c>.signal</c> file, as from v5 on, which is how<br/>
+   /// Compze.Threading.Interprocess 0.17 names an object's mutex. Such a pool replaces the file as it writes, which an open reader would<br/>
+   /// prevent on Windows, so the watch reads it under that lock. A v4 pool, whose lock 0.17 can't open, is read as older ones are.</summary>
+   internal bool LocksTheStateByItsSignalFile { get; }
 
    internal Sample SampleOf(byte[] stateFileContent)
    {
@@ -214,27 +214,27 @@ sealed class Sample
    internal bool EveryCreatedDatabaseIsReserved => CreatedDatabases > 0 && Reservations.Count >= CreatedDatabases;
 }
 
-///<summary>Reads the machine-wide state's file as the pools last wrote it, without its lock.</summary>
+///<summary>Reads the machine-wide state's file as the pools last wrote it.</summary>
 static class StateFileContent
 {
-   const int HeaderSize = 4;
-
-   ///<summary>The state's serialized bytes. A v4 writer replaces the file, which an open reader would prevent on Windows.<br/>
-   /// Older pools write in place. Sample them when two successive reads agree.</summary>
+   ///<summary>The state's serialized bytes. A state the pools lock by <paramref name="snapshotMutex"/>, as from v5 on, is read under it,<br/>
+   /// after the header Compze.Threading.Interprocess 0.17 writes: the file's format, then the content's length. An older state, whose<br/>
+   /// header is the length alone, is read twice, and sampled when the two reads agree.</summary>
    internal static byte[]? TryRead(FileInfo stateFile, IAwaitableMutex? snapshotMutex)
    {
-      if(snapshotMutex is not null) return snapshotMutex.Read(() => Read(stateFile));
-      var first = Read(stateFile);
-      var second = Read(stateFile);
+      if(snapshotMutex is not null) return snapshotMutex.Read(() => Read(stateFile, headerSize: 2 * sizeof(int)));
+      var first = Read(stateFile, headerSize: sizeof(int));
+      var second = Read(stateFile, headerSize: sizeof(int));
       return first.AsSpan().SequenceEqual(second) ? first : null;
    }
 
-   static byte[] Read(FileInfo stateFile)
+   ///<summary>The content after a header of <paramref name="headerSize"/> bytes, whose last four hold the content's length.</summary>
+   static byte[] Read(FileInfo stateFile, int headerSize)
    {
       using var stream = new FileStream(stateFile.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-      Span<byte> header = stackalloc byte[HeaderSize];
+      Span<byte> header = stackalloc byte[headerSize];
       stream.ReadExactly(header);
-      var content = new byte[BitConverter.ToInt32(header)];
+      var content = new byte[BitConverter.ToInt32(header[^sizeof(int)..])];
       stream.ReadExactly(content);
       return content;
    }

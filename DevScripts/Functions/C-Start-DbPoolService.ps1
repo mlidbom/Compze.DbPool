@@ -7,8 +7,8 @@ function C-Start-DbPoolService {
     .DESCRIPTION
     The PostgreSQL, MySQL and SQL Server tests reserve their databases from a DbPool service: the one each test project's build
     property CompzeDbPoolService names, as threadripper:7531, or the one on this machine at port 7531 without it. This starts
-    one on this machine, from this checkout's build of Compze.DbPool.slnx (dotnet build Compze.DbPool.slnx first: C-Build builds no
-    DbPool), and returns once it takes connections.
+    one on this machine, from this checkout's build of Compze.DbPool.slnx (dotnet build Compze.DbPool.slnx first), and returns
+    once it takes connections.
     C-Stop-DbPoolService stops it.
 
     It owns the SQL instances the master connection strings name, as the tests of this machine always found them: the
@@ -37,10 +37,10 @@ function C-Start-DbPoolService {
     which names its pool.
 
     .EXAMPLE
-    C-Start-DbPoolService; C-Test -Combinations 'PgSql:Microsoft:NamedPipes'; C-Stop-DbPoolService
+    C-Start-DbPoolService; $env:CompzeDbPoolService = '127.0.0.1:7531'; dotnet test Compze.DbPool.slnx; C-Stop-DbPoolService
 
     .EXAMPLE
-    C-Start-DbPoolService -Port 7541 -PoolName schema_lending; $env:CompzeDbPoolService = '127.0.0.1:7541'; C-Test -All -Combinations 'PgSql:Microsoft:NamedPipes'; C-Stop-DbPoolService
+    C-Start-DbPoolService -Port 7541 -PoolName schema_lending; $env:CompzeDbPoolService = '127.0.0.1:7541'; dotnet test Compze.DbPool.slnx; C-Stop-DbPoolService
     #>
     [CmdletBinding()]
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseApprovedVerbs', '')]
@@ -93,11 +93,11 @@ function C-Start-DbPoolService {
 
 # Where this checkout's DbPool service runs from, and keeps its configuration, log and process id.
 function Get-DbPoolServiceOfThisCheckout {
-    $checkoutId = [BitConverter]::ToString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($script:CompzeRoot.ToLowerInvariant()))).Replace('-', '').Substring(0, 12)
+    $checkoutId = [BitConverter]::ToString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($script:RepositoryRoot.ToLowerInvariant()))).Replace('-', '').Substring(0, 12)
     $folder = Join-Path ([IO.Path]::GetTempPath()) "Compze.DbPool.Service\$checkoutId"
     [PSCustomObject]@{
-        Program           = Join-Path $script:CompzeRoot 'src\Compze.DbPool.Service\bin\Debug\net11.0\Compze.DbPool.Service.dll'
-        ProgramNamingItsPool = Join-Path $script:CompzeRoot 'test\Compze.Tests.DbPoolService.ChildProcess.Internals\bin\Debug\net11.0\Compze.Tests.DbPoolService.ChildProcess.Internals.dll'
+        Program           = Join-Path $script:RepositoryRoot 'src\Compze.DbPool.Service\bin\Debug\net11.0\Compze.DbPool.Service.dll'
+        ProgramNamingItsPool = Join-Path $script:RepositoryRoot 'test\Compze.Tests.DbPoolService.ChildProcess.Internals\bin\Debug\net11.0\Compze.Tests.DbPoolService.ChildProcess.Internals.dll'
         Folder            = $folder
         ConfigurationFile = Join-Path $folder 'configuration.json'
         LogFile           = Join-Path $folder 'service.log'
