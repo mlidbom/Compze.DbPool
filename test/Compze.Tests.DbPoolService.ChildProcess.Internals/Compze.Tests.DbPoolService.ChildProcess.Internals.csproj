@@ -6,11 +6,7 @@
     <!-- The DbPool service's program as its specifications run it as a child process, not a test assembly - the test runner must not try to execute it. -->
     <IsTestProject>false</IsTestProject>
   </PropertyGroup>
-  <!-- Compze.DbPool.Service — flex reference -->
-  <ItemGroup Condition="'$(UsePackageReference_Compze_DbPool_Service)' == 'true'">
-    <PackageReference Include="Compze.DbPool.Service" Version="*-*" />
-  </ItemGroup>
-  <ItemGroup Condition="'$(UsePackageReference_Compze_DbPool_Service)' != 'true'">
+  <ItemGroup>
     <ProjectReference Include="..\..\src\Compze.DbPool.Service\Compze.DbPool.Service.csproj" />
   </ItemGroup>
 </Project>

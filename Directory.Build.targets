@@ -1,0 +1,34 @@
+<Project>
+  <!-- The build property CompzeDbPoolService for DbPool's own projects, which reference Compze.DbPool.ServiceClient as a project,
+       and so get none of its package's build files. A consumer takes the client as a package, whose buildTransitive folder holds
+       the same file. -->
+  <Import Project="$(MSBuildThisFileDirectory)src/Compze.DbPool.ServiceClient/buildTransitive/Compze.DbPool.ServiceClient.targets" />
+  <!-- The specifications on Magnus's machines reserve their server databases from the DbPool service on threadripper, which owns
+       the SQL Server, PostgreSQL and MySQL they test against. Not in CI, which runs a service of its own, nor in a project that
+       names its own. Only test projects, which Microsoft.NET.Test.Sdk marks by the time this file is read: a packable project or
+       tool keeps it out of its runtimeconfig.json. -->
+  <PropertyGroup Condition="'$(IsTestProject)' == 'true' And '$(GITHUB_ACTIONS)' != 'true' And '$(CompzeDbPoolService)' == ''">
+    <CompzeDbPoolService>threadripper:7531</CompzeDbPoolService>
+  </PropertyGroup>
+  <!-- Runtime async: since .NET 11 the runtime, instead of state machines the compiler generates, can suspend and resume async
+       methods, and live stack traces then show the real call chain. Here, where the project's target framework is known. -->
+  <PropertyGroup Condition="'$(TargetFrameworkIdentifier)' == '.NETCoreApp'">
+    <Features>$(Features);runtime-async=on</Features>
+  </PropertyGroup>
+  <!-- Each DbPool package depends on the others of the family at exactly its own version, [x.y.z]: they use each other's
+       internals, which carry no compatibility promise, so NuGet refuses a pairing that no release built. Its other dependencies
+       keep their minimum versions.
+       hack: pack asks each referenced project for its version through NuGet's _GetProjectReferenceVersions target, and parses
+       each item's ProjectVersion metadata as a version range. This target, after that one, puts each version in brackets. Neither
+       the target, the item nor the range parsing is documented NuGet behavior: were they renamed, the dependencies would be
+       minimums again, silently. publish.yml stops a release whose packages depend on each other at anything but [x.y.z]. -->
+  <Target Name="DbPoolRequireTheFamilyAtExactlyThisVersion"
+          AfterTargets="_GetProjectReferenceVersions"
+          Condition="'@(_ProjectReferencesWithVersions)' != ''">
+    <ItemGroup>
+      <_ProjectReferencesWithVersions>
+        <ProjectVersion>[%(ProjectVersion)]</ProjectVersion>
+      </_ProjectReferencesWithVersions>
+    </ItemGroup>
+  </Target>
+</Project>

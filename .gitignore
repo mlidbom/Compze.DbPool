@@ -1,0 +1,25 @@
+[Bb]in
+obj
+TestResults
+*.trx
+*.user
+*.suo
+.vs/
+**/.idea/workspace.xml
+**/.idea/tasks.xml
+_NCrunch_*
+nCrunchTemp*
+**_NCrunchResults/
+*.orig
+/artifacts/
+
+# The SQL layers this checkout's specifications run on, made from its example by the first build.
+/test/Compze.DbPool.Tests.Infrastructure/TestUsingSqlLayers
+
+# The shared Claude config: a git worktree of the machine's one clone of it, ~/.claude/.claude-shared, which the
+# SessionStart hook makes and keeps up to date.
+/.claude-shared
+/.claude/settings.local.json
+/.claude/scheduled_tasks.lock
+
+__pycache__/

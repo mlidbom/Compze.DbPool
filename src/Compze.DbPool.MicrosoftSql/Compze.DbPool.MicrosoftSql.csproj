@@ -1,7 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <Nullable>enable</Nullable>
-    <Version>0.8.2-alpha</Version>
     <!-- TODO:docs: Remove once all public API members have XML documentation comments -->
     <NoWarn>CS1591</NoWarn>
     <Description>Empty SQL Server databases on demand for integration testing etc.</Description>
@@ -13,18 +12,8 @@
          Remove it once SqlClient itself depends on a patched version. -->
     <PackageReference Include="System.Security.Cryptography.Pkcs" Version="11.0.0" />
   </ItemGroup>
-  <!-- Compze.DbPool — flex reference -->
-  <ItemGroup Condition="'$(UsePackageReference_Compze_DbPool)' == 'true'">
-    <PackageReference Include="Compze.DbPool" Version="*-*" />
-  </ItemGroup>
-  <ItemGroup Condition="'$(UsePackageReference_Compze_DbPool)' != 'true'">
-    <ProjectReference Include="..\Compze.DbPool\Compze.DbPool.csproj" />
-  </ItemGroup>
-  <!-- Compze.DbPool.ServiceClient — flex reference -->
-  <ItemGroup Condition="'$(UsePackageReference_Compze_DbPool_ServiceClient)' == 'true'">
-    <PackageReference Include="Compze.DbPool.ServiceClient" Version="*-*" />
-  </ItemGroup>
-  <ItemGroup Condition="'$(UsePackageReference_Compze_DbPool_ServiceClient)' != 'true'">
+  <ItemGroup>
     <ProjectReference Include="..\Compze.DbPool.ServiceClient\Compze.DbPool.ServiceClient.csproj" />
+    <ProjectReference Include="..\Compze.DbPool\Compze.DbPool.csproj" />
   </ItemGroup>
 </Project>

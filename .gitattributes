@@ -1,0 +1,13 @@
+# Normalize line endings in the repository.
+* text=auto
+
+# Shell scripts must stay LF even on Windows checkouts, or bash chokes on the CRLF.
+*.sh text eol=lf
+
+*.png binary
+
+# Symlinks into the .claude-shared catalog. Directory links need the symlink=dir hint so Git for Windows creates them
+# correctly regardless of checkout order.
+.claude/rules/01-universal-shared symlink=dir
+# Every shared skill is linked as a folder, named shared-*: the glob covers one added later too.
+.claude/skills/shared-* symlink=dir

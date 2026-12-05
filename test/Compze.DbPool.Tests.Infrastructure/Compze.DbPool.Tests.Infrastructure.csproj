@@ -23,18 +23,8 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
   </ItemGroup>
-  <!-- Compze.Threading — flex reference -->
-  <ItemGroup Condition="'$(UsePackageReference_Compze_Threading)' == 'true'">
-    <PackageReference Include="Compze.Threading" Version="*-*" />
-  </ItemGroup>
-  <ItemGroup Condition="'$(UsePackageReference_Compze_Threading)' != 'true'">
-    <ProjectReference Include="..\..\src\Compze.Threading\Compze.Threading.csproj" />
-  </ItemGroup>
-  <!-- Compze.xUnitMatrix — flex reference -->
-  <ItemGroup Condition="'$(UsePackageReference_Compze_xUnitMatrix)' == 'true'">
-    <PackageReference Include="Compze.xUnitMatrix" Version="*-*" />
-  </ItemGroup>
-  <ItemGroup Condition="'$(UsePackageReference_Compze_xUnitMatrix)' != 'true'">
-    <ProjectReference Include="..\..\src\Compze.xUnitMatrix\Compze.xUnitMatrix.csproj" />
+  <ItemGroup>
+    <PackageReference Include="Compze.Threading" Version="0.16.3-alpha" />
+    <PackageReference Include="Compze.xUnitMatrix" Version="0.12.3-beta" />
   </ItemGroup>
 </Project>

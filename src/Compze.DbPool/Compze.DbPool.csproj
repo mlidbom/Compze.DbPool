@@ -1,7 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <Nullable>enable</Nullable>
-    <Version>0.13.0-alpha</Version>
     <!-- TODO:docs: Remove once all public API members have XML documentation comments -->
     <NoWarn>CS1591</NoWarn>
     <Description>Empty databases on demand for integration testing etc. Supports SQL Server, MySql, PostgreSQL and SQLite</Description>
@@ -20,18 +19,8 @@
     <InternalsVisibleTo Include="Compze.DbPool.ServiceClient" />
     <InternalsVisibleTo Include="Compze.DbPool.Sqlite" />
   </ItemGroup>
-  <!-- Compze.Threading — flex reference -->
-  <ItemGroup Condition="'$(UsePackageReference_Compze_Threading)' == 'true'">
-    <PackageReference Include="Compze.Threading" Version="*-*" />
-  </ItemGroup>
-  <ItemGroup Condition="'$(UsePackageReference_Compze_Threading)' != 'true'">
-    <ProjectReference Include="..\Compze.Threading\Compze.Threading.csproj" />
-  </ItemGroup>
-  <!-- Compze.Threading.Interprocess — flex reference -->
-  <ItemGroup Condition="'$(UsePackageReference_Compze_Threading_Interprocess)' == 'true'">
-    <PackageReference Include="Compze.Threading.Interprocess" Version="*-*" />
-  </ItemGroup>
-  <ItemGroup Condition="'$(UsePackageReference_Compze_Threading_Interprocess)' != 'true'">
-    <ProjectReference Include="..\Compze.Threading.Interprocess\Compze.Threading.Interprocess.csproj" />
+  <ItemGroup>
+    <PackageReference Include="Compze.Threading" Version="0.16.3-alpha" />
+    <PackageReference Include="Compze.Threading.Interprocess" Version="0.17.0-alpha" />
   </ItemGroup>
 </Project>
