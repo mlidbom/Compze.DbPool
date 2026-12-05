@@ -189,8 +189,33 @@ reserved until the reservations lapse. An experiment's ~95 leaked pools blocked 
 
 - **The wish:** tie a pool to the process that opened it, and have the service take its databases back when that process
   ends.
-- **The likely way:** a connection the service watches, from DbPool's own protocol (step 3), which sees the process end
-  as the connection closes.
+- **The design:** a pool holds the connection its `OpenPool` request came over for as long as it is open, and the service
+  takes the pool back when that connection ends before the pool was returned. However its process ends, crashed, killed or
+  exited, the operating system ends the connection.
+  - **Taken back as a `ReturnPool` would take it:** each database checked, emptied or reset, with step 6's ending of the
+    sessions still holding locks, then lent again. The service logs a warning naming the pool and its databases.
+  - **The client:** the `OpenPool` exchange keeps its connection instead of aborting it. The pool's lender holds it, and
+    aborts it once `ReturnPool` is answered, or as it is disposed. Holding it takes no thread: the operating system keeps
+    the connection, and the thread pool plays no part.
+  - **The service:** once it has answered `OpenPool`, it waits for that connection to end, with no time limit. TCP
+    keepalive, about 20 seconds, ends the connection of a machine that vanished. Each pool remembers the connection that
+    holds it. An `OpenPool` sent again after a lost answer comes over a new connection, and moves the pool to it, so the
+    old connection's end takes nothing back.
+  - **Protocol version 2.** For a while the service also serves version 1, whose pools no connection holds: Compze's main
+    and its branches take DbPool's client from nuget at 0.14.0-alpha, and would otherwise fail against the machines'
+    updated services until they move. A `todo:` marks it for removal once they have moved.
+  - **Not a per-process presence connection with a grace period,** which I first meant: one connection per process,
+    identified by a GUID that `OpenPool` carried, which the process would reconnect within a grace period. A connection
+    breaks only when its process or machine ends, or when the service restarts, and a restarted service has forgotten
+    every pool anyway. So a reconnect would save nothing. A connection per pool needs no new request, no registry of
+    processes, no grace period and no reconnect. It costs one open socket per open pool.
+  - **Not the lease heartbeat reverted in July 2026** for exhausting NCrunch's pools: the client sends nothing on the
+    held connection. Keepalive is the operating system's.
+  - **Specified by:** a pool in a child process reserves the service's only database and is killed. This process's next
+    reservation is given that database within seconds, long before the reservation would have lapsed. The specifications
+    of lost answers cover an `OpenPool` sent again.
+  - **Released as** the family's 0.16.0-alpha. Then both machines' services are updated, and Compze raises its DbPool
+    packages and its pin of the service tool.
 
 ### Owed beside the steps
 
