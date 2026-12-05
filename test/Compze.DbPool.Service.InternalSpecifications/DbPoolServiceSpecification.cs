@@ -1,6 +1,7 @@
 using System.Net;
 using Compze.DbPool.Tests.Infrastructure;
 using Compze.DbPool.Tests.Infrastructure.Matrix;
+using Compze.Threading.ResourceAccess;
 using Xunit;
 
 namespace Compze.DbPool.Service.InternalSpecifications;
@@ -8,8 +9,14 @@ namespace Compze.DbPool.Service.InternalSpecifications;
 ///<summary>A specification of the DbPool service, which runs a service of its own on the SQL instance of the engine it runs on, under a pool<br/>
 /// name of its own: so that it touches no database of another service, nor of another run of the specifications. While it runs, the pools<br/>
 /// of this process reserve from it, and when it ends, it drops everything the service left on the instance.</summary>
+///<remarks>A run killed before a specification ended leaves that specification's pool on the instance: the first specification of each<br/>
+/// engine in a run drops the pools of the specifications that no service owns (<see cref="TheSqlInstance.DropThePoolsOfKilledRunsAsync"/>).<br/>
+/// The specifications of a run go one at a time, so none of this run's is between two services of its own meanwhile.</remarks>
 public abstract class DbPoolServiceSpecification : UniversalTestBase
 {
+   ///<summary>The engines whose instance this run has dropped the pools of killed runs on.</summary>
+   static readonly IThreadShared<HashSet<SqlLayer>> PoolsOfKilledRunsDroppedOn = IThreadShared.New(new HashSet<SqlLayer>());
+
    readonly List<IDbPool> _pools = [];
    readonly List<DbPoolService> _otherServices = [];
    DbPoolService? _service;
@@ -25,7 +32,11 @@ public abstract class DbPoolServiceSpecification : UniversalTestBase
 
    protected virtual TimeSpan HowLongAPoolWaits => TimeSpan.FromSeconds(30);
 
-   protected override async Task InitializeAsyncInternal() => await StartTheServiceAsync();
+   protected override async Task InitializeAsyncInternal()
+   {
+      if(PoolsOfKilledRunsDroppedOn.Locked(it => it.Add(Instance.Layer))) await Instance.DropThePoolsOfKilledRunsAsync();
+      await StartTheServiceAsync();
+   }
 
    ///<summary>Starts the specification's service, at the port it had before when it is restarted, and points the pools of this process at it.</summary>
    protected async Task StartTheServiceAsync()

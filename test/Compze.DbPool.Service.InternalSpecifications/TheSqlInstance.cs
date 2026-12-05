@@ -2,10 +2,12 @@ using System.Data.Common;
 using System.Globalization;
 using System.Net;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Compze.DbPool.MicrosoftSql;
 using Compze.DbPool.MySql;
 using Compze.DbPool.PostgreSql;
 using Compze.DbPool.Service._private.Engines;
+using Compze.DbPool.Service._private.Instances;
 using Compze.DbPool.Tests.Infrastructure.Matrix;
 using Microsoft.Data.SqlClient;
 using MySqlConnector;
@@ -378,6 +380,28 @@ public sealed class TheSqlInstance
 
    ///<summary>Drops the databases a service with the pool name <paramref name="poolName"/> left on the instance, with whoever is connected<br/>
    /// to them.</summary>
+   ///<summary>Drops the databases of each specification's pool on the instance that no service owns, as its lock tells: those a run killed<br/>
+   /// before its specifications' disposal left. A pool whose service runs, in this run or another, keeps its databases.</summary>
+   internal async Task DropThePoolsOfKilledRunsAsync()
+   {
+      var served = Served();
+      var pools = (await DatabasesNamedStartingWithAsync("spec_")).Select(name => DatabaseOfASpecificationsPool.Match(name))
+                                                                  .Where(it => it.Success)
+                                                                  .Select(it => it.Groups["pool"].Value)
+                                                                  .Distinct()
+                                                                  .ToList();
+      foreach(var pool in pools)
+      {
+         var lockName = OwnedSqlInstance.LockNameOf(pool);
+         await using var ownershipConnection = served.NewOwnershipConnection(lockName);
+         await ownershipConnection.OpenAsync();
+         if(await served.TryTakeTheLockAsync(ownershipConnection, lockName, CancellationToken.None)) await DropEverythingOfThePoolAsync(pool);
+      }
+   }
+
+   ///<summary>The name of a database of a specification's pool, named as <see cref="DbPoolServiceSpecification.PoolName"/> names it.</summary>
+   static readonly Regex DatabaseOfASpecificationsPool = new("^(?<pool>spec_[0-9a-f]{8})_[0-9]+$", RegexOptions.CultureInvariant);
+
    internal async Task DropEverythingOfThePoolAsync(string poolName)
    {
       NpgsqlConnection.ClearAllPools();
