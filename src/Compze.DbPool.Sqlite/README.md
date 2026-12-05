@@ -1,5 +1,8 @@
 # Compze.DbPool.Sqlite
 
+> **Discontinued:** this is the last version of Compze.DbPool.Sqlite. Compze no longer supports SQLite: it runs one writer at a time, so it could never be a fully supported persistence layer. Use Compze.DbPool.MicrosoftSql,
+> Compze.DbPool.PostgreSql or Compze.DbPool.MySql, with a DbPool service.
+
 Empty SQLite databases on demand for integration testing etc.
 
 SQLite support for [Compze.DbPool](https://www.nuget.org/packages/Compze.DbPool).

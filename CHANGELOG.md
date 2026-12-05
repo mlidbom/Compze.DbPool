@@ -10,6 +10,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.18.1-alpha] - 2026-12-05
+
+- **Compze.DbPool.Sqlite is discontinued: this is its last version.** Compze no longer supports SQLite: it runs one writer at a time, so it could never be a fully supported persistence layer. Use
+  Compze.DbPool.MicrosoftSql, Compze.DbPool.PostgreSql or Compze.DbPool.MySql, with a DbPool service.
+- The other packages are unchanged, released at the family's version.
+
 ## [0.18.0-alpha] - 2026-12-05
 
 - **Compze.DbPool's SQLite pools name their machine-wide state file and their databases by the format of the interprocess
