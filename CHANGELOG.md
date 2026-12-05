@@ -1,7 +1,7 @@
 # Changelog
 
 All notable changes to the DbPool family will be documented in this file: Compze.DbPool, its SQL layers
-Compze.DbPool.MicrosoftSql, Compze.DbPool.MySql, Compze.DbPool.PostgreSql and Compze.DbPool.Sqlite,
+Compze.DbPool.MicrosoftSql, Compze.DbPool.MySql and Compze.DbPool.PostgreSql,
 Compze.DbPool.ServiceClient, and the DbPool service, Compze.DbPool.Service. They are released together, at one version.
 
 Each package's history before it moved here, from Compze's repository, is in its own CHANGELOG.md under `src/`.
@@ -9,6 +9,18 @@ Each package's history before it moved here, from Compze's repository, is in its
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
+
+## [0.19.0-alpha] - 2026-12-05
+
+- **Compze.DbPool.Sqlite ended at 0.18.1-alpha.** For an upgrade, choose Compze.DbPool.MicrosoftSql,
+  Compze.DbPool.PostgreSql or Compze.DbPool.MySql. Replace `IDbPool.Sqlite()` or `IDbPool.SqliteMemory()` with
+  `IDbPool.MsSql()`, `IDbPool.PgSql()` or `IDbPool.MySql()` and configure a DbPool service for that database server.
+- **Compze.DbPool** removes the machine-wide pools and their reservation files. This drops its dependencies on
+  Compze.Threading.Interprocess and MemoryPack. The public `IDbPool` reservation and disposal APIs stay the same.
+- **Compze.DbPool.MicrosoftSql, Compze.DbPool.PostgreSql and Compze.DbPool.MySql** continue to reserve databases through
+  the service. Existing server consumers can upgrade their package references together without changing their code.
+- **Compze.DbPool.ServiceClient and Compze.DbPool.Service** take the smaller core package. This release requires no
+  change to the wire protocol, service configuration or project setting.
 
 ## [0.18.1-alpha] - 2026-12-05
 
