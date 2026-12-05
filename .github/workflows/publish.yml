@@ -1,7 +1,7 @@
 # Publishes a release of the DbPool family when its tag, v<version>, is pushed on a commit whose CI run passed: the seven
 # packages to the shared feed and to nuget.org, and a GitHub release with that version's section of CHANGELOG.md once the
-# shared feed serves them. Nothing waits for nuget.org; prune, which takes the versions off the shared feed once nuget.org
-# serves them, is for nobody to wait for either.
+# shared feed serves them. Nothing waits for nuget.org. The release leaves the versions on the shared feed:
+# mlidbom/nuget-feed removes them on a daily schedule of its own, a week after nuget.org lists them.
 name: Publish
 
 on:
@@ -147,11 +147,3 @@ jobs:
       # Skipping duplicates lets a rerun of this job finish a release that a failure interrupted.
       - name: Push to nuget.org
         run: dotnet nuget push "release/*.nupkg" --api-key "${{ steps.nuget-login.outputs.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json --skip-duplicate
-
-  prune:
-    needs: [pack, shared-feed, nuget-org]
-    uses: mlidbom/nuget-feed/.github/workflows/prune.yml@7f030ef9cdb0cb28e14c2392f334aa8098c42aaf
-    with:
-      artifact: ${{ needs.pack.outputs.artifact }}
-    secrets:
-      deploy-key: ${{ secrets.NUGET_FEED_DEPLOY_KEY }}
