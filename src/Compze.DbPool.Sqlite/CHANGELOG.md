@@ -4,6 +4,8 @@ All notable changes to Compze.DbPool.Sqlite will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+From 0.14.0-alpha on, the changes of every package of the DbPool family are in the repository's [CHANGELOG.md](../../CHANGELOG.md), as they are released together at one version. Below is this package's history before.
+
 ## 0.7.1-alpha
 
 - **Requires exact versions of the Compze packages whose internals it uses:** Compze.DbPool 0.13.0-alpha (was 0.12.0-alpha). Upgrading to this version upgrades each package listed here to exactly that version, so their changelogs apply to this upgrade as well.

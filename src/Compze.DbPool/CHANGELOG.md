@@ -4,6 +4,8 @@ All notable changes to Compze.DbPool will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+From 0.14.0-alpha on, the changes of every package of the DbPool family are in the repository's [CHANGELOG.md](../../CHANGELOG.md), as they are released together at one version. Below is this package's history before.
+
 ## 0.13.0-alpha
 
 - **The machine-wide reservations are kept in format v5, and the pool's databases are named `Compze_DbPool_v5_…`:** the interprocess object they are kept in takes its lock by its file now, so a pool of an earlier version, as in an older checkout on the same machine, takes another lock over the same file. Pools of the two versions share neither the reservations nor the databases.
