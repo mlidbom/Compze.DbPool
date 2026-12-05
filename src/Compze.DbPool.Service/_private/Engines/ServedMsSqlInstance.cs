@@ -37,6 +37,18 @@ sealed class ServedMsSqlInstance : ServedSqlInstance
                                                                                               WHERE locks.request_session_id = sessions.session_id AND locks.resource_type = 'APPLICATION' AND locks.request_status = 'GRANT')
                                                                                 """;
 
+   ///<remarks>Every session that uses a database holds a shared lock on the database itself, idle or not, so that one doesn't count: any other<br/>
+   /// lock in the database is an application lock or a lock of a transaction.</remarks>
+   protected override string SqlThatSelectsTheSessionsHoldingLocksIn(string databaseName) => $"""
+      SELECT DISTINCT sessions.session_id, sessions.program_name, COALESCE(sessions.host_name, 'a host that goes by no name')
+      FROM sys.dm_tran_locks locks JOIN sys.dm_exec_sessions sessions ON sessions.session_id = locks.request_session_id
+      WHERE locks.resource_database_id = DB_ID('{databaseName}') AND locks.request_session_id <> @@SPID
+        AND NOT (locks.resource_type = 'DATABASE' AND locks.request_mode = 'S')
+      """;
+
+   ///<remarks>Only while the session still runs: KILL fails on one that ended since it was selected.</remarks>
+   protected override string SqlThatEndsTheSession(long sessionId) => $"IF EXISTS (SELECT 1 FROM sys.dm_exec_sessions WHERE session_id = {sessionId}) KILL {sessionId}";
+
    ///<summary>With the driver's pool of up to 100 connections, as production code gets, and as the databases on PostgreSQL and MySQL have.</summary>
    internal override string ConnectionStringFor(string databaseName) =>
       new SqlConnectionStringBuilder(MasterConnectionString) { InitialCatalog = databaseName }.ConnectionString;

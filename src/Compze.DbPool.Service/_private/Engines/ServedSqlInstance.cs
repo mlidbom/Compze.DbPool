@@ -163,6 +163,38 @@ abstract class ServedSqlInstance
       return lines;
    }
 
+   ///<summary>Ends each session that holds a lock in the database <paramref name="databaseName"/>, and with it its connection: a lock it took,<br/>
+   /// such as an advisory or application lock, or one of a transaction it left open. Returns how the server described each one it ended: the<br/>
+   /// name its connection goes by and where it connected from. A connection that sits idle in a client's pool holds no lock, so it stays.</summary>
+   ///<remarks>A pool returns a database while such a session still uses it when its user has a bug: the session's locks would keep the<br/>
+   /// service's emptying of the database waiting, and its user would go on using the database the service lends to the next pool.</remarks>
+   internal async Task<IReadOnlyList<string>> EndTheSessionsHoldingLocksInAsync(string databaseName, CancellationToken cancellationToken)
+   {
+      var sessions = new List<(long Id, string Description)>();
+      var connection = NewConnectionToTheMasterDatabase();
+      await using(connection.caf())
+      {
+         await connection.OpenAsync(cancellationToken).caf();
+         using var command = CommandOn(connection, SqlThatSelectsTheSessionsHoldingLocksIn(databaseName));
+         using var reader = await command.ExecuteReaderAsync(cancellationToken).caf();
+         while(await reader.ReadAsync(cancellationToken).caf())
+         {
+            var connectionName = await reader.IsDBNullAsync(1, cancellationToken).caf() || reader.GetString(1).Length == 0 ? "a connection that goes by no name" : $"the connection '{reader.GetString(1)}'";
+            sessions.Add((Convert.ToInt64(reader.GetValue(0), CultureInfo.InvariantCulture), $"{connectionName}, from {reader.GetString(2)}"));
+         }
+      }
+
+      foreach(var session in sessions) await ExecuteOnMasterAsync(SqlThatEndsTheSession(session.Id), cancellationToken).caf();
+      return [..sessions.Select(it => it.Description)];
+   }
+
+   ///<summary>SQL that selects each session, but the one it runs on, that holds a lock in the database <paramref name="databaseName"/>: its id,<br/>
+   /// by which <see cref="SqlThatEndsTheSession"/> ends it, the name its connection goes by, and where it connected from.</summary>
+   protected abstract string SqlThatSelectsTheSessionsHoldingLocksIn(string databaseName);
+
+   ///<summary>SQL that ends the session with the id <paramref name="sessionId"/>, and with it its connection.</summary>
+   protected abstract string SqlThatEndsTheSession(long sessionId);
+
    ///<summary>Drops the database unless a connection to it is open: returns whether it no longer exists.</summary>
    internal abstract Task<bool> TryDropUnusedDatabaseAsync(string databaseName, CancellationToken cancellationToken);
 

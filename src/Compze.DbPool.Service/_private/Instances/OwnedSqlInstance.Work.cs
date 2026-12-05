@@ -198,7 +198,12 @@ sealed partial class OwnedSqlInstance
       {
          if(ownership.PoolWithId(_poolId) == null) return Answered(DatabaseReserved.Refused($"No pool with the id {_poolId} is open: it was returned, or this service never opened it."));
          if(ownership.DatabaseReservedFor(_poolId, _reservationName) is {} reserved) return Answered(DatabaseReserved.Reserved(reserved.Name, instance._instance.ConnectionStringFor(reserved.Name)));
-         if(ownership.ReadyDatabaseSetUpWith(Schema) is {} ready) return TryReserve(instance, ready, ownership);
+         if(ownership.ReadyDatabaseSetUpWith(Schema) is {} ready)
+         {
+            var lent = TryReserve(instance, ready, ownership);
+            if(lent) instance._lendingTally.LentReady(Schema);
+            return lent;
+         }
          if(!IsPreparingADatabase) IsPreparingADatabase = instance.TryToStartPreparingADatabaseFor(this, ownership);
          return false;
       }
@@ -211,6 +216,7 @@ sealed partial class OwnedSqlInstance
          if(ownership.PoolWithId(_poolId) is not {} pool) return false;
          var reserved = database.ReservedFor(pool, _reservationName, DateTime.UtcNow);
          ownership.Update(reserved);
+         instance._lendingTally.Lent(Schema);
          return Answered(DatabaseReserved.Reserved(reserved.Name, instance._instance.ConnectionStringFor(reserved.Name)));
       }
 
@@ -243,6 +249,8 @@ sealed partial class OwnedSqlInstance
          {
             var takenBack = reserved.ReservationHasEndedAt(now) ? reserved.Retired() : reserved.Returned();
             ownership.Update(takenBack);
+            if(takenBack.State == PoolDatabaseState.Retired) instance._lendingTally.ReservationEnded();
+            if(takenBack.State == PoolDatabaseState.NeedsReset) instance._lendingTally.ResetAsItHadNoTables();
             if(takenBack.State == PoolDatabaseState.BeingChecked) setUpWithTables.Add(reserved);
          }
 

@@ -5,7 +5,8 @@ namespace Compze.DbPool.Service._private.Instances;
 /// which replaces it in the <see cref="Ownership"/>.</summary>
 sealed class PoolDatabase
 {
-   internal PoolDatabase(long id, string name, PoolDatabaseState state, DatabaseSetUp setUp, Guid? poolId, string? reservationName, DateTime? reservedAt, DateTime? reservedUntil)
+   internal PoolDatabase(long id, string name, PoolDatabaseState state, DatabaseSetUp setUp, Guid? poolId, string? reservationName, DateTime? reservedAt, DateTime? reservedUntil,
+                         string? returnedBy = null)
    {
       Id = id;
       Name = name;
@@ -15,6 +16,7 @@ sealed class PoolDatabase
       ReservationName = reservationName;
       ReservedAt = reservedAt;
       ReservedUntil = reservedUntil;
+      ReturnedBy = returnedBy;
    }
 
    ///<summary>A database about to be created.</summary>
@@ -44,6 +46,10 @@ sealed class PoolDatabase
    ///<summary>When its reservation ends, in UTC.</summary>
    internal DateTime? ReservedUntil { get; }
 
+   ///<summary>The name of the reservation that returned it, from its return until it is ready again: for the log, should a session still hold<br/>
+   /// locks in it.</summary>
+   internal string? ReturnedBy { get; }
+
    internal bool IsReservedFor(Guid poolId, string reservationName) => State == PoolDatabaseState.Reserved && PoolId == poolId && ReservationName == reservationName;
 
    internal bool ReservationHasEndedAt(DateTime now) => State == PoolDatabaseState.Reserved && ReservedUntil < now;
@@ -59,7 +65,7 @@ sealed class PoolDatabase
    {
       AssertIsIn(PoolDatabaseState.Reserved);
       var state = SetUp.Schema.IsNone ? PoolDatabaseState.NeedsReset : PoolDatabaseState.BeingChecked;
-      return new PoolDatabase(Id, Name, state, SetUp, poolId: null, reservationName: null, ReservedAt, reservedUntil: null);
+      return new PoolDatabase(Id, Name, state, SetUp, poolId: null, reservationName: null, ReservedAt, reservedUntil: null, returnedBy: ReservationName);
    }
 
    ///<summary>Checked as its pool returned it, and found with the tables it was set up with: emptying it of its rows makes it ready again.</summary>
@@ -71,14 +77,14 @@ sealed class PoolDatabase
    PoolDatabase Checked(PoolDatabaseState state)
    {
       AssertIsIn(PoolDatabaseState.BeingChecked);
-      return new PoolDatabase(Id, Name, state, SetUp, poolId: null, reservationName: null, ReservedAt, reservedUntil: null);
+      return new PoolDatabase(Id, Name, state, SetUp, poolId: null, reservationName: null, ReservedAt, reservedUntil: null, ReturnedBy);
    }
 
    ///<summary>Being reset or emptied, as it needs, or set up for a reservation, as a <see cref="PoolDatabaseState.Ready"/> database is.</summary>
    internal PoolDatabase BeingPrepared()
    {
       AssertIsIn(PoolDatabaseState.NeedsReset, PoolDatabaseState.NeedsEmptying, PoolDatabaseState.Ready);
-      return new PoolDatabase(Id, Name, PoolDatabaseState.Preparing, SetUp, poolId: null, reservationName: null, ReservedAt, reservedUntil: null);
+      return new PoolDatabase(Id, Name, PoolDatabaseState.Preparing, SetUp, poolId: null, reservationName: null, ReservedAt, reservedUntil: null, ReturnedBy);
    }
 
    ///<summary>Ready to lend, with the tables of <paramref name="setUp"/>, empty.</summary>

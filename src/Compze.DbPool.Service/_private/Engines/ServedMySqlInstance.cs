@@ -33,6 +33,20 @@ sealed class ServedMySqlInstance : ServedSqlInstance
                                                                                 WHERE processes.ID = IS_USED_LOCK('{lockName}')
                                                                                 """;
 
+   ///<remarks>A lock of a transaction names the database of the table it locks. A named lock (<c>GET_LOCK</c>) names no database, as its name<br/>
+   /// is the server's: it counts as the database's when its session's current database is that one, as a lock taken on a connection to it.</remarks>
+   protected override string SqlThatSelectsTheSessionsHoldingLocksIn(string databaseName) => $"""
+      SELECT DISTINCT threads.PROCESSLIST_ID,
+             (SELECT attributes.ATTR_VALUE FROM performance_schema.session_connect_attrs attributes
+              WHERE attributes.PROCESSLIST_ID = threads.PROCESSLIST_ID AND attributes.ATTR_NAME = 'program_name'),
+             COALESCE(threads.PROCESSLIST_HOST, 'a host that goes by no name')
+      FROM performance_schema.metadata_locks locks JOIN performance_schema.threads threads ON threads.THREAD_ID = locks.OWNER_THREAD_ID
+      WHERE threads.PROCESSLIST_ID IS NOT NULL AND threads.PROCESSLIST_ID <> CONNECTION_ID()
+        AND (locks.OBJECT_SCHEMA = '{databaseName}' OR (locks.OBJECT_TYPE = 'USER LEVEL LOCK' AND threads.PROCESSLIST_DB = '{databaseName}'))
+      """;
+
+   protected override string SqlThatEndsTheSession(long sessionId) => $"KILL {sessionId}";
+
    internal override string ConnectionStringFor(string databaseName) =>
       new MySqlConnectionStringBuilder(MasterConnectionString) { Database = databaseName, MinimumPoolSize = 1, ConnectionLifeTime = 10 }.ConnectionString;
 

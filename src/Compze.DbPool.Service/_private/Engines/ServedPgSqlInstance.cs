@@ -45,6 +45,16 @@ sealed class ServedPgSqlInstance : ServedSqlInstance
               """;
    }
 
+   ///<remarks>Each lock a session holds in a database names the database: an advisory lock the database it was taken in, a lock of a<br/>
+   /// transaction the database of the table or row it locks.</remarks>
+   protected override string SqlThatSelectsTheSessionsHoldingLocksIn(string databaseName) => $"""
+      SELECT DISTINCT activity.pid, activity.application_name, COALESCE(host(activity.client_addr), 'a local socket of the server')
+      FROM pg_locks locks JOIN pg_stat_activity activity ON activity.pid = locks.pid
+      WHERE locks.database = (SELECT oid FROM pg_database WHERE datname = '{databaseName}') AND locks.pid <> pg_backend_pid()
+      """;
+
+   protected override string SqlThatEndsTheSession(long sessionId) => $"SELECT pg_terminate_backend({sessionId})";
+
    internal override string ConnectionStringFor(string databaseName) =>
       new NpgsqlConnectionStringBuilder(MasterConnectionString) { Database = databaseName, MinPoolSize = 1, ConnectionIdleLifetime = 10 }.ConnectionString;
 

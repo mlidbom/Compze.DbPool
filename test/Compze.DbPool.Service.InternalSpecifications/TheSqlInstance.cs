@@ -202,6 +202,72 @@ public sealed class TheSqlInstance
    /// its database, waiting.</summary>
    internal async Task<OpenTransaction> OpenTransactionHoldingALockOnAsync(string connectionString, string table)
    {
+      var (connection, session) = await OpenConnectionOfItsOwnAsync(connectionString);
+      var transaction = await connection.BeginTransactionAsync();
+      await using var command = connection.CreateCommand();
+      command.Transaction = transaction;
+      command.CommandText = $"INSERT INTO {table} (id) VALUES (1)";
+      await command.ExecuteNonQueryAsync();
+      return new OpenTransaction(connection, transaction, session, () => HasEndedWithinAsync(session, TimeSpan.Zero));
+   }
+
+   ///<summary>A connection of its own to the database <paramref name="connectionString"/> connects to, open and idle: it holds no lock.</summary>
+   internal async Task<LeakedConnection> IdleConnectionToAsync(string connectionString)
+   {
+      var (connection, session) = await OpenConnectionOfItsOwnAsync(connectionString);
+      return new LeakedConnection(connection, session);
+   }
+
+   ///<summary>A connection of its own to the database <paramref name="connectionString"/> connects to, open, whose session holds a lock it took<br/>
+   /// in the database, as Compze's process locks are taken: an advisory lock on PostgreSQL, an application lock on SQL Server, and on MySQL<br/>
+   /// a named lock, which a session takes on a connection to the database.</summary>
+   internal async Task<LeakedConnection> ConnectionHoldingALockItTookInAsync(string connectionString)
+   {
+      var (connection, session) = await OpenConnectionOfItsOwnAsync(connectionString);
+      await using var command = connection.CreateCommand();
+      command.CommandText = _layer switch
+      {
+         SqlLayer.PgSql => "SELECT pg_advisory_lock(4242)",
+         SqlLayer.MySql => "SELECT GET_LOCK('a lock a test took', 0)",
+         SqlLayer.MsSql => "EXEC sp_getapplock @Resource = 'a lock a test took', @LockMode = 'Exclusive', @LockOwner = 'Session'",
+         _ => throw new ArgumentOutOfRangeException()
+      };
+      await command.ExecuteNonQueryAsync();
+      return new LeakedConnection(connection, session);
+   }
+
+   ///<summary>Whether <paramref name="session"/> has ended within <paramref name="patience"/>: the server ends a session it was told to end a<br/>
+   /// moment after it was told.</summary>
+   internal async Task<bool> HasEndedWithinAsync(SqlSession session, TimeSpan patience)
+   {
+      var deadline = DateTime.UtcNow + patience;
+      while(await IsRunningAsync(session))
+      {
+         if(DateTime.UtcNow >= deadline) return false;
+         await Task.Delay(TimeSpan.FromMilliseconds(50));
+      }
+
+      return true;
+   }
+
+   async Task<bool> IsRunningAsync(SqlSession session)
+   {
+      await using var connection = ConnectionToTheMasterDatabase();
+      await connection.OpenAsync();
+      await using var command = connection.CreateCommand();
+      command.CommandText = _layer switch
+      {
+         SqlLayer.PgSql => $"SELECT count(*) FROM pg_stat_activity WHERE pid = {session.Id} AND CAST(backend_start AS text) = '{session.Began}'",
+         SqlLayer.MySql => $"SELECT COUNT(*) FROM information_schema.PROCESSLIST WHERE ID = {session.Id}",
+         SqlLayer.MsSql => $"SELECT COUNT(*) FROM sys.dm_exec_sessions WHERE session_id = {session.Id} AND CONVERT(varchar(30), login_time, 126) = '{session.Began}'",
+         _ => throw new ArgumentOutOfRangeException()
+      };
+      return Convert.ToInt64(await command.ExecuteScalarAsync(), System.Globalization.CultureInfo.InvariantCulture) > 0;
+   }
+
+   ///<summary>An open connection to the database <paramref name="connectionString"/> connects to that no driver pool shares, and its session.</summary>
+   async Task<(DbConnection Connection, SqlSession Session)> OpenConnectionOfItsOwnAsync(string connectionString)
+   {
       var connection = _layer switch
       {
          SqlLayer.PgSql => (DbConnection)new NpgsqlConnection(new NpgsqlConnectionStringBuilder(connectionString) { Pooling = false }.ConnectionString),
@@ -210,12 +276,18 @@ public sealed class TheSqlInstance
          _ => throw new ArgumentOutOfRangeException()
       };
       await connection.OpenAsync();
-      var transaction = await connection.BeginTransactionAsync();
       await using var command = connection.CreateCommand();
-      command.Transaction = transaction;
-      command.CommandText = $"INSERT INTO {table} (id) VALUES (1)";
-      await command.ExecuteNonQueryAsync();
-      return new OpenTransaction(connection, transaction);
+      command.CommandText = _layer switch
+      {
+         SqlLayer.PgSql => "SELECT pg_backend_pid(), CAST(backend_start AS text) FROM pg_stat_activity WHERE pid = pg_backend_pid()",
+         SqlLayer.MySql => "SELECT CONNECTION_ID(), ''", //MySQL never gives a later connection the id of an earlier one.
+         SqlLayer.MsSql => "SELECT @@SPID, CONVERT(varchar(30), login_time, 126) FROM sys.dm_exec_sessions WHERE session_id = @@SPID",
+         _ => throw new ArgumentOutOfRangeException()
+      };
+      await using var reader = await command.ExecuteReaderAsync();
+      await reader.ReadAsync();
+      var session = new SqlSession(Convert.ToInt64(reader.GetValue(0), System.Globalization.CultureInfo.InvariantCulture), reader.GetString(1));
+      return (connection, session);
    }
 
    ///<summary>The session of the connection that holds the lock of the service with the pool name <paramref name="poolName"/> on the instance,<br/>
