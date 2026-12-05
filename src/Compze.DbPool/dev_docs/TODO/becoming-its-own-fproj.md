@@ -19,13 +19,18 @@ nuget, through one new package per database, which hold what is Compze.Sql's.
   which used up a machine's ports for a service on that machine at some 130 requests a second. The client aborts each
   connection once it has read the answer (ServiceClient 0.7.1), and the service waits for that (Service 0.5.1), which
   also goes on accepting past a connection its client reset in the listening queue. Both machines' services run 0.5.1.
-- **Step 4 is built on the branch** (as built, under the step). It waits for the interprocess identity change, which edits
-  DbPool and releases first: step 4 merges that release, then ships.
+- **The interprocess file identity released, 2026-12-05** (Create Releases 47505209865), with DbPool adapted to it:
+  Compze.DbPool 0.13.0, its SQL layers, ServiceClient 0.7.2 and Service 0.5.2, on Compze.Threading.Interprocess 0.17.0.
+  Both machines' services run 0.5.2.
+- **Step 4 released, 2026-12-05** (Create Releases 47507565181, main ad9b00434): Compze takes DbPool and its service from
+  nuget, with Compze.xUnitMatrix 0.12.4-beta, whose current SystemCE minimum ended the harness's NU1608 warning.
+- **Step 5 under way:** this repository, `mlidbom/Compze.DbPool`, holds DbPool's history and builds on its own (as built,
+  under the step). Its first release, the family at 0.14.0-alpha, then Compze's switch to it, follow.
 
 ## The steps
 
-Each step leaves both builds green and ships on its own. The first four happen in this repository; the fifth moves
-the files.
+Each step leaves both builds green and ships on its own. The first four happened in Compze's repository; the fifth
+moved the files here.
 
 ### 1. Compze.Sql's test-database integration moves to Compze's side (1–2 days)
 
@@ -138,22 +143,23 @@ the files.
 
 ### 5. The move (1 day)
 
-- **The repository:** created once `compze-owner-rep` agrees; DbPool's files moved with their history; a solution,
-  build files, `nuget.config`, and CI and publish workflows of its own, after FlexRef's. The DbPool commands of the
-  DevScripts move with it (`C-Start-DbPoolService`, `C-Stop-DbPoolService`, `C-Update-InstalledDbPoolService`,
-  `C-Watch-DbPool`); `C-Set-TestDatabaseServers`, which chooses Compze's test servers, stays. `C-Watch-DbPool` pins
-  Compze.Threading.Interprocess 0.13: once DbPool takes 0.17, whose objects are named by their file, it pins 0.17 and
-  opens the state's mutex as `IAwaitableMutex.Global(new FileInfo($"{stateFile.FullName}.signal"))`, as the
-  `interprocess-identity-is-a-file` haigent described on 2026-12-05. Adopting that version raises
-  `DbPoolMachineWideState.FormatVersion` with it, v4 to v5 in that haigent's branch: an earlier version locks the same file by
-  another mutex. The state's name no longer comes from a SQLite SQL layer's type name, since step 2: each layer returns it as a
-  literal, `IDbPoolSqlLayer.MachineWideStateName`.
-- **One version for the whole family,** one changelog and one tag per release, so FlexRef's publish workflow serves
-  with seven packages in place of one. The first release from the new repository takes a version above every package's
-  current one. Without it, the new repository needs Compze's release tooling.
-- **Magnus, then:** a nuget.org Trusted Publishing policy for owner MagnusLidbom, repository `mlidbom/Compze.DbPool`,
-  workflow `publish.yml`, before its first release. I'll ask through `compze-owner-rep`, with these settings.
-- **Compze deletes** DbPool's sources and what its release tooling knows of DbPool.
+- **As built,** 2026-12-05:
+  - **The history:** `extract_the_repository.py`, run by `dbpool-service` on Compze's released step 4, cloned it and kept,
+    through git filter-repo, DbPool's sprojs, solution, CI workflow, development commands and documents, with the history of
+    every path they had before a rename: 1375 commits back to 2011, and DbPool's 146 release tags.
+  - **Its own build:** no FlexRef. The sprojs reference each other as projects, and Compze's packages at the versions they
+    build against, as minimums. One `Version` for the family in `Directory.Build.props`; each package depends on the others at
+    exactly that version, through a target in `Directory.Build.targets` that `check_the_release.py` backs up.
+  - **CI:** `ci.yml` runs `build-and-test.yml`, the former `dbpool-ci.yml`, on pushes to main and pull requests.
+  - **Releases:** `publish.yml` on a pushed tag `v<version>`, after `compze-owner-rep`'s go on the commit: the specifications,
+    then the shared feed through `mlidbom/nuget-feed`'s reusable workflows and the deploy key `NUGET_FEED_DEPLOY_KEY`,
+    nuget.org through the Trusted Publishing policy "Compze.DbPool", and a GitHub release with the version's section of the
+    root `CHANGELOG.md`.
+  - **DevScripts:** `DevScripts/Compze.DbPool.psm1` loads the four commands. `C-Watch-DbPool` reads v5 states again, under
+    Compze.Threading.Interprocess 0.17's mutex over the state's `.signal` file.
+  - **Claude config:** the shared catalog as Compze attaches it, and `.claude/rules/02-dbpool` for what is DbPool's own.
+  - **Compze:** deletes what moved, and references DbPool's packages at the family's version, in place of flex references,
+    which FlexRef's sync would have left pointing at the deleted projects.
 
 ### 6. First after the move: a returned database's lock-holding sessions
 
