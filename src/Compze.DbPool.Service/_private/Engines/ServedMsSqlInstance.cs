@@ -42,17 +42,39 @@ sealed class ServedMsSqlInstance : ServedSqlInstance
    /// Only when a session is connected to the database: <c>sys.dm_tran_locks</c> lists every lock of the instance, whatever the query asks<br/>
    /// for, which took 70 ms while a test suite ran on threadripper's SQL Server, against half a millisecond for the sessions connected to<br/>
    /// a database (2026-12-05). A pool closes its idle connections to a database as it returns it, so only a connection still open, such<br/>
-   /// as a leaked one, leaves a session there.</remarks>
-   protected override string SqlThatSelectsTheSessionsHoldingLocksIn(string databaseName) => $"""
+   /// as a leaked one, leaves a session there.<br/>
+   /// A session with <c>is_user_process = 0</c> is one of the server's own, which its background work runs on, such as an asynchronous update<br/>
+   /// of statistics: it may hold a lock in the database, and KILL refuses it.</remarks>
+   protected override string SqlThatSelectsTheUserSessionsHoldingLocksIn(string databaseName) => $"""
       IF EXISTS (SELECT 1 FROM sys.dm_exec_sessions WHERE database_id = DB_ID('{databaseName}') AND session_id <> @@SPID)
          SELECT DISTINCT sessions.session_id, sessions.program_name, COALESCE(sessions.host_name, 'a host that goes by no name')
          FROM sys.dm_tran_locks locks JOIN sys.dm_exec_sessions sessions ON sessions.session_id = locks.request_session_id
-         WHERE locks.resource_database_id = DB_ID('{databaseName}') AND locks.request_session_id <> @@SPID
-           AND NOT (locks.resource_type = 'DATABASE' AND locks.request_mode = 'S')
+         WHERE locks.request_session_id <> @@SPID AND sessions.is_user_process = 1 AND {LocksOfTheDatabase(databaseName)}
       """;
 
-   ///<remarks>Only while the session still runs: KILL fails on one that ended since it was selected.</remarks>
-   protected override string SqlThatEndsTheSession(long sessionId) => $"IF EXISTS (SELECT 1 FROM sys.dm_exec_sessions WHERE session_id = {sessionId}) KILL {sessionId}";
+   ///<remarks>The check and the KILL are one batch, so that the session KILL ends is the one that holds the lock: one with the same id that<br/>
+   /// holds no lock in the database is a new session. A session that ends between the check and the KILL fails it with error 6106.</remarks>
+   internal override async Task<bool> TryToEndTheSessionIfItStillHoldsALockInAsync(long sessionId, string databaseName, CancellationToken cancellationToken) =>
+      await ScalarOnMasterAsync($"""
+                                IF EXISTS (SELECT 1 FROM sys.dm_tran_locks locks JOIN sys.dm_exec_sessions sessions ON sessions.session_id = locks.request_session_id
+                                           WHERE locks.request_session_id = {sessionId} AND sessions.is_user_process = 1 AND {LocksOfTheDatabase(databaseName)})
+                                BEGIN
+                                   BEGIN TRY
+                                      KILL {sessionId};
+                                      SELECT 1;
+                                   END TRY
+                                   BEGIN CATCH
+                                      IF ERROR_NUMBER() <> 6106 THROW;
+                                      SELECT 0;
+                                   END CATCH
+                                END
+                                ELSE SELECT 0;
+                                """, cancellationToken).caf() == 1;
+
+   ///<summary>The locks of <c>sys.dm_tran_locks</c>, as <c>locks</c>, that a session holds in the database <paramref name="databaseName"/>,<br/>
+   /// other than the shared lock on the database itself that every session using it holds.</summary>
+   static string LocksOfTheDatabase(string databaseName) =>
+      $"locks.resource_database_id = DB_ID('{databaseName}') AND NOT (locks.resource_type = 'DATABASE' AND locks.request_mode = 'S')";
 
    ///<summary>With the driver's pool of up to 100 connections, as production code gets, and as the databases on PostgreSQL and MySQL have.</summary>
    internal override string ConnectionStringFor(string databaseName) =>

@@ -34,18 +34,41 @@ sealed class ServedMySqlInstance : ServedSqlInstance
                                                                                 """;
 
    ///<remarks>A lock of a transaction names the database of the table it locks. A named lock (<c>GET_LOCK</c>) names no database, as its name<br/>
-   /// is the server's: it counts as the database's when its session's current database is that one, as a lock taken on a connection to it.</remarks>
-   protected override string SqlThatSelectsTheSessionsHoldingLocksIn(string databaseName) => $"""
+   /// is the server's: it counts as the database's when its session's current database is that one, as a lock taken on a connection to it.<br/>
+   /// A thread whose <c>TYPE</c> is <c>BACKGROUND</c> is one of the server's own.</remarks>
+   protected override string SqlThatSelectsTheUserSessionsHoldingLocksIn(string databaseName) => $"""
       SELECT DISTINCT threads.PROCESSLIST_ID,
              (SELECT attributes.ATTR_VALUE FROM performance_schema.session_connect_attrs attributes
               WHERE attributes.PROCESSLIST_ID = threads.PROCESSLIST_ID AND attributes.ATTR_NAME = 'program_name'),
              COALESCE(threads.PROCESSLIST_HOST, 'a host that goes by no name')
       FROM performance_schema.metadata_locks locks JOIN performance_schema.threads threads ON threads.THREAD_ID = locks.OWNER_THREAD_ID
-      WHERE threads.PROCESSLIST_ID IS NOT NULL AND threads.PROCESSLIST_ID <> CONNECTION_ID()
-        AND (locks.OBJECT_SCHEMA = '{databaseName}' OR (locks.OBJECT_TYPE = 'USER LEVEL LOCK' AND threads.PROCESSLIST_DB = '{databaseName}'))
+      WHERE threads.PROCESSLIST_ID IS NOT NULL AND threads.PROCESSLIST_ID <> CONNECTION_ID() AND {LocksOfTheDatabase(databaseName)}
       """;
 
-   protected override string SqlThatEndsTheSession(long sessionId) => $"KILL {sessionId}";
+   ///<remarks>MySQL gives no two sessions the same id, so the session KILL ends is the one that held the lock, if it still runs: one that ended<br/>
+   /// since the check fails KILL with <see cref="MySqlErrorCode.NoSuchThread"/>.</remarks>
+   internal override async Task<bool> TryToEndTheSessionIfItStillHoldsALockInAsync(long sessionId, string databaseName, CancellationToken cancellationToken)
+   {
+      if(await ScalarOnMasterAsync($"""
+                                   SELECT COUNT(*) FROM performance_schema.metadata_locks locks JOIN performance_schema.threads threads ON threads.THREAD_ID = locks.OWNER_THREAD_ID
+                                   WHERE threads.PROCESSLIST_ID = {sessionId} AND {LocksOfTheDatabase(databaseName)}
+                                   """, cancellationToken).caf() == 0)
+         return false;
+      try
+      {
+         await ExecuteOnMasterAsync($"KILL {sessionId}", cancellationToken).caf();
+         return true;
+      }
+      catch(MySqlException ended) when(ended.ErrorCode == MySqlErrorCode.NoSuchThread) //It ended since the check: what ending it was for.
+      {
+         return false;
+      }
+   }
+
+   ///<summary>The locks of <c>performance_schema.metadata_locks</c>, as <c>locks</c>, of a foreground thread, as <c>threads</c>, in the database<br/>
+   /// <paramref name="databaseName"/>.</summary>
+   static string LocksOfTheDatabase(string databaseName) =>
+      $"threads.TYPE = 'FOREGROUND' AND (locks.OBJECT_SCHEMA = '{databaseName}' OR (locks.OBJECT_TYPE = 'USER LEVEL LOCK' AND threads.PROCESSLIST_DB = '{databaseName}'))";
 
    internal override string ConnectionStringFor(string databaseName) =>
       new MySqlConnectionStringBuilder(MasterConnectionString) { Database = databaseName, MinimumPoolSize = 1, ConnectionLifeTime = 10 }.ConnectionString;

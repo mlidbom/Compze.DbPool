@@ -25,6 +25,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   open, and how many it took back as their connections ended.
 - The other packages are unchanged, released at the family's version.
 
+## [0.15.1-alpha] - 2026-12-05
+
+- **Compze.DbPool.Service ends only the user sessions still holding locks in a returned database, and only one that still holds
+  a lock there as it ends it.** 0.15.0-alpha's ending of those sessions had two bugs, both seen in a Compze CI run:
+  - It took SQL Server's own sessions too, which its background work runs on. Their `KILL` fails, and that failure failed the
+    check of the returned databases, which retired them. Now it takes user sessions alone, on each server.
+  - It ended a session by an id it had selected a moment before, and SQL Server gives a new session the id of one that ended at
+    once. A test's session, connected to the test's own database, was ended as the service checked another database: most
+    likely that way. Now one statement checks that the session holds a lock in the returned database and ends it, on SQL Server
+    and on PostgreSQL. MySQL never gives two sessions one id.
+- **A failure to end the sessions no longer retires the database.** It is logged, and the database's check or reset goes on.
+- **`C-Update-InstalledDbPoolService` puts back an earlier version** too, as `dotnet tool update` does only with
+  `--allow-downgrade`.
+- The other packages are unchanged, released at the family's version.
+
 ## [0.15.0-alpha] - 2026-12-05
 
 - **Compze.DbPool.Service lends a database again that came back while a session still held a lock in it.** It ends just those

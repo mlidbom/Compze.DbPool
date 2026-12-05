@@ -1,9 +1,11 @@
 using System.Data.Common;
+using System.Globalization;
 using System.Net;
 using System.Text.Json;
 using Compze.DbPool.MicrosoftSql;
 using Compze.DbPool.MySql;
 using Compze.DbPool.PostgreSql;
+using Compze.DbPool.Service._private.Engines;
 using Compze.DbPool.Tests.Infrastructure.Matrix;
 using Microsoft.Data.SqlClient;
 using MySqlConnector;
@@ -69,6 +71,34 @@ public sealed class TheSqlInstance
          _ => throw new ArgumentOutOfRangeException()
       }] = MasterConnectionString
    });
+
+   ///<summary>The instance as the service serves it, through its master connection string.</summary>
+   internal ServedSqlInstance Served() => _layer switch
+   {
+      SqlLayer.PgSql => new ServedPgSqlInstance(MasterConnectionString),
+      SqlLayer.MySql => new ServedMySqlInstance(MasterConnectionString),
+      SqlLayer.MsSql => new ServedMsSqlInstance(MasterConnectionString),
+      _ => throw new ArgumentOutOfRangeException()
+   };
+
+   ///<summary>The id of one of the server's own sessions, which its background work runs on: a test that needs one is skipped on a MySQL<br/>
+   /// server whose background threads have no ids that KILL takes, as when its event scheduler is off.</summary>
+   internal async Task<long> IdOfOneOfTheServersOwnSessionsAsync()
+   {
+      await using var connection = ConnectionToTheMasterDatabase();
+      await connection.OpenAsync();
+      await using var command = connection.CreateCommand();
+      command.CommandText = _layer switch
+      {
+         SqlLayer.PgSql => "SELECT pid FROM pg_stat_activity WHERE backend_type <> 'client backend' LIMIT 1",
+         SqlLayer.MySql => "SELECT PROCESSLIST_ID FROM performance_schema.threads WHERE TYPE = 'BACKGROUND' AND PROCESSLIST_ID IS NOT NULL LIMIT 1",
+         SqlLayer.MsSql => "SELECT TOP 1 session_id FROM sys.dm_exec_sessions WHERE is_user_process = 0",
+         _ => throw new ArgumentOutOfRangeException()
+      };
+      var id = await command.ExecuteScalarAsync();
+      if(id is null or DBNull) Assert.Skip("The server has none of its own sessions with an id that ends a session.");
+      return Convert.ToInt64(id, CultureInfo.InvariantCulture);
+   }
 
    ///<summary>A pool of this engine's databases, reserved from the DbPool service, whose reservations last <paramref name="reservationLength"/>.</summary>
    internal IDbPool NewPool(TimeSpan reservationLength) => _layer switch
