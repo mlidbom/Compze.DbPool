@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Text;
 using System.Xml.Linq;
-using Compze.DbPool._internal.Tasks;
+using Compze.Threading.Tasks;
 
 namespace Compze.DbPool.Service._private;
 

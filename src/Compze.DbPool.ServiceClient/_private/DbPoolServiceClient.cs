@@ -3,6 +3,7 @@ using System.Net.Sockets;
 using Compze.DbPool.ServiceClient._internal;
 using Compze.DbPool.ServiceClient._internal.Protocol;
 using Compze.DbPool._internal.Tasks;
+using Compze.Threading.Tasks;
 using Compze.Threading.ResourceAccess;
 
 namespace Compze.DbPool.ServiceClient._private;

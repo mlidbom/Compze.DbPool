@@ -2,7 +2,7 @@ using Compze.DbPool.Service._private.Engines;
 using Compze.DbPool.Service._private.Listening;
 using Compze.DbPool.ServiceClient._internal;
 using Compze.DbPool.ServiceClient._internal.Protocol;
-using Compze.DbPool._internal.Tasks;
+using Compze.Threading.Tasks;
 
 namespace Compze.DbPool.Service._private.Instances;
 

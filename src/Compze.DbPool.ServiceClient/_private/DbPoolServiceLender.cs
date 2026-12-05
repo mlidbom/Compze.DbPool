@@ -2,7 +2,7 @@ using System.Diagnostics;
 using Compze.DbPool._internal;
 using Compze.DbPool.ServiceClient._internal.Protocol;
 using Compze.DbPool.ServiceClient._internal;
-using Compze.DbPool._internal.Tasks;
+using Compze.Threading.Tasks;
 using Compze.Threading;
 using Compze.Threading.ResourceAccess;
 

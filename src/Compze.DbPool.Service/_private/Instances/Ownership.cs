@@ -1,7 +1,7 @@
 using System.Data.Common;
 using System.Globalization;
 using System.Text.RegularExpressions;
-using Compze.DbPool._internal.Tasks;
+using Compze.Threading.Tasks;
 
 namespace Compze.DbPool.Service._private.Instances;
 

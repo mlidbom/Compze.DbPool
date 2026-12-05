@@ -1,6 +1,6 @@
 using System.Data.Common;
 using Compze.DbPool.ServiceClient._internal;
-using Compze.DbPool._internal.Tasks;
+using Compze.Threading.Tasks;
 using MySqlConnector;
 
 namespace Compze.DbPool.Service._private.Engines;

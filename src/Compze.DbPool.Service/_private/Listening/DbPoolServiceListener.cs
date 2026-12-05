@@ -1,7 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
 using Compze.DbPool.ServiceClient._internal.Protocol;
-using Compze.DbPool._internal.Tasks;
+using Compze.Threading.Tasks;
 
 namespace Compze.DbPool.Service._private.Listening;
 

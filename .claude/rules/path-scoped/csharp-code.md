@@ -20,14 +20,12 @@ tooling can't know: the conventions DbPool shares with Compze, where it grew up.
 
 - Logic that operates on a type it doesn't own becomes an extension method on that type, for discoverability. Extension
   classes carry the `{TypeName}CE` suffix.
-- **Use extension blocks, not the old `this T @this` syntax,** and name the receiver `@this`. The exception is `caf()`'s
-  two `ValueTask` overloads, which Magnus approved on 2026-12-05: the analyzer that checks every `ValueTask` is consumed
-  misreads the new syntax.
+- **Use extension blocks, not the old `this T @this` syntax,** and name the receiver `@this`.
 
 ## Async
 
-- **`.caf()`** instead of `.ConfigureAwait(false)` on every `await` in library code: DbPool's copy of Compze.Threading's, in
-  `Compze.DbPool._internal.Tasks`. Besides not capturing the synchronization context, it resumes on the thread pool.
+- **`.caf()`** instead of `.ConfigureAwait(false)` on every `await` in library code: Compze.Threading's, in
+  `Compze.Threading.Tasks`. Besides not capturing the synchronization context, it resumes on the thread pool.
 
 ## No records
 

@@ -1,6 +1,6 @@
 using System.Diagnostics;
 using Compze.DbPool.ServiceClient._internal;
-using Compze.DbPool._internal.Tasks;
+using Compze.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 

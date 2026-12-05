@@ -16,8 +16,6 @@ DbPool follows the design rules of Compze's libraries, which it grew up among:
   `InternalsVisibleTo` is how a package keeps what another needs out of the public API.
 - **Synchronization through Compze.Threading and Compze.Threading.Interprocess,** never a raw `lock`, `Monitor` or
   `Mutex`. When they don't have what is needed, say so: the fix belongs in Compze.
-- **`caf()` is a copy of Compze.Threading's,** in `Compze.DbPool`, as Compze.Threading's isn't public API yet. Each copy
-  names the other: a fix to one is ported to the other.
 
 A wish for Compze, such as an API DbPool had to work around, goes to `compze-owner-rep`, with a `todo:compze:` comment at
 the workaround.
