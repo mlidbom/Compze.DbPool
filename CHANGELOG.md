@@ -10,6 +10,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.16.0-alpha] - 2026-12-05
+
 - **Compze.DbPool.Service takes back a pool's databases as soon as the process holding the pool ends,** however it ends:
   crashed, killed, or exited without returning the pool. The connection a pool was opened over now holds the pool open, and
   the client keeps it open until the pool is returned. If that connection ends first, the service takes the pool back as a
@@ -21,6 +23,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   whose pools no connection holds open.
 - **The service's log each minute also tells how many pools were open at most,** how many of them their connections held
   open, and how many it took back as their connections ended.
+- The other packages are unchanged, released at the family's version.
 
 ## [0.15.0-alpha] - 2026-12-05
 
