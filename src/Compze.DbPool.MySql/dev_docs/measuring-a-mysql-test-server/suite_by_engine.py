@@ -19,7 +19,7 @@ from xml.etree import ElementTree
 from mysql_measurement import PASSWORD
 
 here = os.path.dirname(os.path.abspath(__file__))
-all_engines = ["MsSql", "PgSql", "MySql", "Sqlite", "SqliteMemory"]
+all_engines = ["MsSql", "PgSql", "MySql"]
 server_variables = {
     "COMPOSABLE_MSSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING":
         lambda address: f"Data Source={address};Initial Catalog=master;User Id=sa;Password={PASSWORD};TrustServerCertificate=True;",

@@ -1,8 +1,10 @@
 # Compze.DbPool as a testing package for consumers
 
-Decided by Magnus 2026-11-26: written down for when a consumer's specifications need a server database. Not started.
+A test can own a pool outside its containers. Create it with `IDbPool.MsSql()`, `IDbPool.PgSql()` or `IDbPool.MySql()`
+and pass the reserved connection string to each container. The DbPool service lends and resets the databases.
+See the [current packages](../../README.md).
 
-## Why
+## Original request, 2026-11-26
 
 Magnus asked tessaging-and-taggregates to have the tooling's specifications get their hubs' SQLite databases from
 Compze.DbPool. It doesn't fit a consumer:

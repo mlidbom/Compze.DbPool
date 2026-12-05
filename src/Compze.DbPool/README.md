@@ -1,6 +1,6 @@
 # Compze.DbPool
 
-Empty databases on demand for integration testing etc. Supports SQL Server, MySql, PostgreSQL and SQLite (Disk and memory mode)
+Empty SQL Server, PostgreSQL and MySQL databases on demand for integration tests. Each provider reserves its databases from the DbPool service.
 
 ## What's in this package?
 

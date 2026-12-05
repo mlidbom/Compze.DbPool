@@ -12,8 +12,6 @@ public class After_a_pool_returns_a_server_database : DbPoolTestBase
 {
    [PCT] public async Task the_server_has_no_connection_left_from_its_borrower()
    {
-      if(TestEnv.SqlLayer is SqlLayer.Sqlite or SqlLayer.SqliteMemory) Assert.Skip("SQLite has no database server.");
-
       using var observer = CreateConnection(await Pool.ConnectionStringForAsync("observes the other pool's connections"));
       await observer.OpenAsync(TestContext.Current.CancellationToken);
       using var returningPool = CreatePool();

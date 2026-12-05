@@ -2,9 +2,9 @@ namespace Compze.DbPool;
 
 ///<summary>A pool of empty databases for tests: each reservation name gets a database of its own, which the first call for the name<br/>
 /// reserves, and the pool holds until it is disposed, when it returns its databases for other pools to reserve and empty again.</summary>
-///<remarks>For PostgreSQL, MySQL and SQL Server the databases come from the DbPool service that the test project's build property<br/>
+///<remarks>The databases come from the DbPool service that the test project's build property<br/>
 /// <c>CompzeDbPoolService</c> names, such as <c>192.168.0.11:7531</c>, else the one on this machine, at port 7531, which the pools of every<br/>
-/// machine using it share. For SQLite they come from the databases that every pool on the machine shares.</remarks>
+/// machine using it share.</remarks>
 ///<remarks>A reservation lasts the pool's reservation length, counted from the first call for its name, and for that long no other pool<br/>
 /// takes the database. Once it has passed, another pool may reserve the database and empty it, even while it is still in use, so<br/>
 /// <see cref="IDisposable.Dispose"/> throws if the pool still held it. So a reservation should last longer than the pool is used, and be short<br/>

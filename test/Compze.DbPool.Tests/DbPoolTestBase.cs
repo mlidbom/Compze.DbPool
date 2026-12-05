@@ -2,11 +2,9 @@ using System.Data.Common;
 using Compze.DbPool.MicrosoftSql;
 using Compze.DbPool.MySql;
 using Compze.DbPool.PostgreSql;
-using Compze.DbPool.Sqlite;
 using Compze.DbPool.Tests.Infrastructure.Matrix;
 using Compze.DbPool.Tests.Infrastructure;
 using Microsoft.Data.SqlClient;
-using Microsoft.Data.Sqlite;
 using MySqlConnector;
 using Npgsql;
 
@@ -18,13 +16,11 @@ public abstract class DbPoolTestBase : UniversalTestBase
    protected override void DisposeInternal() => Pool.Dispose();
 
    ///<summary>A new pool of the SQL layer the specification runs on, created as a consumer creates one.</summary>
-   protected static IDbPool CreatePool() => TestEnv.SqlLayer switch
+   internal static IDbPool CreatePool(TimeSpan? reservationLength = null) => TestEnv.SqlLayer switch
    {
-      SqlLayer.MsSql => IDbPool.MsSql(),
-      SqlLayer.PgSql => IDbPool.PgSql(),
-      SqlLayer.MySql => IDbPool.MySql(),
-      SqlLayer.Sqlite => IDbPool.Sqlite(),
-      SqlLayer.SqliteMemory => IDbPool.SqliteMemory(),
+      SqlLayer.MsSql => IDbPool.MsSql(reservationLength),
+      SqlLayer.PgSql => IDbPool.PgSql(reservationLength),
+      SqlLayer.MySql => IDbPool.MySql(reservationLength),
       _ => throw new ArgumentOutOfRangeException()
    };
 
@@ -57,7 +53,6 @@ public abstract class DbPoolTestBase : UniversalTestBase
       SqlLayer.MsSql => new SqlConnection(connectionString),
       SqlLayer.PgSql => new NpgsqlConnection(connectionString),
       SqlLayer.MySql => new MySqlConnection(connectionString),
-      SqlLayer.Sqlite or SqlLayer.SqliteMemory => new SqliteConnection(connectionString),
       _ => throw new ArgumentOutOfRangeException()
    };
 }

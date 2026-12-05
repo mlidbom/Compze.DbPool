@@ -38,7 +38,7 @@
     <PackageProjectUrl>https://github.com/mlidbom/Compze.DbPool</PackageProjectUrl>
     <RepositoryUrl>https://github.com/mlidbom/Compze.DbPool.git</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
-    <PackageTags>compze;dbpool;testing;integration-testing;database;sql-server;postgresql;mysql;sqlite</PackageTags>
+    <PackageTags>compze;dbpool;testing;integration-testing;database;sql-server;postgresql;mysql</PackageTags>
     <Copyright>Copyright (c) Lidbom Solutions AB. All rights reserved.</Copyright>
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
     <EmbedUntrackedSources>true</EmbedUntrackedSources>

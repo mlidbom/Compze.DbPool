@@ -1,5 +1,4 @@
-# DbPool's development commands: a DbPool service of this checkout's own, the one installed on a machine, and a watch on
-# how full a pool gets.
+# DbPool's development commands for a service of this checkout's own and the one installed on a machine.
 #   Import-Module ./DevScripts/Compze.DbPool.psm1 -DisableNameChecking
 
 $script:RepositoryRoot = Split-Path -Parent $PSScriptRoot

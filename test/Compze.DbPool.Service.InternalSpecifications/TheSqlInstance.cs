@@ -24,12 +24,8 @@ public sealed class TheSqlInstance
 
    TheSqlInstance(SqlLayer layer) => _layer = layer;
 
-   ///<summary>The instance of the engine the specification runs on. SQLite has none, so a specification on it is skipped.</summary>
-   internal static TheSqlInstance OfTheEngineTheSpecificationRunsOn()
-   {
-      if(TestEnv.SqlLayer is SqlLayer.Sqlite or SqlLayer.SqliteMemory) Assert.Skip("SQLite has no server for a DbPool service to own.");
-      return new TheSqlInstance(TestEnv.SqlLayer);
-   }
+   ///<summary>The instance of the engine the specification runs on.</summary>
+   internal static TheSqlInstance OfTheEngineTheSpecificationRunsOn() => new(TestEnv.SqlLayer);
 
    ///<summary>The instance of the engine of <paramref name="layer"/>: for a process that a specification started, which runs no specification on<br/>
    /// an engine of its own.</summary>

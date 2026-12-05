@@ -1,4 +1,4 @@
-# Publishes a release of the DbPool family when its tag, v<version>, is pushed on a commit whose CI run passed: the seven
+# Publishes a release of the DbPool family when its tag, v<version>, is pushed on a commit whose CI run passed: the six
 # packages to the shared feed and to nuget.org, and a GitHub release with that version's section of CHANGELOG.md once the
 # shared feed serves them. Nothing waits for nuget.org. The release leaves the versions on the shared feed:
 # mlidbom/nuget-feed removes them on a daily schedule of its own, a week after nuget.org lists them.

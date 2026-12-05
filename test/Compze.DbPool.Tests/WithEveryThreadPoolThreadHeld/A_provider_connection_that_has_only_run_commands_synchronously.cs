@@ -1,6 +1,5 @@
 using System.Data.Common;
 using Compze.Must;
-using Compze.DbPool.Tests.Infrastructure.Matrix;
 using Compze.DbPool.Tests.Infrastructure.Threading;
 using Compze.DbPool.Tests.Infrastructure.XUnit;
 using Xunit;
@@ -17,11 +16,10 @@ public class A_provider_connection_that_has_only_run_commands_synchronously : Db
 {
    const int SynchronousCommands = 200;
 
-   readonly DbConnection? _connection;
+   readonly DbConnection _connection;
 
    public A_provider_connection_that_has_only_run_commands_synchronously()
    {
-      if(TestEnv.SqlLayer is SqlLayer.Sqlite or SqlLayer.SqliteMemory) return;
       _connection = CreateConnectionOutsideTheProvidersPool("a connection that has only run commands synchronously");
       _connection.Open();
       ResultsOfSynchronousCommandsOneAfterTheOther(_connection, 1);
@@ -29,14 +27,13 @@ public class A_provider_connection_that_has_only_run_commands_synchronously : Db
 
    protected override void DisposeInternal()
    {
-      _connection?.Dispose();
+      _connection.Dispose();
       base.DisposeInternal();
    }
 
    [PCT] public void it_runs_two_hundred_synchronous_commands_one_after_the_other()
    {
-      if(TestEnv.SqlLayer is SqlLayer.Sqlite or SqlLayer.SqliteMemory) Assert.Skip("SQLite has no socket.");
-      EveryThreadPoolThreadHeld.Run(() => ResultsOfSynchronousCommandsOneAfterTheOther(_connection!, SynchronousCommands))
+      EveryThreadPoolThreadHeld.Run(() => ResultsOfSynchronousCommandsOneAfterTheOther(_connection, SynchronousCommands))
                                .Must().Satisfy(results => results.Count == SynchronousCommands && results.All(it => "synchronously".Equals(it)));
    }
 }

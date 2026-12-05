@@ -20,7 +20,6 @@
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Data.SqlClient" Version="6.1.3" />
-    <PackageReference Include="Microsoft.Data.Sqlite" Version="9.0.23" />
     <PackageReference Include="MySqlConnector" Version="2.6.1" />
     <PackageReference Include="Npgsql" Version="9.0.4" />
   </ItemGroup>
@@ -29,12 +28,10 @@
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Compze.Must" Version="0.13.0-alpha" />
-    <PackageReference Include="Compze.Threading.Testing" Version="0.9.2-alpha" />
     <PackageReference Include="Compze.xUnitBDD" Version="0.13.0-beta" />
     <ProjectReference Include="..\..\src\Compze.DbPool.MicrosoftSql\Compze.DbPool.MicrosoftSql.csproj" />
     <ProjectReference Include="..\..\src\Compze.DbPool.MySql\Compze.DbPool.MySql.csproj" />
     <ProjectReference Include="..\..\src\Compze.DbPool.PostgreSql\Compze.DbPool.PostgreSql.csproj" />
-    <ProjectReference Include="..\..\src\Compze.DbPool.Sqlite\Compze.DbPool.Sqlite.csproj" />
     <ProjectReference Include="..\..\src\Compze.DbPool\Compze.DbPool.csproj" />
   </ItemGroup>
 </Project>

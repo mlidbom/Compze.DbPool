@@ -14,8 +14,8 @@ DbPool follows the design rules of Compze's libraries, which it grew up among:
 - **Specifications go through the public API.** A specification that must reach internals lives in an
   `*.InternalSpecifications` project, the only kind that gets `InternalsVisibleTo`. Between DbPool's own packages,
   `InternalsVisibleTo` is how a package keeps what another needs out of the public API.
-- **Synchronization through Compze.Threading and Compze.Threading.Interprocess,** never a raw `lock`, `Monitor` or
-  `Mutex`. When they don't have what is needed, say so: the fix belongs in Compze.
+- **Synchronization through Compze.Threading,** never a raw `lock`, `Monitor` or
+  `Mutex`. When it doesn't have what is needed, say so: the fix belongs in Compze.
 
 A wish for Compze, such as an API DbPool had to work around, goes to `compze-owner-rep`, with a `todo:compze:` comment at
 the workaround.

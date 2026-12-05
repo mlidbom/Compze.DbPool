@@ -1,6 +1,4 @@
-# Builds Compze.DbPool.slnx and runs DbPool's specifications on each SQL layer, a job each: the five on Linux, with the job's
-# database server in a service container, and the two SQLite layers on Windows too. ci.yml runs it for main and pull
-# requests.
+# Runs each server layer on Linux and PostgreSQL on Windows against the DbPool service built from this commit.
 name: Build and test
 
 on:
@@ -20,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        layer: [SqliteMemory, Sqlite, PgSql, MySql, MsSql]
+        layer: [PgSql, MySql, MsSql]
 
     services:
       postgres:
@@ -73,7 +71,6 @@ jobs:
         run: |
           echo "${{ matrix.layer }}" > test/Compze.DbPool.Tests.Infrastructure/TestUsingSqlLayers
           echo "COMPZE_TEST_DIAGNOSTICS_DIRECTORY=$GITHUB_WORKSPACE/TestResults/diagnostics" >> "$GITHUB_ENV"
-          echo "COMPOSABLE_SQLITE_DATABASE_POOL_BASE_DIRECTORY=$RUNNER_TEMP/CompzeDbPool/Sqlite" >> "$GITHUB_ENV"
 
       - name: Build
         run: dotnet build Compze.DbPool.slnx --configuration Debug
@@ -81,22 +78,7 @@ jobs:
       # The pools of the specifications reserve the server's databases from it, at port 7531 of this machine, where a pool
       # looks when no CompzeDbPoolService setting names another.
       - name: Start the DbPool service
-        if: matrix.layer == 'PgSql' || matrix.layer == 'MySql' || matrix.layer == 'MsSql'
-        run: |
-          case "${{ matrix.layer }}" in
-            PgSql) instance='"PostgreSql": "Host=localhost;Database=postgres;Username=postgres;Password=Development!1;"' ;;
-            MySql) instance='"MySql": "Server=localhost;Database=mysql;Uid=root;Pwd=Development!1;"' ;;
-            MsSql) instance='"MicrosoftSql": "Data Source=localhost;Initial Catalog=master;User Id=sa;Password=Development!1;TrustServerCertificate=True;"' ;;
-          esac
-          printf '{ %s, "ListenOn": "127.0.0.1", "Port": 7531 }\n' "$instance" > "$RUNNER_TEMP/dbpool-service.json"
-          nohup dotnet src/Compze.DbPool.Service/bin/Debug/net11.0/Compze.DbPool.Service.dll run --configuration "$RUNNER_TEMP/dbpool-service.json" >> "$RUNNER_TEMP/dbpool-service.log" 2>&1 &
-          for attempt in $(seq 1 120); do
-            if (echo > /dev/tcp/127.0.0.1/7531) 2>/dev/null; then exit 0; fi
-            sleep 0.5
-          done
-          echo "The DbPool service took no connections within 60 seconds. Its log:"
-          cat "$RUNNER_TEMP/dbpool-service.log"
-          exit 1
+        run: bash .github/scripts/start-dbpool-service.sh "${{ matrix.layer }}"
 
       - name: Test
         run: |
@@ -105,20 +87,15 @@ jobs:
               --blame-hang --blame-hang-timeout 10min --blame-hang-dump-type full "$@"
           }
           namespace=.WithEveryThreadPoolThreadHeld.
-          case "${{ matrix.layer }}" in
-            PgSql|MySql|MsSql)
-              # A synchronous server call on Linux can need a thread-pool thread to complete its socket I/O. The specifications that
-              # hold every thread-pool thread run in test processes of their own, with inline socket completions.
-              test_exit=0
-              run_tests --filter "FullyQualifiedName!~$namespace" || test_exit=$?
-              run_tests --filter "FullyQualifiedName~$namespace" --environment DOTNET_SYSTEM_NET_SOCKETS_INLINE_COMPLETIONS=1 || test_exit=$?
-              exit $test_exit ;;
-            *)
-              run_tests ;;
-          esac
+          # A synchronous server call on Linux can need a thread-pool thread to complete its socket I/O. The specifications that
+          # hold every thread-pool thread run in test processes of their own, with inline socket completions.
+          test_exit=0
+          run_tests --filter "FullyQualifiedName!~$namespace" || test_exit=$?
+          run_tests --filter "FullyQualifiedName~$namespace" --environment DOTNET_SYSTEM_NET_SOCKETS_INLINE_COMPLETIONS=1 || test_exit=$?
+          exit $test_exit
 
       - name: The DbPool service's log
-        if: always() && (matrix.layer == 'PgSql' || matrix.layer == 'MySql' || matrix.layer == 'MsSql')
+        if: always()
         run: if [ -f "$RUNNER_TEMP/dbpool-service.log" ]; then tail -n 200 "$RUNNER_TEMP/dbpool-service.log"; else echo "No DbPool service ran."; fi
 
       - name: Upload the test results
@@ -130,16 +107,10 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # The SQLite layers on Windows too, whose file locking and folders differ from Linux's. A job of its own, as GitHub's service
-  # containers can't run on a Windows runner.
   windows:
-    name: ${{ matrix.layer }} on Windows
+    name: PgSql on Windows
     runs-on: windows-latest
     timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        layer: [SqliteMemory, Sqlite]
 
     defaults:
       run:
@@ -152,26 +123,33 @@ jobs:
         with:
           dotnet-version: '11.0.x'
 
+      - uses: ./.github/actions/postgresql-on-windows
+
       - name: Choose the SQL layer
         run: |
-          echo "${{ matrix.layer }}" > test/Compze.DbPool.Tests.Infrastructure/TestUsingSqlLayers
+          echo PgSql > test/Compze.DbPool.Tests.Infrastructure/TestUsingSqlLayers
           echo "COMPZE_TEST_DIAGNOSTICS_DIRECTORY=$GITHUB_WORKSPACE/TestResults/diagnostics" >> "$GITHUB_ENV"
-          # On D:, where RUNNER_TEMP is: Windows' system temp folder is on C:, whose flushes stall for seconds under load.
-          echo "COMPOSABLE_SQLITE_DATABASE_POOL_BASE_DIRECTORY=$RUNNER_TEMP/CompzeDbPool/Sqlite" >> "$GITHUB_ENV"
 
       - name: Build
         run: dotnet build Compze.DbPool.slnx --configuration Debug
+
+      - name: Start the DbPool service
+        run: bash .github/scripts/start-dbpool-service.sh PgSql
 
       - name: Test
         run: >-
           dotnet test Compze.DbPool.slnx --configuration Debug --no-build --results-directory TestResults --logger trx
           --blame-hang --blame-hang-timeout 10min --blame-hang-dump-type full
 
+      - name: The DbPool service's log
+        if: always()
+        run: if [ -f "$RUNNER_TEMP/dbpool-service.log" ]; then tail -n 200 "$RUNNER_TEMP/dbpool-service.log"; else echo "No DbPool service ran."; fi
+
       - name: Upload the test results
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: dbpool-test-results-windows-${{ matrix.layer }}
+          name: dbpool-test-results-windows-PgSql
           path: TestResults/**
           if-no-files-found: ignore
           retention-days: 7

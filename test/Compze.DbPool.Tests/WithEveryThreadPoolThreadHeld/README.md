@@ -1,14 +1,13 @@
 # Specifications that hold every thread-pool thread
 
-These specifications cover DbPool and the database providers' own connections, and the DbPool service's, which
-Compze.DbPool.Service.InternalSpecifications holds in its namespace of the same name. The
-[integration checklist](../../Compze.Tests.Integration/WithEveryThreadPoolThreadHeld/README.md) explains how to run
-both suites and how the code policy keeps the list complete.
+These specifications exercise DbPool's synchronous reservations and the database providers' connections while every
+thread-pool thread is occupied. Compze.DbPool.Service.InternalSpecifications also covers the service in its namespace
+of the same name.
+
+Linux CI covers SQL Server, PostgreSQL and MySQL. Each runs these specifications in dedicated test processes with
+`DOTNET_SYSTEM_NET_SOCKETS_INLINE_COMPLETIONS=1`. Windows CI covers PostgreSQL.
 
 ## The checklist, 2026-12-04
-
-Linux CI covers every DI container. The three servers run these specifications in dedicated test processes with
-`DOTNET_SYSTEM_NET_SOCKETS_INLINE_COMPLETIONS=1`. Windows CI covers SQLite, and threadripper covers the servers.
 
 | Surface | Operation | SQLite | PostgreSQL | MySQL | SQL Server |
 |---|---|---|---|---|---|

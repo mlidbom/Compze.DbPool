@@ -1,6 +1,5 @@
 using System.Data.Common;
 using Compze.Must;
-using Compze.DbPool.Tests.Infrastructure.Matrix;
 using Compze.DbPool.Tests.Infrastructure.Threading;
 using Compze.DbPool.Tests.Infrastructure.XUnit;
 using Xunit;
@@ -22,7 +21,6 @@ public class A_provider_connection_that_has_run_a_command_asynchronously : DbPoo
    protected override async Task InitializeAsyncInternal()
    {
       await base.InitializeAsyncInternal();
-      if(TestEnv.SqlLayer is SqlLayer.Sqlite or SqlLayer.SqliteMemory) return;
       _connection = CreateConnectionOutsideTheProvidersPool("a connection that has run a command asynchronously");
       await _connection.OpenAsync(TestContext.Current.CancellationToken);
       await using var command = _connection.CreateCommand();
@@ -38,7 +36,6 @@ public class A_provider_connection_that_has_run_a_command_asynchronously : DbPoo
 
    [PCT] public Task it_runs_two_hundred_synchronous_commands_one_after_the_other()
    {
-      if(TestEnv.SqlLayer is SqlLayer.Sqlite or SqlLayer.SqliteMemory) Assert.Skip("SQLite has no socket.");
       var commands = EveryThreadPoolThreadHeld.RunAsync(() => ResultsOfSynchronousCommandsOneAfterTheOther(_connection!, SynchronousCommands),
                                                         TestContext.Current.CancellationToken);
       return AssertEveryCommandReturnedItsResult(commands);

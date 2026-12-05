@@ -1,5 +1,5 @@
 using System.Runtime.CompilerServices;
-using Compze.DbPool.Sqlite;
+using Compze.DbPool.PostgreSql;
 using Compze.DbPool.Tests.Infrastructure.XUnit;
 using Compze.xUnitBDD;
 
@@ -27,7 +27,7 @@ public class PoolsNeverDisposedInAChildProcess
    }
 
    ///<summary>Not inlined, so that nothing in the calling method holds on to the pool.</summary>
-   [MethodImpl(MethodImplOptions.NoInlining)] static void CreateAPoolAndDropIt() => _ = IDbPool.SqliteMemory();
+   [MethodImpl(MethodImplOptions.NoInlining)] static void CreateAPoolAndDropIt() => _ = IDbPool.PgSql();
 
    static void FinalizeWhatWasDropped()
    {

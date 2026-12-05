@@ -5,14 +5,13 @@ using Compze.Must;
 using Compze.DbPool.Tests.Infrastructure;
 using Compze.DbPool.Tests.Infrastructure.Matrix;
 using Compze.DbPool.Tests.Infrastructure.XUnit;
-using Xunit;
 
 #pragma warning disable IDE1006 //Reviewed OK: Test Naming Styles
 
 namespace Compze.DbPool.ServiceClient.Specifications;
 
 ///<summary>A pool in this project, whose build property <c>CompzeDbPoolService</c> names its DbPool service: <see cref="TheProjectsSetting"/>,<br/>
-/// where nothing listens. SQLite's pools use no service.</summary>
+/// where nothing listens.</summary>
 public abstract class A_pool_of_a_project_whose_setting_names_its_DbPool_service : UniversalTestBase
 {
    ///<summary>What this project's file sets <c>CompzeDbPoolService</c> to.</summary>
@@ -31,7 +30,6 @@ public abstract class A_pool_of_a_project_whose_setting_names_its_DbPool_service
 
    protected override async Task InitializeAsyncInternal()
    {
-      if(TestEnv.SqlLayer is SqlLayer.Sqlite or SqlLayer.SqliteMemory) return;
       if(SettingInPlaceOfTheProjects is {} setting) AppContext.SetData(TheSettingsRuntimeName, setting);
       Thrown = await CaughtAsync(async () =>
       {
@@ -46,9 +44,6 @@ public abstract class A_pool_of_a_project_whose_setting_names_its_DbPool_service
       if(SettingInPlaceOfTheProjects != null) AppContext.SetData(TheSettingsRuntimeName, TheProjectsSetting);
       return Task.CompletedTask;
    }
-
-   protected static void SkipOnSqlite() =>
-      Assert.SkipWhen(TestEnv.SqlLayer is SqlLayer.Sqlite or SqlLayer.SqliteMemory, "SQLite's pools use no DbPool service.");
 
    ///<summary>The exception of type <typeparamref name="TException"/> among what was thrown and what it wraps: a DI container may wrap what<br/>
    /// a component's creation threw in an exception of its own.</summary>
@@ -87,22 +82,16 @@ public abstract class A_pool_of_a_project_whose_setting_names_its_DbPool_service
       SqlLayer.PgSql => IDbPool.PgSql(reservationLength),
       SqlLayer.MySql => IDbPool.MySql(reservationLength),
       SqlLayer.MsSql => IDbPool.MsSql(reservationLength),
-      var sqlite => throw new ArgumentOutOfRangeException(nameof(sqlite), sqlite, "SQLite's pools use no DbPool service.")
+      _ => throw new ArgumentOutOfRangeException()
    };
 
    public class as_the_project_sets_it : A_pool_of_a_project_whose_setting_names_its_DbPool_service
    {
-      [PCT] public void the_projects_runtime_configuration_holds_the_setting()
-      {
-         SkipOnSqlite();
+      [PCT] public void the_projects_runtime_configuration_holds_the_setting() =>
          AppContext.GetData(TheSettingsRuntimeName).Must().Be(TheProjectsSetting);
-      }
 
-      [PCT] public void it_is_told_that_nothing_listens_at_the_address_the_setting_names()
-      {
-         SkipOnSqlite();
+      [PCT] public void it_is_told_that_nothing_listens_at_the_address_the_setting_names() =>
          TheThrown<DbPoolServiceNotFoundException>().Message.Must().Contain($"nothing listens at {TheProjectsSetting}, which the project's setting CompzeDbPoolService names");
-      }
    }
 
    public class set_to_no_address : A_pool_of_a_project_whose_setting_names_its_DbPool_service
@@ -111,10 +100,7 @@ public abstract class A_pool_of_a_project_whose_setting_names_its_DbPool_service
 
       protected override string SettingInPlaceOfTheProjects => NoAddress;
 
-      [PCT] public void its_creation_fails_naming_the_setting_and_what_it_holds()
-      {
-         SkipOnSqlite();
+      [PCT] public void its_creation_fails_naming_the_setting_and_what_it_holds() =>
          TheMessagesOfWhatWasThrown().Must().Contain($"'{NoAddress}', which the project's setting CompzeDbPoolService names, is no address of a DbPool service");
-      }
    }
 }
