@@ -153,6 +153,9 @@ sealed partial class OwnedSqlInstance
       internal abstract bool TryServe(OwnedSqlInstance instance, Ownership ownership);
 
       internal abstract void Refuse(string why);
+
+      ///<summary>The request as the service's log names it, such as the return of the pool with a given id.</summary>
+      public abstract override string ToString();
    }
 
    abstract class Request<TAnswer> : Request where TAnswer : AnswerOfTheDbPoolService
@@ -201,6 +204,8 @@ sealed partial class OwnedSqlInstance
       }
 
       protected override PoolOpened RefusalSaying(string why) => PoolOpened.Refused(why);
+
+      public override string ToString() => $"the opening of the pool {_poolId}";
    }
 
    ///<summary>A pool's request for a database for a reservation name, set up with <see cref="Schema"/>: the database already reserved for the pool<br/>
@@ -250,6 +255,8 @@ sealed partial class OwnedSqlInstance
       }
 
       protected override DatabaseReserved RefusalSaying(string why) => DatabaseReserved.Refused(why);
+
+      public override string ToString() => $"the reservation '{_reservationName}' of the pool {_poolId}";
    }
 
    ///<summary>A pool's return of all its databases: each whose reservation hasn't ended is taken back, each whose has is retired, and the pool<br/>
@@ -264,17 +271,17 @@ sealed partial class OwnedSqlInstance
 
       internal ReturnRequest(Guid poolId, DateTime deadline) : base(deadline) => _poolId = poolId;
 
-      ///<summary>Whether the service has served it, and checks the tables of the databases set up with tables that it returned: the answer<br/>
-      /// waits for the check.</summary>
-      bool _waitsForTheCheck;
+      ///<summary>Whether the service has served it, taking the pool's databases back, and checks the tables of those set up with tables: the<br/>
+      /// answer waits for the check.</summary>
+      internal bool WaitsForTheCheck { get; private set; }
 
       internal override bool TryServe(OwnedSqlInstance instance, Ownership ownership)
       {
-         if(_waitsForTheCheck) return false;
+         if(WaitsForTheCheck) return false;
          if(ownership.PoolWithId(_poolId) is not {} pool) return Answered(PoolReturned.Accepted());
          var setUpWithTables = instance.TakeBack(pool, ownership);
          if(setUpWithTables.Count == 0) return Answered(PoolReturned.Accepted());
-         _waitsForTheCheck = true;
+         WaitsForTheCheck = true;
          instance.StartChecking(this, setUpWithTables, ownership);
          return false;
       }
@@ -294,5 +301,7 @@ sealed partial class OwnedSqlInstance
          $"A test changed the tables the service set up, as its pool declared them, in {string.Join(", and in ", changed)}. A database lent with its tables must come back with them, empty or not, and the service reset these to no tables. A test that changes the tables of its database needs a pool that leaves the schemas to the databases' users: TestDatabaseSchemas.CreatedByTheirUsers.";
 
       protected override PoolReturned RefusalSaying(string why) => PoolReturned.Refused(why);
+
+      public override string ToString() => $"the return of the pool {_poolId}";
    }
 }

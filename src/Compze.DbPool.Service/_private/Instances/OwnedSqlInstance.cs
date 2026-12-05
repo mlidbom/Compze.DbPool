@@ -173,13 +173,16 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
       foreach(var expired in _waiting.Where(it => it.Deadline < DateTime.UtcNow).ToList())
       {
          _waiting.Remove(expired);
-         expired.Refuse(WhyNotServed(expired));
+         var why = WhyNotServed(expired);
+         ServiceLog.Warning($"The DbPool service refused {expired} on {_instance.Description}, after it had waited {_patienceOfARequest.TotalSeconds} seconds: {why}");
+         expired.Refuse(why);
       }
    }
 
    string WhyNotServed(Request request)
    {
       if(_ownership is not {} ownership) return $"The DbPool service doesn't own {_instance.Description} under the pool name '{_poolName}': {_whyNotOwned}.";
+      if(request is ReturnRequest { WaitsForTheCheck: true }) return $"The DbPool service took the pool's databases back, but its check of their tables hadn't ended within {_patienceOfARequest.TotalSeconds} seconds.";
       if(request is not ReserveRequest) return $"The DbPool service didn't get to it within {_patienceOfARequest.TotalSeconds} seconds.";
       var reserved = ownership.Databases.Where(it => it.State == PoolDatabaseState.Reserved).ToList();
       var pools = reserved.Select(it => it.PoolId).Distinct().Count();
