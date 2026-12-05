@@ -275,6 +275,43 @@ public sealed class TheSqlInstance
       return new LeakedConnection(connection, session);
    }
 
+   ///<summary><paramref name="sessions"/> connections of their own to the master database, each of whose sessions holds<br/>
+   /// <paramref name="locksEach"/> application locks: on SQL Server alone, whose <c>sys.dm_tran_locks</c> lists every lock of the instance.</summary>
+   internal async Task<SessionsHoldingLocks> SessionsHoldingLocksAsync(int sessions, int locksEach)
+   {
+      if(_layer != SqlLayer.MsSql) throw new InvalidOperationException($"Sessions holding many locks are taken on SQL Server alone, not on {_layer}.");
+      var connections = await Task.WhenAll(Enumerable.Range(0, sessions).Select(async _ =>
+      {
+         var connection = (await OpenConnectionOfItsOwnAsync(MasterConnectionString)).Connection;
+         await using var command = connection.CreateCommand();
+         command.CommandText = $"""
+                                DECLARE @lock int = 0;
+                                WHILE @lock < {locksEach}
+                                BEGIN
+                                   DECLARE @resource nvarchar(64) = CONCAT(N'one of many locks ', @lock);
+                                   EXEC sp_getapplock @Resource = @resource, @LockMode = 'Shared', @LockOwner = 'Session';
+                                   SET @lock += 1;
+                                END
+                                """;
+         await command.ExecuteNonQueryAsync();
+         return connection;
+      }));
+      return new SessionsHoldingLocks(connections);
+   }
+
+   ///<summary>How long SQL Server takes to list every lock of the instance once, in <c>sys.dm_tran_locks</c>, as the instance is now.</summary>
+   internal async Task<TimeSpan> TimeOfALookAtEveryLockAsync()
+   {
+      if(_layer != SqlLayer.MsSql) throw new InvalidOperationException($"Every lock of the instance is looked at on SQL Server alone, not on {_layer}.");
+      await using var connection = ConnectionToTheMasterDatabase();
+      await connection.OpenAsync();
+      await using var command = connection.CreateCommand();
+      command.CommandText = "SELECT COUNT(*) FROM sys.dm_tran_locks";
+      var watch = System.Diagnostics.Stopwatch.StartNew();
+      await command.ExecuteScalarAsync();
+      return watch.Elapsed;
+   }
+
    ///<summary>Whether <paramref name="session"/> has ended within <paramref name="patience"/>: the server ends a session it was told to end a<br/>
    /// moment after it was told.</summary>
    internal async Task<bool> HasEndedWithinAsync(SqlSession session, TimeSpan patience)

@@ -17,9 +17,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   `IInterprocessObject.FileFormatVersion` of the Compze.Threading.Interprocess the pool runs on. Pools that run on
   Compze.Threading.Interprocess versions of different file formats, as in two checkouts of different ages on one machine, share
   neither the reservations nor the databases, where before the later one failed on the earlier one's file. A pool of this
-  version shares neither with a pool of 0.17.0-alpha or earlier, whose state file is `{layer}_v5.mmf`.
+  version shares neither with a pool of 0.17.1-alpha or earlier, whose state file is `{layer}_v5.mmf`.
 - **Requires newer minor versions of other Compze packages:** Compze.Threading.Interprocess 0.18.0-alpha (was 0.17.0-alpha),
   Compze.Threading 0.17.0-alpha (was 0.16.3-alpha), exactly, as Compze.Threading.Interprocess requires.
+- The other packages are unchanged, released at the family's version.
+
+## [0.17.1-alpha] - 2026-12-05
+
+- **Compze.DbPool.Service's check of a database returned to it on SQL Server takes a moment again, however busy the server.**
+  Its search for the sessions still holding locks in the database, while a session was still connected to it, could list
+  every lock of the instance once for each of the instance's user sessions: SQL Server kept that plan from when the instance
+  held few locks, as when the service starts. Under two test suites on one server, a search took up to 45 seconds and 19
+  seconds of processor time. The service refused the returns of databases with tables that waited for it, after the 30
+  seconds a pool waits, and the searches kept most of the server's processors busy, slowing every test using it. The
+  search now lists the locks once.
+- **A return refused because the check of its databases' tables didn't end in time says so,** instead of saying that the
+  service never got to it. **Each request the service refuses after it waited its time is a warning in the service's log,**
+  naming the request and why.
 - The other packages are unchanged, released at the family's version.
 
 ## [0.17.0-alpha] - 2026-12-05
