@@ -16,9 +16,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   a lock there as it ends it.** 0.15.0-alpha's ending of those sessions had two bugs, both seen in a Compze CI run:
   - It took SQL Server's own sessions too, which its background work runs on. Their `KILL` fails, and that failure failed the
     check of the returned databases, which retired them. Now it takes user sessions alone, on each server.
-  - It ended a session by an id it had selected a moment before. SQL Server gives a new session the id of one that ended at
-    once, and the service ended a test's session that way, connected to the test's own database. Now one statement checks that
-    the session holds a lock in the returned database and ends it; PostgreSQL's check and termination are one statement too.
+  - It ended a session by an id it had selected a moment before, and SQL Server gives a new session the id of one that ended at
+    once. A test's session, connected to the test's own database, was ended as the service checked another database: most
+    likely that way. Now one statement checks that the session holds a lock in the returned database and ends it, on SQL Server
+    and on PostgreSQL. MySQL never gives two sessions one id.
 - **A failure to end the sessions no longer retires the database.** It is logged, and the database's check or reset goes on.
 - **`C-Update-InstalledDbPoolService` puts back an earlier version** too, as `dotnet tool update` does only with
   `--allow-downgrade`.
