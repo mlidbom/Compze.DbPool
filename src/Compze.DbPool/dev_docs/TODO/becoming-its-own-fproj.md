@@ -158,6 +158,9 @@ moved the files here.
   - **DevScripts:** `DevScripts/Compze.DbPool.psm1` loads the four commands. `C-Watch-DbPool` reads v5 states again, under
     Compze.Threading.Interprocess 0.17's mutex over the state's `.signal` file.
   - **Claude config:** the shared catalog as Compze attaches it, and `.claude/rules/02-dbpool` for what is DbPool's own.
+  - **Trimmed after the first release,** from `compze-owner-rep` (Magnus: no waiting, trim waste): `publish.yml` checks that a
+    CI run of the tagged commit passed, which the go already required, instead of running every specification again;
+    and the GitHub release follows the shared feed, not nuget.org.
   - **Compze:** deletes what moved, and references DbPool's packages at the family's version, in place of flex references,
     which FlexRef's sync would have left pointing at the deleted projects.
 
