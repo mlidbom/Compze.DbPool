@@ -45,19 +45,29 @@ sealed class ServedMsSqlInstance : ServedSqlInstance
    /// as a leaked one, leaves a session there.<br/>
    /// A session with <c>is_user_process = 0</c> is one of the server's own, which its background work runs on, such as an asynchronous update<br/>
    /// of statistics: it may hold a lock in the database, and KILL refuses it.</remarks>
+   ///<remarks>The locks are listed once, into a table, and only then matched with the sessions: so that no plan can list them again for each<br/>
+   /// session. Joined with <c>sys.dm_exec_sessions</c> in one query, they were, by the plan SQL Server kept from when the instance held few<br/>
+   /// locks, as when the service starts: on threadripper on 2026-12-05, under two test suites, a look took up to 45 seconds and 19 seconds of<br/>
+   /// processor time, and the returns of databases waiting for it were refused.</remarks>
    protected override string SqlThatSelectsTheUserSessionsHoldingLocksIn(string databaseName) => $"""
+      SET NOCOUNT ON;
       IF EXISTS (SELECT 1 FROM sys.dm_exec_sessions WHERE database_id = DB_ID('{databaseName}') AND session_id <> @@SPID)
-         SELECT DISTINCT sessions.session_id, sessions.program_name, COALESCE(sessions.host_name, 'a host that goes by no name')
-         FROM sys.dm_tran_locks locks JOIN sys.dm_exec_sessions sessions ON sessions.session_id = locks.request_session_id
-         WHERE locks.request_session_id <> @@SPID AND sessions.is_user_process = 1 AND {LocksOfTheDatabase(databaseName)}
+      BEGIN
+         DECLARE @holding TABLE (session_id int PRIMARY KEY);
+         INSERT INTO @holding SELECT DISTINCT locks.request_session_id FROM sys.dm_tran_locks locks WHERE locks.request_session_id <> @@SPID AND {LocksOfTheDatabase(databaseName)};
+         SELECT sessions.session_id, sessions.program_name, COALESCE(sessions.host_name, 'a host that goes by no name')
+         FROM @holding holding JOIN sys.dm_exec_sessions sessions ON sessions.session_id = holding.session_id
+         WHERE sessions.is_user_process = 1;
+      END
       """;
 
    ///<remarks>The check and the KILL are one batch, so that the session KILL ends is the one that holds the lock: one with the same id that<br/>
-   /// holds no lock in the database is a new session. A session that ends between the check and the KILL fails it with error 6106.</remarks>
+   /// holds no lock in the database is a new session. A session that ends between the check and the KILL fails it with error 6106.<br/>
+   /// The session and its locks are checked apart, so that no plan lists the instance's locks for each of its sessions.</remarks>
    internal override async Task<bool> TryToEndTheSessionIfItStillHoldsALockInAsync(long sessionId, string databaseName, CancellationToken cancellationToken) =>
       await ScalarOnMasterAsync($"""
-                                IF EXISTS (SELECT 1 FROM sys.dm_tran_locks locks JOIN sys.dm_exec_sessions sessions ON sessions.session_id = locks.request_session_id
-                                           WHERE locks.request_session_id = {sessionId} AND sessions.is_user_process = 1 AND {LocksOfTheDatabase(databaseName)})
+                                IF EXISTS (SELECT 1 FROM sys.dm_exec_sessions sessions WHERE sessions.session_id = {sessionId} AND sessions.is_user_process = 1)
+                                   AND EXISTS (SELECT 1 FROM sys.dm_tran_locks locks WHERE locks.request_session_id = {sessionId} AND {LocksOfTheDatabase(databaseName)})
                                 BEGIN
                                    BEGIN TRY
                                       KILL {sessionId};
