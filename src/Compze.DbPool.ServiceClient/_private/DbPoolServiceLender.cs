@@ -10,6 +10,8 @@ namespace Compze.DbPool.ServiceClient._private;
 
 ///<summary>The <see cref="IDatabaseLender"/> of a <see cref="IDbPool"/> that reserves its databases from the DbPool service: the service<br/>
 /// lends databases it has emptied already, and empties them again, in the background, once the pool returns them.</summary>
+///<remarks>It keeps the connection that opened the pool at the service until it is disposed: the service holds the pool open until that<br/>
+/// connection ends, and takes the pool's databases back if it ends first, as when the process ends.</remarks>
 sealed class DbPoolServiceLender : IDatabaseLender
 {
    static readonly WaitTimeout WaitForAnotherCallOpeningThePool = new(TimeSpan.FromMinutes(2));
@@ -57,12 +59,11 @@ sealed class DbPoolServiceLender : IDatabaseLender
                                                        cancellationToken, timeout: WaitForAnotherCallOpeningThePool);
       if(!thisCallOpensIt) return poolId;
 
-      Guid? opened = null;
+      (Guid Id, ConnectionToTheService HoldingItOpen)? opened = null;
       try
       {
          var id = Guid.CreateVersion7();
-         _service.Exchange(new OpenPool(_engine, id, _reservationLength), cancellationToken);
-         opened = id;
+         opened = (id, _service.OpenPool(new OpenPool(_engine, id, _reservationLength), cancellationToken));
          return id;
       }
       finally
@@ -79,12 +80,11 @@ sealed class DbPoolServiceLender : IDatabaseLender
                                                                   cancellationToken, timeout: WaitForAnotherCallOpeningThePool).caf();
       if(!thisCallOpensIt) return poolId;
 
-      Guid? opened = null;
+      (Guid Id, ConnectionToTheService HoldingItOpen)? opened = null;
       try
       {
          var id = Guid.CreateVersion7();
-         await _service.ExchangeAsync(new OpenPool(_engine, id, _reservationLength), cancellationToken).caf();
-         opened = id;
+         opened = (id, await _service.OpenPoolAsync(new OpenPool(_engine, id, _reservationLength), cancellationToken).caf());
          return id;
       }
       finally
@@ -108,20 +108,33 @@ sealed class DbPoolServiceLender : IDatabaseLender
          throw new DatabaseHeldPastItsReservationException([..heldPastTheirReservations.Select(it => it.HeldPastItsEnd())], _reservationLength);
    }
 
-   ///<summary>Nothing to release: the connection to the service is the process's.</summary>
-   public void Dispose() {}
+   ///<summary>Ends the connection that holds the pool open at the service: once the pool is returned, or, when it wasn't, so that the service<br/>
+   /// takes it back.</summary>
+   public void Dispose() => _pool.Update(it => it.TakeTheConnectionHoldingItOpen())?.Dispose();
 
-   ///<summary>The pool as the service knows it: its identity once opened, and the databases lent to it.</summary>
+   ///<summary>The pool as the service knows it: its identity once opened, the connection that holds it open at the service, and the databases<br/>
+   /// lent to it.</summary>
    sealed class PoolAtTheService
    {
+      ConnectionToTheService? _holdingItOpen;
+
       internal Guid? Id { get; private set; }
       internal bool IsBeingOpened { get; set; }
       internal List<DatabaseLent> Lent { get; } = [];
 
-      internal void Opened(Guid? id)
+      internal void Opened((Guid Id, ConnectionToTheService HoldingItOpen)? opened)
       {
-         Id = id;
+         Id = opened?.Id;
+         _holdingItOpen = opened?.HoldingItOpen;
          IsBeingOpened = false;
+      }
+
+      ///<summary>The connection that holds the pool open, which the caller ends, or null when none does.</summary>
+      internal ConnectionToTheService? TakeTheConnectionHoldingItOpen()
+      {
+         var holdingItOpen = _holdingItOpen;
+         _holdingItOpen = null;
+         return holdingItOpen;
       }
    }
 

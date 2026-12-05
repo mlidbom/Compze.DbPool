@@ -6,24 +6,26 @@ using Compze.DbPool._internal.Tasks;
 namespace Compze.DbPool.Service._private.Listening;
 
 ///<summary>Where the DbPool service takes the requests of the pools on the network: a TCP listener, each connection to which carries one<br/>
-/// request and its answer (<see cref="DbPoolServiceWire"/>), which the listener has <see cref="_answer"/> give.</summary>
+/// request and its answer (<see cref="DbPoolServiceWire"/>), which the listener has <see cref="_answer"/> give. A connection that holds a<br/>
+/// pool open stays open after its answer, until its client ends it (<see cref="ConnectionOfARequest"/>).</summary>
 ///<remarks>It stops in two steps, so that a request that waits at the service, as for a database, is answered as the service stops rather<br/>
 /// than cut off: <see cref="StopAcceptingAsync"/>, then what answers the requests refuses those still waiting, then<br/>
 /// <see cref="DisposeAsync"/> waits for the answers to go out.</remarks>
 sealed class DbPoolServiceListener : IAsyncDisposable
 {
    readonly TcpListener _listener;
-   readonly Func<DbPoolServiceRequest, Task<AnswerOfTheDbPoolService>> _answer;
+   readonly Func<DbPoolServiceRequest, ConnectionOfARequest, Task<AnswerOfTheDbPoolService>> _answer;
    readonly CancellationTokenSource _stopping = new();
    readonly Task _accepting;
 
-   ///<summary>The answers being given, which only the accepting loop changes, and <see cref="DisposeAsync"/> reads once the loop has ended.</summary>
+   ///<summary>The answers being given, and the connections held open after them, which only the accepting loop changes, and<br/>
+   /// <see cref="DisposeAsync"/> reads once the loop has ended.</summary>
    readonly List<Task> _answering = [];
 
    ///<summary>Starts listening at <paramref name="listenAt"/>, and answering each request with what <paramref name="answer"/> gives. An IPv6<br/>
    /// address of every interface, <see cref="IPAddress.IPv6Any"/>, listens for IPv4 connections too, so that a machine's name that resolves<br/>
    /// to its IPv6 addresses first connects at once. Port 0 has the operating system pick a free one, which <see cref="Port"/> tells.</summary>
-   internal DbPoolServiceListener(IPEndPoint listenAt, Func<DbPoolServiceRequest, Task<AnswerOfTheDbPoolService>> answer)
+   internal DbPoolServiceListener(IPEndPoint listenAt, Func<DbPoolServiceRequest, ConnectionOfARequest, Task<AnswerOfTheDbPoolService>> answer)
    {
       _answer = answer;
       _listener = new TcpListener(listenAt);
@@ -45,7 +47,7 @@ sealed class DbPoolServiceListener : IAsyncDisposable
       await _accepting.caf(ConfigureAwaitOptions.SuppressThrowing);
    }
 
-   ///<summary>Stops accepting connections, waits for the answers being given, and stops listening.</summary>
+   ///<summary>Stops accepting connections, waits for the answers being given, ends the connections held open, and stops listening.</summary>
    public async ValueTask DisposeAsync()
    {
       await StopAcceptingAsync().caf();
@@ -113,11 +115,44 @@ sealed class DbPoolServiceListener : IAsyncDisposable
       }
    }
 
+   ///<summary>How long a held connection stays idle before the service's operating system probes whether the client's end is still there.</summary>
+   const int SecondsIdleBeforeAKeepAliveProbe = 10;
+
+   const int SecondsBetweenKeepAliveProbes = 2;
+
+   ///<summary>How many probes go unanswered before the operating system ends the connection: a client's machine that vanished, with no<br/>
+   /// chance to end its connections, has its pools taken back some 20 seconds later.</summary>
+   const int KeepAliveProbesUnansweredBeforeTheConnectionEnds = 5;
+
+   ///<summary>Holds open a connection whose answer opened a pool, until the client ends it: as the pool is returned, or the process that held it<br/>
+   /// ends. Waiting holds no thread. TCP keepalive, which the operating system sends, ends the connection of a client whose machine<br/>
+   /// vanished; its default waits two hours before the first probe.</summary>
+   async Task TheClientEndsTheHeldConnectionAsync(Socket connection, NetworkStream stream)
+   {
+      connection.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.KeepAlive, true);
+      connection.SetSocketOption(SocketOptionLevel.Tcp, SocketOptionName.TcpKeepAliveTime, SecondsIdleBeforeAKeepAliveProbe);
+      connection.SetSocketOption(SocketOptionLevel.Tcp, SocketOptionName.TcpKeepAliveInterval, SecondsBetweenKeepAliveProbes);
+      connection.SetSocketOption(SocketOptionLevel.Tcp, SocketOptionName.TcpKeepAliveRetryCount, KeepAliveProbesUnansweredBeforeTheConnectionEnds);
+      var anyBytes = new byte[1];
+      try
+      {
+         while(await stream.ReadAsync(anyBytes, _stopping.Token).caf() != 0) {}
+      }
+      catch(IOException) //The client's abort resets the connection, which is how it ends it; or keepalive found its machine gone.
+      {
+      }
+      catch(OperationCanceledException) when(_stopping.IsCancellationRequested) //The service stops, and ends the connections it holds open.
+      {
+      }
+   }
+
    ///<summary>Reads the request that comes over <paramref name="connection"/>, and writes the answer to it: a refusal saying why, when the<br/>
    /// request can't be read, such as one of another version of the protocol. Each read and write gives up after<br/>
-   /// <see cref="DbPoolServiceWire.PatienceForAnAnswer"/>, which the client waits no longer for.</summary>
+   /// <see cref="DbPoolServiceWire.PatienceForAnAnswer"/>, which the client waits no longer for. A connection that holds a pool open stays<br/>
+   /// open until the client ends it, and then has the pool taken back, unless the service stops first.</summary>
    async Task AnswerTheRequestOverAsync(Socket connection)
    {
+      var ofTheRequest = new ConnectionOfARequest();
       try
       {
          connection.NoDelay = true;
@@ -128,7 +163,7 @@ sealed class DbPoolServiceListener : IAsyncDisposable
          try
          {
             using var patienceWithTheRequest = new CancellationTokenSource(DbPoolServiceWire.PatienceForAnAnswer);
-            answer = await _answer(await wire.ReadRequestAsync(patienceWithTheRequest.Token).caf()).caf();
+            answer = await _answer(await wire.ReadRequestAsync(patienceWithTheRequest.Token).caf(), ofTheRequest).caf();
          }
          catch(UnreadableDbPoolServiceMessageException unreadable)
          {
@@ -138,7 +173,8 @@ sealed class DbPoolServiceListener : IAsyncDisposable
 
          using var patienceWithTheAnswer = new CancellationTokenSource(DbPoolServiceWire.PatienceForAnAnswer);
          await wire.WriteAsync(answer, patienceWithTheAnswer.Token).caf();
-         await TheClientEndsTheConnectionAsync(stream).caf();
+         if(ofTheRequest.IsHeldOpen) await TheClientEndsTheHeldConnectionAsync(connection, stream).caf();
+         else await TheClientEndsTheConnectionAsync(stream).caf();
       }
       catch(Exception ended) when(ended is IOException or OperationCanceledException) //The client went away, or kept silent, before its answer: a client makes its request again on a connection of its own.
       {
@@ -149,6 +185,10 @@ sealed class DbPoolServiceListener : IAsyncDisposable
 #pragma warning restore CA1031
       {
          ServiceLog.Error(failed, "Answering a request of a pool failed.");
+      }
+      finally
+      {
+         if(!_stopping.IsCancellationRequested) ofTheRequest.Ended(); //A service that stops forgets its pools, and ends their connections itself.
       }
    }
 }

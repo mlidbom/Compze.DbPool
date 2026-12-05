@@ -1,4 +1,5 @@
 using Compze.DbPool.Service._private.Engines;
+using Compze.DbPool.Service._private.Listening;
 using Compze.DbPool.ServiceClient._internal;
 using Compze.DbPool.ServiceClient._internal.Protocol;
 using Compze.DbPool._internal.Tasks;
@@ -24,17 +25,20 @@ sealed class OwnedSqlInstances : IAsyncDisposable
    ///<exception cref="AnotherServiceOwnsTheInstanceException">Another service owns one of the instances.</exception>
    internal Task StartedAsync() => Task.WhenAll(_byEngine.Values.Select(it => it.Started));
 
-   ///<summary>The answer to <paramref name="request"/>, once the instance it names has served it, or refused it.</summary>
-   internal async Task<AnswerOfTheDbPoolService> AnswerAsync(DbPoolServiceRequest request) => request switch
+   ///<summary>The answer to <paramref name="request"/>, which came over <paramref name="connection"/>, once the instance it names has served it,<br/>
+   /// or refused it.</summary>
+   internal async Task<AnswerOfTheDbPoolService> AnswerAsync(DbPoolServiceRequest request, ConnectionOfARequest connection) => request switch
    {
-      OpenPool open           => await OpenPoolAsync(open).caf(),
+      OpenPool open           => await OpenPoolAsync(open, connection).caf(),
       ReserveDatabase reserve => await ReserveAsync(reserve).caf(),
       ReturnPool @return      => await ReturnAsync(@return).caf(),
       _                       => throw new ArgumentOutOfRangeException(nameof(request), request, "The DbPool service's protocol has three requests.")
    };
 
-   Task<PoolOpened> OpenPoolAsync(OpenPool request) =>
-      _byEngine.TryGetValue(request.Engine, out var instance) ? instance.OpenPoolAsync(request.PoolId, request.ReservationLength) : Task.FromResult(PoolOpened.Refused(NoInstanceOf(request.Engine)));
+   Task<PoolOpened> OpenPoolAsync(OpenPool request, ConnectionOfARequest connection) =>
+      _byEngine.TryGetValue(request.Engine, out var instance)
+         ? instance.OpenPoolAsync(request.PoolId, request.ReservationLength, heldOpenBy: request.IsHeldOpenByItsConnection ? connection : null)
+         : Task.FromResult(PoolOpened.Refused(NoInstanceOf(request.Engine)));
 
    Task<DatabaseReserved> ReserveAsync(ReserveDatabase request) =>
       _byEngine.TryGetValue(request.Engine, out var instance)

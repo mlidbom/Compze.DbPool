@@ -8,13 +8,18 @@ namespace Compze.DbPool.ServiceClient._internal.Protocol;
 ///<summary>The DbPool service's protocol on one TCP connection, which carries one request of a pool and the service's answer to it: each a<br/>
 /// message of JSON, after its length in bytes, in 4 bytes, big-endian. Both ends read and write their messages through it: the pools'<br/>
 /// client, and the service.</summary>
-///<remarks>Each request names the <see cref="ProtocolVersion"/> of its client. The service refuses a request of another version, saying<br/>
-/// which version it speaks, so that a client and a service that can't work together tell why.</remarks>
+///<remarks>Each request names the <see cref="ProtocolVersion"/> of its client. The service refuses a request of a version it doesn't serve,<br/>
+/// saying which it serves, so that a client and a service that can't work together tell why.</remarks>
 sealed class DbPoolServiceWire
 {
-   ///<summary>The version of the protocol that this client and this service speak: a change to a message that the other end could not read<br/>
-   /// raises it.</summary>
-   internal const int ProtocolVersion = 1;
+   ///<summary>The version of the protocol that this client speaks, and the latest this service serves: a change to a message, or to what a<br/>
+   /// connection carries, that the other end could not work with raises it. In version 2, the connection an <see cref="OpenPool"/> came over<br/>
+   /// holds the pool open.</summary>
+   internal const int ProtocolVersion = 2;
+
+   ///<summary>The earliest version of the protocol this service serves: version 1, whose pools no connection holds open, so that the clients<br/>
+   /// of DbPool 0.15.0-alpha and earlier keep working with this service.</summary>
+   internal const int EarliestProtocolVersionServed = 1;
 
    ///<summary>How long a client waits for the service's answer to a request, and for a read or a write of the connection: 45 seconds. The<br/>
    /// service answers within less, as the longest its configuration may make a pool wait is 10 seconds shorter.</summary>
@@ -55,13 +60,16 @@ sealed class DbPoolServiceWire
    internal async Task<TAnswer> ReadAnswerAsync<TAnswer>(CancellationToken cancellationToken) where TAnswer : AnswerOfTheDbPoolService =>
       Read<TAnswer>(await ReadMessageAsync(cancellationToken).caf());
 
-   ///<summary>Reads a pool's request: throws <see cref="UnreadableDbPoolServiceMessageException"/> when what comes is no request of this<br/>
-   /// <see cref="ProtocolVersion"/>, and <see cref="EndOfStreamException"/> when the connection ends before the whole request came.</summary>
+   ///<summary>Reads a pool's request: throws <see cref="UnreadableDbPoolServiceMessageException"/> when what comes is no request of a version<br/>
+   /// from <see cref="EarliestProtocolVersionServed"/> to <see cref="ProtocolVersion"/>, and <see cref="EndOfStreamException"/> when the<br/>
+   /// connection ends before the whole request came.</summary>
    internal async Task<DbPoolServiceRequest> ReadRequestAsync(CancellationToken cancellationToken)
    {
       var message = await ReadMessageAsync(cancellationToken).caf();
-      if(VersionOfTheRequestIn(message) is var version && version != ProtocolVersion)
-         throw new UnreadableDbPoolServiceMessageException($"The request is of version {version} of the DbPool service's protocol, and the service speaks version {ProtocolVersion}: a pool's client and its service must be of the same version.");
+      //todo: (compze-owner-rep, 2026-12-05) Serve version 2 alone once Compze takes DbPool 0.16.0-alpha or later: remove
+      //   EarliestProtocolVersionServed, OpenPool.IsHeldOpenByItsConnection, and the pools held open by no connection.
+      if(VersionOfTheRequestIn(message) is var version && version is < EarliestProtocolVersionServed or > ProtocolVersion)
+         throw new UnreadableDbPoolServiceMessageException($"The request is of version {version} of the DbPool service's protocol, and the service serves versions {EarliestProtocolVersionServed} to {ProtocolVersion}: a pool's client must be of a version its service serves.");
       return Read<DbPoolServiceRequest>(message);
    }
 

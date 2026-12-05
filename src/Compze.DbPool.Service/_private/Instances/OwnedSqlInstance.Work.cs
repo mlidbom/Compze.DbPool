@@ -1,3 +1,4 @@
+using Compze.DbPool.Service._private.Listening;
 using Compze.DbPool.ServiceClient._internal.Protocol;
 
 namespace Compze.DbPool.Service._private.Instances;
@@ -55,27 +56,34 @@ sealed partial class OwnedSqlInstance
       internal Exception? Failure { get; }
    }
 
-   ///<summary>The outcome of checking the tables of the databases set up with tables that <see cref="ForRequest"/> returned, under the ownership<br/>
-   /// <see cref="Epoch"/>.</summary>
+   ///<summary>The outcome of checking the tables of <see cref="AsReserved"/>, the databases set up with tables that a pool's return took back,<br/>
+   /// under the ownership <see cref="Epoch"/>: returned by <see cref="ForRequest"/>, or taken back as the connection holding the pool open ended.</summary>
    sealed class ReturnedDatabasesChecked : Work
    {
-      internal ReturnedDatabasesChecked(ReturnRequest forRequest, int epoch, IReadOnlyList<TablesOfAReturnedDatabase> databases)
+      internal ReturnedDatabasesChecked(ReturnRequest? forRequest, int epoch, IReadOnlyList<PoolDatabase> asReserved, IReadOnlyList<TablesOfAReturnedDatabase> databases)
       {
          ForRequest = forRequest;
          Epoch = epoch;
+         AsReserved = asReserved;
          Databases = databases;
       }
 
-      internal ReturnedDatabasesChecked(ReturnRequest forRequest, int epoch, Exception failure)
+      internal ReturnedDatabasesChecked(ReturnRequest? forRequest, int epoch, IReadOnlyList<PoolDatabase> asReserved, Exception failure)
       {
          ForRequest = forRequest;
          Epoch = epoch;
+         AsReserved = asReserved;
          Databases = [];
          Failure = failure;
       }
 
-      internal ReturnRequest ForRequest { get; }
+      ///<summary>The return that waits for the check to be answered, or null when the pool was taken back as its connection ended.</summary>
+      internal ReturnRequest? ForRequest { get; }
+
       internal int Epoch { get; }
+
+      ///<summary>The databases checked, as they were while reserved.</summary>
+      internal IReadOnlyList<PoolDatabase> AsReserved { get; }
 
       ///<summary>Each database checked, and how its tables changed: none when the check failed.</summary>
       internal IReadOnlyList<TablesOfAReturnedDatabase> Databases { get; }
@@ -120,6 +128,20 @@ sealed partial class OwnedSqlInstance
       internal Exception? Failure { get; }
    }
 
+   ///<summary>The connection <see cref="Connection"/>, which held the pool <see cref="PoolId"/> open, ended: unless the pool was returned, or<br/>
+   /// opened again over another connection, the process that held it ended, or lost the service, and the service takes the pool back.</summary>
+   sealed class TheConnectionHoldingAPoolOpenEnded : Work
+   {
+      internal TheConnectionHoldingAPoolOpenEnded(Guid poolId, ConnectionOfARequest connection)
+      {
+         PoolId = poolId;
+         Connection = connection;
+      }
+
+      internal Guid PoolId { get; }
+      internal ConnectionOfARequest Connection { get; }
+   }
+
    ///<summary>A request of a pool, which waits until the service has served it or refused it, or until its <see cref="Deadline"/>.</summary>
    abstract class Request : Work
    {
@@ -152,22 +174,28 @@ sealed partial class OwnedSqlInstance
       protected abstract TAnswer RefusalSaying(string why);
    }
 
-   ///<summary>A pool's request to be opened under the identity it chose: opening one that is open already, as after an answer that was lost,<br/>
-   /// opens nothing more.</summary>
+   ///<summary>A pool's request to be opened under the identity it chose, held open by the connection the request came over: opening one that is<br/>
+   /// open already, as after an answer that was lost, opens nothing more, and has the new connection hold it open.</summary>
    sealed class OpenPoolRequest : Request<PoolOpened>
    {
       readonly Guid _poolId;
       readonly TimeSpan _reservationLength;
 
-      internal OpenPoolRequest(Guid poolId, TimeSpan reservationLength, DateTime deadline) : base(deadline)
+      ///<summary>The connection the request came over, or null for a client of version 1 of the protocol, whose pools no connection holds open.</summary>
+      readonly ConnectionOfARequest? _heldOpenBy;
+
+      internal OpenPoolRequest(Guid poolId, TimeSpan reservationLength, ConnectionOfARequest? heldOpenBy, DateTime deadline) : base(deadline)
       {
          _poolId = poolId;
          _reservationLength = reservationLength;
+         _heldOpenBy = heldOpenBy;
       }
 
       internal override bool TryServe(OwnedSqlInstance instance, Ownership ownership)
       {
-         if(ownership.PoolWithId(_poolId) == null) ownership.Add(new Pool(_poolId, _reservationLength, DateTime.UtcNow));
+         if(ownership.PoolWithId(_poolId) is not {} pool) ownership.Add(pool = new Pool(_poolId, _reservationLength, DateTime.UtcNow));
+         if(_heldOpenBy is {} connection) instance.HoldOpen(pool, connection);
+         instance._lendingTally.PoolsOpen(ownership.Pools);
          return Answered(PoolOpened.Opened());
       }
 
@@ -196,7 +224,7 @@ sealed partial class OwnedSqlInstance
 
       internal override bool TryServe(OwnedSqlInstance instance, Ownership ownership)
       {
-         if(ownership.PoolWithId(_poolId) == null) return Answered(DatabaseReserved.Refused($"No pool with the id {_poolId} is open: it was returned, or this service never opened it."));
+         if(ownership.PoolWithId(_poolId) == null) return Answered(DatabaseReserved.Refused($"No pool with the id {_poolId} is open: it was returned, the connection that held it open ended, or this service never opened it."));
          if(ownership.DatabaseReservedFor(_poolId, _reservationName) is {} reserved) return Answered(DatabaseReserved.Reserved(reserved.Name, instance._instance.ConnectionStringFor(reserved.Name)));
          if(ownership.ReadyDatabaseSetUpWith(Schema) is {} ready)
          {
@@ -235,28 +263,17 @@ sealed partial class OwnedSqlInstance
 
       internal ReturnRequest(Guid poolId, DateTime deadline) : base(deadline) => _poolId = poolId;
 
-      ///<summary>The databases set up with tables that it returned, as they were while reserved, whose check the answer waits for: null until the<br/>
-      /// service has served it.</summary>
-      internal IReadOnlyList<PoolDatabase>? DatabasesBeingChecked { get; private set; }
+      ///<summary>Whether the service has served it, and checks the tables of the databases set up with tables that it returned: the answer<br/>
+      /// waits for the check.</summary>
+      bool _waitsForTheCheck;
 
       internal override bool TryServe(OwnedSqlInstance instance, Ownership ownership)
       {
-         if(DatabasesBeingChecked != null) return false;
+         if(_waitsForTheCheck) return false;
          if(ownership.PoolWithId(_poolId) is not {} pool) return Answered(PoolReturned.Accepted());
-         var now = DateTime.UtcNow;
-         var setUpWithTables = new List<PoolDatabase>();
-         foreach(var reserved in ownership.Databases.Where(it => it.State == PoolDatabaseState.Reserved && it.PoolId == _poolId).ToList())
-         {
-            var takenBack = reserved.ReservationHasEndedAt(now) ? reserved.Retired() : reserved.Returned();
-            ownership.Update(takenBack);
-            if(takenBack.State == PoolDatabaseState.Retired) instance._lendingTally.ReservationEnded();
-            if(takenBack.State == PoolDatabaseState.NeedsReset) instance._lendingTally.ResetAsItHadNoTables();
-            if(takenBack.State == PoolDatabaseState.BeingChecked) setUpWithTables.Add(reserved);
-         }
-
-         ownership.Forget(pool);
+         var setUpWithTables = instance.TakeBack(pool, ownership);
          if(setUpWithTables.Count == 0) return Answered(PoolReturned.Accepted());
-         DatabasesBeingChecked = setUpWithTables;
+         _waitsForTheCheck = true;
          instance.StartChecking(this, setUpWithTables, ownership);
          return false;
       }

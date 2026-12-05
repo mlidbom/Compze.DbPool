@@ -27,6 +27,13 @@ public sealed class TheSqlInstance
       return new TheSqlInstance(TestEnv.SqlLayer);
    }
 
+   ///<summary>The instance of the engine of <paramref name="layer"/>: for a process that a specification started, which runs no specification on<br/>
+   /// an engine of its own.</summary>
+   internal static TheSqlInstance Of(SqlLayer layer) => new(layer);
+
+   ///<summary>The SQL layer whose engine this is.</summary>
+   internal SqlLayer Layer => _layer;
+
    internal string MasterConnectionString => _layer switch
    {
       SqlLayer.PgSql => Environment.GetEnvironmentVariable("COMPOSABLE_PGSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING") ?? "Host=localhost;Database=postgres;Username=postgres;Password=Development!1;",

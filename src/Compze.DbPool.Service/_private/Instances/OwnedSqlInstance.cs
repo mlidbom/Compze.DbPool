@@ -1,6 +1,7 @@
 using System.Data.Common;
 using System.Threading.Channels;
 using Compze.DbPool.Service._private.Engines;
+using Compze.DbPool.Service._private.Listening;
 using Compze.DbPool.ServiceClient._internal.Protocol;
 using Compze.DbPool._internal.Tasks;
 
@@ -25,8 +26,8 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
    /// service killed a moment ago holds it until its server has noticed that its connection ended.</summary>
    static readonly TimeSpan PatienceWithAnotherOwnerAtTheStart = TimeSpan.FromSeconds(10);
 
-   ///<summary>How long a pool may stay open with no database reserved before the service forgets it: one whose process ended without<br/>
-   /// returning it would stay in the service's memory for good otherwise.</summary>
+   ///<summary>How long a pool that no connection holds open, of a client of version 1 of the protocol, may stay open with no database reserved<br/>
+   /// before the service forgets it: one whose process ended without returning it would stay in the service's memory for good otherwise.</summary>
    static readonly TimeSpan PoolsWithNothingReservedAreForgottenAfter = TimeSpan.FromDays(1);
 
    readonly ServedSqlInstance _instance;
@@ -72,7 +73,10 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
    /// instance's lock throughout <see cref="PatienceWithAnotherOwnerAtTheStart"/>.</summary>
    internal Task Started => _started.Task;
 
-   internal Task<PoolOpened> OpenPoolAsync(Guid poolId, TimeSpan reservationLength) => AskAsync(new OpenPoolRequest(poolId, reservationLength, DeadlineOfARequest()));
+   ///<summary>Opens the pool <paramref name="poolId"/>, held open by <paramref name="heldOpenBy"/>, or by no connection for a client of version 1<br/>
+   /// of the protocol.</summary>
+   internal Task<PoolOpened> OpenPoolAsync(Guid poolId, TimeSpan reservationLength, ConnectionOfARequest? heldOpenBy) =>
+      AskAsync(new OpenPoolRequest(poolId, reservationLength, heldOpenBy, DeadlineOfARequest()));
 
    internal Task<DatabaseReserved> ReserveAsync(Guid poolId, string reservationName, Schema schema) => AskAsync(new ReserveRequest(poolId, reservationName, schema, DeadlineOfARequest()));
 
@@ -146,6 +150,9 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
          case DatabaseDropped dropped:
             TakeIn(dropped);
             break;
+         case TheConnectionHoldingAPoolOpenEnded ended:
+            TakeIn(ended);
+            break;
       }
 
       ServeTheWaiting();
@@ -163,7 +170,7 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
          RetireTheDatabasesWhoseReservationsEnded(ownership, now);
          ForgetThePoolsLeftOpen(ownership, now);
          StartDrops(ownership);
-         _lendingTally.TellEachMinute(_instance.Description, now);
+         _lendingTally.TellEachMinute(_instance.Description, now, ownership.Pools);
       }
 
       foreach(var expired in _waiting.Where(it => it.Deadline < DateTime.UtcNow).ToList())
@@ -262,11 +269,53 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
       }
    }
 
+   ///<summary>Forgets each pool that no connection holds open, and that has had nothing reserved since <see cref="PoolsWithNothingReservedAreForgottenAfter"/>.</summary>
    static void ForgetThePoolsLeftOpen(Ownership ownership, DateTime now)
    {
       var poolsHoldingDatabases = ownership.Databases.Where(it => it.State == PoolDatabaseState.Reserved).Select(it => it.PoolId).ToHashSet();
-      foreach(var forgotten in ownership.Pools.Where(it => it.OpenedAt < now - PoolsWithNothingReservedAreForgottenAfter && !poolsHoldingDatabases.Contains(it.Id)).ToList())
+      foreach(var forgotten in ownership.Pools.Where(it => it.HeldOpenBy == null && it.OpenedAt < now - PoolsWithNothingReservedAreForgottenAfter && !poolsHoldingDatabases.Contains(it.Id)).ToList())
          ownership.Forget(forgotten);
+   }
+
+   ///<summary>Has <paramref name="connection"/> hold <paramref name="pool"/> open: the service takes the pool back once the connection ends, unless<br/>
+   /// the pool was returned first, or opened again over another connection.</summary>
+   void HoldOpen(Pool pool, ConnectionOfARequest connection)
+   {
+      pool.HoldOpenBy(connection);
+      var poolId = pool.Id;
+      connection.HoldOpenUntilItEnds(() => _work.Writer.TryWrite(new TheConnectionHoldingAPoolOpenEnded(poolId, connection)));
+   }
+
+   ///<summary>Takes the pool back, as its return would, unless it was returned first, or opened again over another connection: the process that<br/>
+   /// held it ended, or lost the service, before returning it.</summary>
+   void TakeIn(TheConnectionHoldingAPoolOpenEnded ended)
+   {
+      if(_ownership is not {} ownership || ownership.PoolWithId(ended.PoolId) is not {} pool || !pool.IsHeldOpenBy(ended.Connection)) return;
+      if(ownership.DatabasesReservedFor(pool) is { Count: > 0 } held)
+         ServiceLog.Warning($"The connection holding the pool {pool.Id} open ended before the pool was returned: the process that held the pool ended, or lost the service. The service takes back the {held.Count} database(s) it held: {string.Join(", ", held)}.");
+      _lendingTally.TakenBackAsItsConnectionEnded();
+      var setUpWithTables = TakeBack(pool, ownership);
+      if(setUpWithTables.Count != 0) StartChecking(forRequest: null, setUpWithTables, ownership);
+   }
+
+   ///<summary>Takes back each database reserved for <paramref name="pool"/>, and forgets the pool: returns those set up with tables, as they were<br/>
+   /// while reserved, whose tables are to be checked. One whose reservation ended is retired; one with no tables needs a reset.</summary>
+   IReadOnlyList<PoolDatabase> TakeBack(Pool pool, Ownership ownership)
+   {
+      var now = DateTime.UtcNow;
+      var setUpWithTables = new List<PoolDatabase>();
+      foreach(var reserved in ownership.DatabasesReservedFor(pool))
+      {
+         var takenBack = reserved.ReservationHasEndedAt(now) ? reserved.Retired() : reserved.Returned();
+         ownership.Update(takenBack);
+         if(takenBack.State == PoolDatabaseState.Retired) _lendingTally.ReservationEnded();
+         if(takenBack.State == PoolDatabaseState.NeedsReset) _lendingTally.ResetAsItHadNoTables();
+         if(takenBack.State == PoolDatabaseState.BeingChecked) setUpWithTables.Add(reserved);
+      }
+
+      ownership.Forget(pool);
+      _lendingTally.PoolsOpen(ownership.Pools);
+      return setUpWithTables;
    }
 
    ///<summary>Starts preparing a database for <paramref name="request"/>, when none set up with its schema is ready: an empty one it sets up,<br/>
@@ -306,9 +355,10 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
       }, failure => new DatabasePreparedForARequest(database.Id, epoch, request, DatabaseSetUp.None, failure));
    }
 
-   ///<summary>Starts checking the tables of the databases set up with tables that <paramref name="request"/> returned, <paramref name="returnedAsReserved"/><br/>
-   /// as they were while reserved: comparing each one's catalog with the one it had right after its set-up.</summary>
-   void StartChecking(ReturnRequest request, IReadOnlyList<PoolDatabase> returnedAsReserved, Ownership ownership)
+   ///<summary>Starts checking the tables of <paramref name="returnedAsReserved"/>, the databases set up with tables that a pool's return took back,<br/>
+   /// as they were while reserved: comparing each one's catalog with the one it had right after its set-up. <paramref name="forRequest"/> is the<br/>
+   /// return whose answer waits for the check, or null when the pool was taken back as the connection holding it open ended.</summary>
+   void StartChecking(ReturnRequest? forRequest, IReadOnlyList<PoolDatabase> returnedAsReserved, Ownership ownership)
    {
       var epoch = ownership.Epoch;
       InTheBackground(async () =>
@@ -319,8 +369,8 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
             var catalog = await _instance.CatalogOfAsync(database.Name, _stopping.Token).caf();
             return new TablesOfAReturnedDatabase(database, catalog.ChangesSince(database.SetUp.CatalogAfterwards ?? throw new InvalidOperationException($"{database} is checked for changes to its tables, but was set up with none.")));
          })).caf();
-         return new ReturnedDatabasesChecked(request, epoch, databases);
-      }, failure => new ReturnedDatabasesChecked(request, epoch, failure));
+         return new ReturnedDatabasesChecked(forRequest, epoch, returnedAsReserved, databases);
+      }, failure => new ReturnedDatabasesChecked(forRequest, epoch, returnedAsReserved, failure));
    }
 
    ///<summary>Starts emptying each returned database found with the tables it was set up with: the service deletes its rows and keeps its<br/>
@@ -434,32 +484,32 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
    void TakeIn(ReturnedDatabasesChecked check)
    {
       var request = check.ForRequest;
-      _waiting.Remove(request);
+      if(request != null) _waiting.Remove(request);
       if(_ownership is not {} ownership || ownership.Epoch != check.Epoch)
       {
-         request.AcceptUnchecked();
+         request?.AcceptUnchecked();
          return;
       }
 
       if(check.Failure is {} failure)
       {
          ServiceLog.Error(failure, "Checking the tables of the databases a pool returned failed: they are retired.");
-         foreach(var asReserved in request.DatabasesBeingChecked ?? throw new InvalidOperationException("A check of returned databases failed, but the return names none being checked."))
+         foreach(var asReserved in check.AsReserved)
             ownership.Update(ownership.TheDatabaseWithId(asReserved.Id).Retired());
-         request.AcceptUnchecked();
+         request?.AcceptUnchecked();
          return;
       }
 
       foreach(var checkedDatabase in check.Databases)
       {
          var beingChecked = ownership.TheDatabaseWithId(checkedDatabase.AsReserved.Id);
-         if(!checkedDatabase.AreAsSetUp) ServiceLog.Warning($"A pool returned {checkedDatabase}. Its tables are other than it was set up with, so the service refused the return, and resets it to no tables.");
+         if(!checkedDatabase.AreAsSetUp) ServiceLog.Warning($"{(request == null ? "The service took back" : "A pool returned")} {checkedDatabase}. Its tables are other than it was set up with, so the service {(request == null ? "" : "refused the return, and ")}resets it to no tables.");
          if(checkedDatabase.AreAsSetUp) _lendingTally.EmptiedKeepingTheirTables();
          else _lendingTally.RefusedForChangedTables();
          ownership.Update(checkedDatabase.AreAsSetUp ? beingChecked.FoundAsItWasSetUp() : beingChecked.FoundChanged());
       }
 
-      request.AnswerWith(check.Databases);
+      request?.AnswerWith(check.Databases);
    }
 
    void TakeIn(DatabaseDropped dropped)

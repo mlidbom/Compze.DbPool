@@ -53,6 +53,8 @@ sealed class Ownership : IAsyncDisposable
 
    internal PoolDatabase? DatabaseReservedFor(Guid poolId, string reservationName) => Databases.FirstOrDefault(it => it.IsReservedFor(poolId, reservationName));
 
+   internal IReadOnlyList<PoolDatabase> DatabasesReservedFor(Pool pool) => [..Databases.Where(it => it.State == PoolDatabaseState.Reserved && it.PoolId == pool.Id)];
+
    ///<summary>A ready database set up with <paramref name="schema"/>, the one reserved last, whose files and the server's caches are most likely<br/>
    /// warm.</summary>
    internal PoolDatabase? ReadyDatabaseSetUpWith(Schema schema) => ReadyDatabaseReservedLast(Databases.Where(it => it.SetUp.Schema.IsTheSameAs(schema)));

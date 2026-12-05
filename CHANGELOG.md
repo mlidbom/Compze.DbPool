@@ -10,6 +10,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+- **Compze.DbPool.Service takes back a pool's databases as soon as the process holding the pool ends,** however it ends:
+  crashed, killed, or exited without returning the pool. The connection a pool was opened over now holds the pool open, and
+  the client keeps it open until the pool is returned. If that connection ends first, the service takes the pool back as a
+  return would, and logs a warning naming the pool and its databases. TCP keepalive ends the connection of a client machine
+  that vanished, some 20 seconds later. Before, such a pool's databases stayed reserved until their reservations lapsed: one
+  experiment's leaked pools held every SQL Server database for 30 minutes.
+- **Version 2 of the protocol between the client and the service.** Compze.DbPool.ServiceClient speaks it, and needs
+  Compze.DbPool.Service 0.16.0-alpha or later. The service still serves version 1, the clients of 0.15.0-alpha and earlier,
+  whose pools no connection holds open.
+- **The service's log each minute also tells how many pools were open at most,** how many of them their connections held
+  open, and how many it took back as their connections ended.
+
 ## [0.15.0-alpha] - 2026-12-05
 
 - **Compze.DbPool.Service lends a database again that came back while a session still held a lock in it.** It ends just those

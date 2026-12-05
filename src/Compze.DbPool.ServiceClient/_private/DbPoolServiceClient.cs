@@ -9,7 +9,7 @@ namespace Compze.DbPool.ServiceClient._private;
 
 ///<summary>This process's client of the DbPool service at one address: one for each such address, shared by every pool in the process, for<br/>
 /// as long as the process lives. Each request goes over a connection of its own, which carries the request and the service's answer<br/>
-/// (<see cref="DbPoolServiceWire"/>).</summary>
+/// (<see cref="DbPoolServiceWire"/>). The connection that opened a pool then holds the pool open, for as long as the pool keeps it.</summary>
 ///<remarks>Until the process has had an answer from the service, a request tells at once that no service is there: when its machine's name<br/>
 /// doesn't resolve, nothing listens at the address, nothing answers the connect within <see cref="PatienceWhileFindingTheService"/>, or<br/>
 /// what answers is no DbPool service of this version. Once it has had one, an exchange that fails, as when the service restarts, is made<br/>
@@ -61,6 +61,40 @@ sealed class DbPoolServiceClient
    /// unreachable too long.</summary>
    internal TAnswer Exchange<TAnswer>(RequestAnsweredWith<TAnswer> request, CancellationToken cancellationToken) where TAnswer : AnswerOfTheDbPoolService
    {
+      var answered = ExchangeKeepingTheConnection(request, cancellationToken);
+      answered.Connection.Dispose();
+      return answered.Answer;
+   }
+
+   ///<summary><see cref="Exchange{TAnswer}"/>, for a caller that awaits it: no thread waits while the request crosses the network, nor while<br/>
+   /// the service makes it wait.</summary>
+   internal async Task<TAnswer> ExchangeAsync<TAnswer>(RequestAnsweredWith<TAnswer> request, CancellationToken cancellationToken) where TAnswer : AnswerOfTheDbPoolService
+   {
+      var answered = await ExchangeKeepingTheConnectionAsync(request, cancellationToken).caf();
+      await answered.Connection.DisposeAsync().caf();
+      return answered.Answer;
+   }
+
+   ///<summary>Opens a pool at the service with <paramref name="request"/>, as <see cref="Exchange{TAnswer}"/> would, and returns the connection<br/>
+   /// the request came over: the service holds the pool open until it ends (<see cref="OpenPool"/>).</summary>
+   internal ConnectionToTheService OpenPool(OpenPool request, CancellationToken cancellationToken) =>
+      StillOpen(ExchangeKeepingTheConnection(request, cancellationToken).Connection, cancellationToken);
+
+   ///<summary><see cref="OpenPool"/>, for a caller that awaits it.</summary>
+   internal async Task<ConnectionToTheService> OpenPoolAsync(OpenPool request, CancellationToken cancellationToken) =>
+      StillOpen((await ExchangeKeepingTheConnectionAsync(request, cancellationToken).caf()).Connection, cancellationToken);
+
+   ///<summary><paramref name="connection"/>, unless <paramref name="cancellationToken"/> was cancelled as the answer came: the cancellation may have<br/>
+   /// ended the connection, and the service then takes the pool back.</summary>
+   static ConnectionToTheService StillOpen(ConnectionToTheService connection, CancellationToken cancellationToken)
+   {
+      if(cancellationToken.IsCancellationRequested) connection.Dispose();
+      cancellationToken.ThrowIfCancellationRequested();
+      return connection;
+   }
+
+   AnswerAndItsConnection<TAnswer> ExchangeKeepingTheConnection<TAnswer>(RequestAnsweredWith<TAnswer> request, CancellationToken cancellationToken) where TAnswer : AnswerOfTheDbPoolService
+   {
       var attempts = new Attempts(this);
       while(true)
       {
@@ -77,9 +111,7 @@ sealed class DbPoolServiceClient
       }
    }
 
-   ///<summary><see cref="Exchange{TAnswer}"/>, for a caller that awaits it: no thread waits while the request crosses the network, nor while<br/>
-   /// the service makes it wait.</summary>
-   internal async Task<TAnswer> ExchangeAsync<TAnswer>(RequestAnsweredWith<TAnswer> request, CancellationToken cancellationToken) where TAnswer : AnswerOfTheDbPoolService
+   async Task<AnswerAndItsConnection<TAnswer>> ExchangeKeepingTheConnectionAsync<TAnswer>(RequestAnsweredWith<TAnswer> request, CancellationToken cancellationToken) where TAnswer : AnswerOfTheDbPoolService
    {
       var attempts = new Attempts(this);
       while(true)
@@ -97,16 +129,31 @@ sealed class DbPoolServiceClient
       }
    }
 
-   TAnswer Answered<TAnswer>(TAnswer answer) where TAnswer : AnswerOfTheDbPoolService
+   ///<summary><paramref name="answered"/>, once the service didn't refuse: a refused request holds nothing open, so its connection is ended.</summary>
+   AnswerAndItsConnection<TAnswer> Answered<TAnswer>(AnswerAndItsConnection<TAnswer> answered) where TAnswer : AnswerOfTheDbPoolService
    {
       _known.Locked(it => it.ServiceWasFound = true);
-      answer.AssertNotRefused();
-      return answer;
+      if(answered.Answer.WhyRefused != null) answered.Connection.Dispose();
+      answered.Answer.AssertNotRefused();
+      return answered;
    }
 
-   TAnswer ExchangeOnce<TAnswer>(RequestAnsweredWith<TAnswer> request, TimeSpan patienceForTheConnect, CancellationToken cancellationToken) where TAnswer : AnswerOfTheDbPoolService
+   AnswerAndItsConnection<TAnswer> ExchangeOnce<TAnswer>(RequestAnsweredWith<TAnswer> request, TimeSpan patienceForTheConnect, CancellationToken cancellationToken) where TAnswer : AnswerOfTheDbPoolService
    {
-      using var connection = Connected(patienceForTheConnect, cancellationToken);
+      var connection = Connected(patienceForTheConnect, cancellationToken);
+      try
+      {
+         return new AnswerAndItsConnection<TAnswer>(ExchangeOver(connection, request, cancellationToken), connection);
+      }
+      catch
+      {
+         connection.Dispose();
+         throw;
+      }
+   }
+
+   TAnswer ExchangeOver<TAnswer>(ConnectionToTheService connection, RequestAnsweredWith<TAnswer> request, CancellationToken cancellationToken) where TAnswer : AnswerOfTheDbPoolService
+   {
       using var cancellation = cancellationToken.Register(connection.Dispose); //Ends a blocking read or write, which no cancellation token reaches.
       try
       {
@@ -125,11 +172,23 @@ sealed class DbPoolServiceClient
       }
    }
 
-   async Task<TAnswer> ExchangeOnceAsync<TAnswer>(RequestAnsweredWith<TAnswer> request, TimeSpan patienceForTheConnect, CancellationToken cancellationToken) where TAnswer : AnswerOfTheDbPoolService
+   async Task<AnswerAndItsConnection<TAnswer>> ExchangeOnceAsync<TAnswer>(RequestAnsweredWith<TAnswer> request, TimeSpan patienceForTheConnect, CancellationToken cancellationToken) where TAnswer : AnswerOfTheDbPoolService
    {
       //The connect is a blocking one: it waits on a thread of its own, so that the caller's thread is free meanwhile.
       var connection = await DedicatedThread.RunAsync(() => Connected(patienceForTheConnect, cancellationToken)).caf();
-      await using var _ = connection.caf();
+      try
+      {
+         return new AnswerAndItsConnection<TAnswer>(await ExchangeOverAsync(connection, request, cancellationToken).caf(), connection);
+      }
+      catch
+      {
+         await connection.DisposeAsync().caf();
+         throw;
+      }
+   }
+
+   async Task<TAnswer> ExchangeOverAsync<TAnswer>(ConnectionToTheService connection, RequestAnsweredWith<TAnswer> request, CancellationToken cancellationToken) where TAnswer : AnswerOfTheDbPoolService
+   {
       using var patienceForTheAnswer = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
       patienceForTheAnswer.CancelAfter(DbPoolServiceWire.PatienceForAnAnswer);
       try
@@ -273,6 +332,19 @@ sealed class DbPoolServiceClient
          failed.WhatFailed == ExchangeFailedException.Failure.TheConnect
             ? ""
             : " Something else may listen there: an older DbPool service, which speaks another protocol, or another program.";
+   }
+
+   ///<summary>The service's answer to a request, and the connection that carried both, still open, which whoever takes it ends.</summary>
+   sealed class AnswerAndItsConnection<TAnswer> where TAnswer : AnswerOfTheDbPoolService
+   {
+      internal AnswerAndItsConnection(TAnswer answer, ConnectionToTheService connection)
+      {
+         Answer = answer;
+         Connection = connection;
+      }
+
+      internal TAnswer Answer { get; }
+      internal ConnectionToTheService Connection { get; }
    }
 
    ///<summary>One exchange with the service failed: <see cref="Exception.Message"/> says how, as a sentence that follows a message's start.</summary>
