@@ -335,7 +335,6 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
          var epoch = ownership.Epoch;
          InTheBackground(async () =>
          {
-            await EndTheSessionsStillHoldingLocksInAsync(beingPrepared.Name, beingPrepared.ReturnedBy).caf();
             await _instance.EmptyAsync(beingPrepared.Name, _stopping.Token).caf();
             return new DatabaseEmptied(beingPrepared.Id, epoch);
          }, failure => new DatabaseEmptied(beingPrepared.Id, epoch, failure));

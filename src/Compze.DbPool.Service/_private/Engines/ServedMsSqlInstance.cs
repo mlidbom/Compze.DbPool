@@ -38,12 +38,17 @@ sealed class ServedMsSqlInstance : ServedSqlInstance
                                                                                 """;
 
    ///<remarks>Every session that uses a database holds a shared lock on the database itself, idle or not, so that one doesn't count: any other<br/>
-   /// lock in the database is an application lock or a lock of a transaction.</remarks>
+   /// lock in the database is an application lock or a lock of a transaction.<br/>
+   /// Only when a session is connected to the database: <c>sys.dm_tran_locks</c> lists every lock of the instance, whatever the query asks<br/>
+   /// for, which took 70 ms while a test suite ran on threadripper's SQL Server, against half a millisecond for the sessions connected to<br/>
+   /// a database (2026-12-05). A pool closes its idle connections to a database as it returns it, so only a connection still open, such<br/>
+   /// as a leaked one, leaves a session there.</remarks>
    protected override string SqlThatSelectsTheSessionsHoldingLocksIn(string databaseName) => $"""
-      SELECT DISTINCT sessions.session_id, sessions.program_name, COALESCE(sessions.host_name, 'a host that goes by no name')
-      FROM sys.dm_tran_locks locks JOIN sys.dm_exec_sessions sessions ON sessions.session_id = locks.request_session_id
-      WHERE locks.resource_database_id = DB_ID('{databaseName}') AND locks.request_session_id <> @@SPID
-        AND NOT (locks.resource_type = 'DATABASE' AND locks.request_mode = 'S')
+      IF EXISTS (SELECT 1 FROM sys.dm_exec_sessions WHERE database_id = DB_ID('{databaseName}') AND session_id <> @@SPID)
+         SELECT DISTINCT sessions.session_id, sessions.program_name, COALESCE(sessions.host_name, 'a host that goes by no name')
+         FROM sys.dm_tran_locks locks JOIN sys.dm_exec_sessions sessions ON sessions.session_id = locks.request_session_id
+         WHERE locks.resource_database_id = DB_ID('{databaseName}') AND locks.request_session_id <> @@SPID
+           AND NOT (locks.resource_type = 'DATABASE' AND locks.request_mode = 'S')
       """;
 
    ///<remarks>Only while the session still runs: KILL fails on one that ended since it was selected.</remarks>
