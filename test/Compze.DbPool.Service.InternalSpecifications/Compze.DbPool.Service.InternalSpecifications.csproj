@@ -21,7 +21,7 @@
     <ProjectReference Include="..\Compze.DbPool.Tests.Infrastructure\Compze.DbPool.Tests.Infrastructure.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="Compze.Must" Version="0.12.0-alpha" />
+    <PackageReference Include="Compze.Must" Version="0.12.1-alpha" />
     <PackageReference Include="Compze.xUnitBDD" Version="0.8.0-beta" />
     <ProjectReference Include="..\..\src\Compze.DbPool.MicrosoftSql\Compze.DbPool.MicrosoftSql.csproj" />
     <ProjectReference Include="..\..\src\Compze.DbPool.MySql\Compze.DbPool.MySql.csproj" />

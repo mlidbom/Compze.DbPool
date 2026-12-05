@@ -21,14 +21,26 @@ class DbPoolMachineWideState : IDisposable
    static DirectoryInfo SharedFilesFolder() =>
       Directory.CreateDirectory(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Compze", "SharedFiles"));
 
-   ///<summary>The version of the form the reservations are stored in, part of both the machine-wide state's name and the pool databases' names.<br/>
-   /// Older pools keep the file mapped while current pools publish a replacement file. They must never reserve the same databases<br/>
-   /// using different copies of their reservations. If a pool cannot read its state, reserving a database fails before it can be reset.<br/>
-   /// So pools of different versions, as in two checkouts of different ages on one machine, must share neither the state nor the databases.<br/>
+   ///<summary>The version of the form DbPool stores the reservations in, the first part of <see cref="FormatVersions"/>.<br/>
    /// Raise it whenever <see cref="DbPoolState"/> or <see cref="DbPoolDatabase"/> changes what it stores, or the room for it shrinks or grows,<br/>
-   /// or the <see cref="IInterprocessObject{T}"/> it is kept in takes another lock over the same file: v5 is the first whose lock is named by<br/>
-   /// its file.</summary>
+   /// or the <see cref="IInterprocessObject{T}"/> it is kept in takes another lock over the same file without a new<br/>
+   /// <see cref="IInterprocessObject.FileFormatVersion"/>: v5 is the first whose lock is named by its file.</summary>
    internal const string FormatVersion = "v5";
+
+   ///<summary>The versions of both forms the reservations are stored in, as in <c>v5_f2</c>: DbPool's <see cref="FormatVersion"/>, and the<br/>
+   /// <see cref="IInterprocessObject.FileFormatVersion"/> of the file that the Compze.Threading.Interprocess this process runs on keeps them in.<br/>
+   /// Part of both the machine-wide state's file name and the pool databases' names.</summary>
+   ///<remarks>Pools that store the reservations in different forms, as in two checkouts of different ages on one machine, must share neither<br/>
+   /// the state nor the databases: a pool that cannot read the state fails to reserve a database, and pools that keep different copies of the<br/>
+   /// reservations would reserve the same databases. A pool may run on a newer Compze.Threading.Interprocess than it was built against, so<br/>
+   /// the file's form is read as it runs.</remarks>
+   internal static string FormatVersions { get; } =
+      //review-naming: FormatVersions, the two format versions together, beside FormatVersion, DbPool's own: chosen by the haigent that
+      //   added it, on 2026-12-05.
+      $"{FormatVersion}_f{IInterprocessObject.FileFormatVersion}";
+
+   ///<summary>The name of the file the state named <paramref name="uniqueName"/> is kept in: the name, then <see cref="FormatVersions"/>.</summary>
+   internal static string FileNameOf(string uniqueName) => $"{uniqueName}_{FormatVersions}.mmf";
 
    ///<summary>The room in the state for each of the databases <see cref="IDbPoolSqlLayer.MaximumNumberOfDatabases"/> allows. A reserved database<br/>
    /// takes about 75 bytes and its reservation name in UTF-8, up to three bytes for each character, so this leaves room for names of up to<br/>
@@ -54,7 +66,7 @@ class DbPoolMachineWideState : IDisposable
       _maximumNumberOfDatabases = maximumNumberOfDatabases;
       _patienceWithNoFreeDatabase = patienceWithNoFreeDatabase;
       _shared = IInterprocessObject.NewGlobal(
-         new FileInfo(Path.Combine(directory.FullName, $"{uniqueName}_{FormatVersion}.mmf")),
+         new FileInfo(Path.Combine(directory.FullName, FileNameOf(uniqueName))),
          MemoryPackDbPoolStateSerializer.Instance,
          () => new DbPoolState(),
          maxBytes: maximumNumberOfDatabases * BytesForEachDatabase);

@@ -10,6 +10,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.18.0-alpha] - 2026-12-05
+
+- **Compze.DbPool's SQLite pools name their machine-wide state file and their databases by the format of the interprocess
+  object they keep the reservations in, too:** `{layer}_v5_f2.mmf` and `Compze_DbPool_v5_f2_0001`, where the `2` is
+  `IInterprocessObject.FileFormatVersion` of the Compze.Threading.Interprocess the pool runs on. Pools that run on
+  Compze.Threading.Interprocess versions of different file formats, as in two checkouts of different ages on one machine, share
+  neither the reservations nor the databases, where before the later one failed on the earlier one's file. A pool of this
+  version shares neither with a pool of 0.17.0-alpha or earlier, whose state file is `{layer}_v5.mmf`.
+- **Requires newer minor versions of other Compze packages:** Compze.Threading.Interprocess 0.18.0-alpha (was 0.17.0-alpha),
+  Compze.Threading 0.17.0-alpha (was 0.16.3-alpha), exactly, as Compze.Threading.Interprocess requires.
+- The other packages are unchanged, released at the family's version.
+
 ## [0.17.0-alpha] - 2026-12-05
 
 - **Compze.DbPool.Service serves version 2 of the protocol alone.** It refuses the clients of 0.15.1-alpha and earlier, which

@@ -20,7 +20,7 @@
     <InternalsVisibleTo Include="Compze.DbPool.Sqlite" />
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="Compze.Threading" Version="0.16.3-alpha" />
-    <PackageReference Include="Compze.Threading.Interprocess" Version="0.17.0-alpha" />
+    <PackageReference Include="Compze.Threading" Version="0.17.0-alpha" />
+    <PackageReference Include="Compze.Threading.Interprocess" Version="0.18.0-alpha" />
   </ItemGroup>
 </Project>

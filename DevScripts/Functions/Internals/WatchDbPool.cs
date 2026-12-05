@@ -1,5 +1,5 @@
 #:package MemoryPack@1.21.4
-#:package Compze.Threading.Interprocess@0.17.0-alpha
+#:package Compze.Threading.Interprocess@0.18.0-alpha
 #:property NuGetAuditMode=direct
 #:property Nullable=enable
 #:property PublishAot=false
@@ -29,9 +29,8 @@ var watchFor = TimeSpan.FromSeconds(int.Parse(args[5], CultureInfo.InvariantCult
 var stopAfterIdleFor = TimeSpan.FromSeconds(int.Parse(args[6], CultureInfo.InvariantCulture));
 
 var dbPool = DbPoolAssembly.Load(dbPoolAssemblyPath);
-var stateName = sqlLayerTypeName + dbPool.StateNameSuffix;
 var stateFile = new FileInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                                          "Compze", "SharedFiles", stateName + ".mmf"));
+                                          "Compze", "SharedFiles", dbPool.StateFileNameOf(sqlLayerTypeName)));
 if(!stateFile.Exists)
 {
    Console.Error.WriteLine($"No machine-wide state at {stateFile.FullName}: no pool of this version has used the SQL layer {sqlLayerTypeName} on this machine.");
@@ -135,15 +134,17 @@ sealed class DbPoolAssembly
 {
    readonly Type _stateType;
    readonly PropertyInfo _databases;
+   readonly MethodInfo? _fileNameOf;
+   readonly string _stateNameSuffix;
 
    DbPoolAssembly(Assembly assembly)
    {
       _stateType = assembly.GetType("Compze.DbPool._private.DbPoolState", throwOnError: true)!;
       _databases = _stateType.GetProperty("Databases")!;
-      var formatVersion = assembly.GetType("Compze.DbPool._private.DbPoolMachineWideState", throwOnError: true)!
-                                  .GetField("FormatVersion", BindingFlags.NonPublic | BindingFlags.Static)
-                                 ?.GetRawConstantValue() as string;
-      StateNameSuffix = formatVersion is null ? "" : $"_{formatVersion}";
+      var machineWideState = assembly.GetType("Compze.DbPool._private.DbPoolMachineWideState", throwOnError: true)!;
+      var formatVersion = machineWideState.GetField("FormatVersion", BindingFlags.NonPublic | BindingFlags.Static)?.GetRawConstantValue() as string;
+      _fileNameOf = machineWideState.GetMethod("FileNameOf", BindingFlags.NonPublic | BindingFlags.Static);
+      _stateNameSuffix = formatVersion is null ? "" : $"_{formatVersion}";
       LocksTheStateByItsSignalFile = formatVersion is not (null or "v1" or "v2" or "v3" or "v4");
    }
 
@@ -159,9 +160,14 @@ sealed class DbPoolAssembly
       return new DbPoolAssembly(AssemblyLoadContext.Default.LoadFromStream(new MemoryStream(File.ReadAllBytes(path))));
    }
 
-   ///<summary>What follows the SQL layer's name in the machine-wide state's name: the format version, which DbPool 0.4.0 introduced, nothing<br/>
-   /// before it.</summary>
-   internal string StateNameSuffix { get; }
+   ///<summary>The name of the file the machine-wide state named <paramref name="stateName"/> is kept in, the name of its SQL layer's type: as<br/>
+   /// the assembly names it from DbPool 0.18.0 on, ending in the format versions of both DbPool and Compze.Threading.Interprocess; before,<br/>
+   /// the name and DbPool's format version, which DbPool 0.4.0 introduced; the name alone before that.</summary>
+   ///<remarks>From 0.18.0 on, the name holds the file format version of the Compze.Threading.Interprocess this program runs on, which its<br/>
+   /// package reference names: that of the checkout's DbPool, as long as the two references are raised together.</remarks>
+   internal string StateFileNameOf(string stateName) =>
+      _fileNameOf is not null ? (string)_fileNameOf.Invoke(null, [stateName])! : $"{stateName}{_stateNameSuffix}.mmf";
+
    ///<summary>Whether the pools lock the state by the awaitable mutex over its file's <c>.signal</c> file, as from v5 on, which is how<br/>
    /// Compze.Threading.Interprocess 0.17 names an object's mutex. Such a pool replaces the file as it writes, which an open reader would<br/>
    /// prevent on Windows, so the watch reads it under that lock. A v4 pool, whose lock 0.17 can't open, is read as older ones are.</summary>
@@ -222,6 +228,8 @@ static class StateFileContent
    /// header is the length alone, is read twice, and sampled when the two reads agree.</summary>
    internal static byte[]? TryRead(FileInfo stateFile, IAwaitableMutex? snapshotMutex)
    {
+      //wip: reads Compze.Threading.Interprocess's file format 2 alone. Its next release keeps the file memory-mapped, in two slots, as file
+      //   format 3: when DbPool takes it, read the state through an IInterprocessObject instead, which knows its own format.
       if(snapshotMutex is not null) return snapshotMutex.Read(() => Read(stateFile, headerSize: 2 * sizeof(int)));
       var first = Read(stateFile, headerSize: sizeof(int));
       var second = Read(stateFile, headerSize: sizeof(int));

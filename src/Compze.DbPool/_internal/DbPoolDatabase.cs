@@ -8,7 +8,7 @@ namespace Compze.DbPool._internal;
 [MemoryPackable]
 partial class DbPoolDatabase
 {
-   const string PoolDatabaseNamePrefix = $"Compze_DbPool_{DbPoolMachineWideState.FormatVersion}_";
+   static readonly string PoolDatabaseNamePrefix = $"Compze_DbPool_{DbPoolMachineWideState.FormatVersions}_";
 
    public int Id { get; private set; }
    public bool IsReserved { get; private set; }
