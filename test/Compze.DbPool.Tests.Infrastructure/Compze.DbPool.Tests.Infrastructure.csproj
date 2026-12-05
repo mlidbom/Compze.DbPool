@@ -25,6 +25,6 @@
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Compze.Threading" Version="0.16.3-alpha" />
-    <PackageReference Include="Compze.xUnitMatrix" Version="0.12.3-beta" />
+    <PackageReference Include="Compze.xUnitMatrix" Version="0.12.4-beta" />
   </ItemGroup>
 </Project>
