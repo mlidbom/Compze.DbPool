@@ -10,6 +10,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.17.0-alpha] - 2026-12-05
+
+- **Compze.DbPool.Service serves version 2 of the protocol alone.** It refuses the clients of 0.15.1-alpha and earlier, which
+  speak version 1, saying which version it serves. Every pool is now held open by the connection it was opened over, so the
+  service no longer forgets, after a day, an unreturned pool of a version-1 client that had nothing reserved.
+- **The service's log each minute no longer tells how many open pools their connections held open:** all of them are.
+- The other packages are unchanged, released at the family's version.
+
 ## [0.16.0-alpha] - 2026-12-05
 
 - **Compze.DbPool.Service takes back a pool's databases as soon as the process holding the pool ends,** however it ends:
