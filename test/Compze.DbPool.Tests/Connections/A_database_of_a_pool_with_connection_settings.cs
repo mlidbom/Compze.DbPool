@@ -12,21 +12,23 @@ public class A_database_of_a_pool_with_connection_settings : DbPoolTestBase
 {
    const string ReservationName = "opened with connection settings";
 
-   ///<summary>The physical connections of two connections to <paramref name="database"/>, opened one after the other, each closed before the next opens.</summary>
-   static IReadOnlyList<string> PhysicalConnectionsOfTwoConnectionsOpenedOneAfterTheOther(IReservedDatabase database) =>
-   [
-      ..Enumerable.Range(0, 2).Select(_ =>
-      {
-         using var connection = database.OpenConnection();
-         return SessionsOfTheServer.PhysicalConnectionOf(connection);
-      })
-   ];
+   ///<summary>Whether the physical connection of a connection to <paramref name="database"/>, opened and closed, is still open once the server<br/>
+   /// has had a moment to end it, as a connection outside the provider's pool sees it.</summary>
+   ///<remarks>Not whether the next connection gets the same one: the provider's pool may hold other sessions of the database, as the process<br/>
+   /// keeps them across its pools' reservations, and Npgsql hands its idle sessions out first in, first out.</remarks>
+   bool ThePhysicalConnectionOfAConnectionClosedStaysOpen(IReservedDatabase database)
+   {
+      string physicalConnection;
+      using(var connection = database.OpenConnection()) physicalConnection = SessionsOfTheServer.PhysicalConnectionOf(connection);
+      using var observer = DatabaseOutsideTheProvidersPool(ReservationName).OpenConnection();
+      return SessionsOfTheServer.IsOpenOnceTheServerHasHadAMomentToEndIt(physicalConnection, observer);
+   }
 
-   [PCT] public void two_connections_opened_one_after_the_other_with_no_settings_are_one_physical_connection_of_the_providers_pool() =>
-      PhysicalConnectionsOfTwoConnectionsOpenedOneAfterTheOther(Pool.DatabaseFor(ReservationName)).Must().Satisfy(it => it[0] == it[1]);
+   [PCT] public void closing_a_connection_with_no_settings_leaves_its_physical_connection_open_in_the_providers_pool() =>
+      ThePhysicalConnectionOfAConnectionClosedStaysOpen(Pool.DatabaseFor(ReservationName)).Must().BeTrue();
 
-   [PCT] public void two_connections_opened_one_after_the_other_with_pooling_off_are_two_physical_connections() =>
-      PhysicalConnectionsOfTwoConnectionsOpenedOneAfterTheOther(DatabaseOutsideTheProvidersPool(ReservationName)).Must().Satisfy(it => it[0] != it[1]);
+   [PCT] public void closing_a_connection_with_pooling_off_ends_its_physical_connection() =>
+      ThePhysicalConnectionOfAConnectionClosedStaysOpen(DatabaseOutsideTheProvidersPool(ReservationName)).Must().BeFalse();
 
    [PCT] public void settings_that_name_another_database_throw() =>
       Invoking(() => WithConnectionSettings(Pool.DatabaseFor(ReservationName), it => it["Database"] = "another_database")).Must().Throw<ArgumentException>();

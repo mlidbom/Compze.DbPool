@@ -30,6 +30,31 @@ static class SessionsOfTheServer
          _ => throw new ArgumentOutOfRangeException()
       }), CultureInfo.InvariantCulture)!;
 
+   ///<summary>Whether the physical connection <paramref name="physicalConnection"/>, as <see cref="PhysicalConnectionOf"/> tells it, is still open<br/>
+   /// once the server has had a moment, a second, to end it, as <paramref name="observer"/>, a connection of another session, sees it: the<br/>
+   /// server ends a session a moment after its client closes it.</summary>
+   internal static bool IsOpenOnceTheServerHasHadAMomentToEndIt(string physicalConnection, DbConnection observer)
+   {
+      var patience = Stopwatch.StartNew();
+      var open = IsOpen(physicalConnection, observer);
+      while(open && patience.Elapsed < TimeSpan.FromSeconds(1))
+      {
+         Thread.Sleep(20);
+         open = IsOpen(physicalConnection, observer);
+      }
+
+      return open;
+   }
+
+   static bool IsOpen(string physicalConnection, DbConnection observer) =>
+      Convert.ToInt64(Scalar(observer, TestEnv.SqlLayer switch
+      {
+         SqlLayer.MsSql => $"SELECT COUNT(*) FROM sys.dm_exec_connections WHERE connection_id = '{physicalConnection}'",
+         SqlLayer.PgSql => $"SELECT COUNT(*) FROM pg_stat_activity WHERE pid || ' since ' || backend_start = '{physicalConnection}'",
+         SqlLayer.MySql => $"SELECT COUNT(*) FROM information_schema.PROCESSLIST WHERE ID = {physicalConnection}",
+         _ => throw new ArgumentOutOfRangeException()
+      }), CultureInfo.InvariantCulture) != 0;
+
    ///<summary>Has the session of <paramref name="connection"/> take a lock it holds until it ends, as Compze's process locks are taken, and<br/>
    /// begin a transaction in SQL that holds a lock on a table it creates: what closing a pooled connection leaves to the driver's pool as it is.<br/>
    /// Each of several sessions in one database takes locks of its own, numbered by <paramref name="locksNumber"/>.</summary>
