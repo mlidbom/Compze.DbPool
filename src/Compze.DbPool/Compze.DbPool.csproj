@@ -14,6 +14,6 @@
     <InternalsVisibleTo Include="Compze.DbPool.ServiceClient" />
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="Compze.Threading" Version="0.17.0-alpha" />
+    <PackageReference Include="Compze.Threading" Version="0.20.0-alpha" />
   </ItemGroup>
 </Project>
