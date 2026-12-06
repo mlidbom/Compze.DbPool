@@ -41,6 +41,10 @@ function C-Start-DbPoolService {
     on its way back to ready, before the service lends it another, rather than the default every installed service waits: for
     a measurement of that wait.
 
+    .PARAMETER KeepAnIdleSessionInADatabase
+    With -PoolName: how many seconds the service keeps an idle session of its own in a PostgreSQL database it worked in, rather
+    than the default every installed service keeps: for a measurement of that time.
+
     .EXAMPLE
     C-Start-DbPoolService; $env:CompzeDbPoolService = '127.0.0.1:7531'; dotnet test Compze.DbPool.slnx; C-Stop-DbPoolService
 
@@ -54,7 +58,8 @@ function C-Start-DbPoolService {
         [int]$Port = 7531,
         [string]$ListenOn = '127.0.0.1',
         [string]$PoolName,
-        [Nullable[int]]$WaitForADatabaseItsProcessKeeps
+        [Nullable[int]]$WaitForADatabaseItsProcessKeeps,
+        [Nullable[int]]$KeepAnIdleSessionInADatabase
     )
 
     $service = Get-DbPoolServiceOfThisCheckout
@@ -63,6 +68,7 @@ function C-Start-DbPoolService {
         if ($running) { throw "This checkout's DbPool service already runs, as process $($running.Id). C-Stop-DbPoolService stops it." }
     }
     if ($null -ne $WaitForADatabaseItsProcessKeeps -and -not $PoolName) { throw "-WaitForADatabaseItsProcessKeeps needs -PoolName: only the program that names a pool sets the wait." }
+    if ($null -ne $KeepAnIdleSessionInADatabase -and -not $PoolName) { throw "-KeepAnIdleSessionInADatabase needs -PoolName: only the program that names a pool sets how long." }
     $program = if ($PoolName) { $service.ProgramNamingItsPool } else { $service.Program }
     if (-not (Test-Path $program)) { throw "There is no build of the DbPool service at $($program): run dotnet build Compze.DbPool.slnx first." }
 
@@ -76,6 +82,7 @@ function C-Start-DbPoolService {
     $startInfo.CreateNoWindow = $true
     $itsPool = if ($PoolName) { "'$PoolName' " } else { '' }
     if ($null -ne $WaitForADatabaseItsProcessKeeps) { $itsPool += "--wait-for-a-database-its-process-keeps $WaitForADatabaseItsProcessKeeps " }
+    if ($null -ne $KeepAnIdleSessionInADatabase) { $itsPool += "--keep-an-idle-session-in-a-database $KeepAnIdleSessionInADatabase " }
     $runTheService = "& dotnet '$program' $($itsPool)run --configuration '$($service.ConfigurationFile)' *> '$($service.LogFile)'"
     foreach ($argument in @('-NoProfile', '-NonInteractive', '-Command', $runTheService)) { $startInfo.ArgumentList.Add($argument) }
     $process = [Diagnostics.Process]::Start($startInfo)
