@@ -5,9 +5,10 @@ Magnus's go, 2026-12-05, on topic `19b92c97e9604146a4c12d503fa6bdc6`; the decisi
 root. Built by `dbpool-service`, on its branch of that name, one release per step, each through `compze-owner-rep`.
 
 **Where it ends:** the repository `mlidbom/Compze.DbPool`, checked out at `C:\Dev\Compze.DbPool`, with the seven
-`Compze.DbPool*` packages under their names of today. Its shipped code uses Compze.Threading and
-Compze.Threading.Interprocess alone, by their public APIs, from nuget, with version floors. Its specifications also
-take Compze.Must, Compze.xUnitBDD and Compze.Threading.Testing from nuget. Compze takes DbPool and its service from
+`Compze.DbPool*` packages under their names of today. Its shipped code uses Compze.Threading alone, by its public API,
+from nuget, with a version floor: since 0.19.0-alpha, which removed the machine-wide pools, no longer
+Compze.Threading.Interprocess nor MemoryPack. Its specifications also take Compze.Must, Compze.xUnitBDD and
+Compze.xUnitMatrix from nuget. Compze takes DbPool and its service from
 nuget, through one new package per database, which hold what is Compze.Sql's.
 
 ## Where it stands
