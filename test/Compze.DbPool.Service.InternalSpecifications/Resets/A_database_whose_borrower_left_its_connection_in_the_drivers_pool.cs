@@ -24,6 +24,10 @@ public class A_database_whose_borrower_left_its_connection_in_the_drivers_pool :
    ///<summary>What happens once the first pool has returned the database, before the next pool reserves.</summary>
    protected virtual Task OnceTheFirstPoolReturnedTheDatabaseAsync() => Task.CompletedTask;
 
+   ///<summary>The connection string of the database the next pool, <paramref name="next"/>, reserves as its first connection opens: asynchronously,<br/>
+   /// unless a nested specification reserves otherwise.</summary>
+   private protected virtual Task<string> TheNextPoolReservesAsync(IDbPool next, string reservationName) => ConnectionStringOfTheDatabaseLentAsync(next, reservationName);
+
    protected override async Task InitializeAsyncInternal()
    {
       await base.InitializeAsyncInternal();
@@ -33,7 +37,7 @@ public class A_database_whose_borrower_left_its_connection_in_the_drivers_pool :
       await ReturnThePoolsAsync();
       await OnceTheFirstPoolReturnedTheDatabaseAsync();
       var next = NewPool();
-      _reservedNext = await ConnectionStringOfTheDatabaseLentAsync(next, "the next borrower's");
+      _reservedNext = await TheNextPoolReservesAsync(next, "the next borrower's");
       _nextBorrowersSession = await Instance.SessionOfAConnectionFromTheDriversPoolAsync(next.DatabaseFor("the next borrower's"));
    }
 
@@ -64,6 +68,16 @@ public class A_database_whose_borrower_left_its_connection_in_the_drivers_pool :
 
       [PCT] public void the_next_borrowers_connection_is_a_new_one_that_runs_statements() =>
          new { First = _firstBorrowersSession.Identity, Next = _nextBorrowersSession.Identity }.Must().Satisfy(it => it.First != it.Next);
+
+      ///<summary>The process checks the sessions it kept on the thread that reserves, rather than awaiting the check.</summary>
+      public class and_the_next_pool_reserves_synchronously : whose_session_the_server_ended_before_the_next_pool_reserved
+      {
+         private protected override Task<string> TheNextPoolReservesAsync(IDbPool next, string reservationName) =>
+            Task.FromResult(ConnectionStringOfTheDatabaseLent(next, reservationName));
+
+         [PCT] public void the_next_borrowers_connection_is_a_new_one_that_runs_statements_too() =>
+            new { First = _firstBorrowersSession.Identity, Next = _nextBorrowersSession.Identity }.Must().Satisfy(it => it.First != it.Next);
+      }
    }
 
    ///<summary>Turning read-committed snapshot isolation back on, as the service's reset of a SQL Server database does, needs the database to<br/>

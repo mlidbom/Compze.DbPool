@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Transactions;
 using Compze.DbPool.ServiceClient._internal;
+using Compze.Threading.Tasks;
 using Npgsql;
 
 namespace Compze.DbPool.PostgreSql._private;
@@ -28,6 +29,11 @@ sealed class PgSqlDriver : Driver<NpgsqlConnection>
 
    internal override string SessionOf(NpgsqlConnection openConnection) => openConnection.ProcessID.ToString(CultureInfo.InvariantCulture);
 
+   ///<summary>Npgsql keeps the statements prepared on a session through the reset it sends with the session's next command: a later borrower that<br/>
+   /// prepares the same SQL against tables created anew with other columns would have its first execution fail, with 0A000, "cached plan must<br/>
+   /// not change result type". Unpreparing them all is a statement, which Npgsql sends its reset with: about a round trip.</summary>
+   protected override void ResetTheSessionOf(NpgsqlConnection connection) => connection.UnprepareAll();
+
    ///<summary>Npgsql hands out a session the server ended as it is, whose first statement then fails: so each session kept is checked with a<br/>
    /// statement, holding each connection, until each has been handed out. Npgsql hands out its idle sessions before it opens a new one, and<br/>
    /// clears its pool as a statement fails for its session having ended: so the check stops at a new session, and at an ended one.</summary>
@@ -46,7 +52,7 @@ sealed class PgSqlDriver : Driver<NpgsqlConnection>
             var session = SessionOf(connection);
             held.Add((connection, session));
             if(!toCheck.Remove(session)) break; //A new session: Npgsql had no idle one left.
-            if(!TryToResetTheSessionOf(connection)) return new HashSet<string>(); //It had ended, and Npgsql cleared its pool.
+            if(!TryToRunAStatementOn(connection)) return new HashSet<string>(); //It had ended, and Npgsql cleared its pool.
          }
 
          return held.Select(it => it.Session).ToHashSet();
@@ -54,6 +60,32 @@ sealed class PgSqlDriver : Driver<NpgsqlConnection>
       finally
       {
          held.ForEach(it => it.Connection.Dispose());
+      }
+   }
+
+   ///<summary><see cref="SessionsLeftOnceThoseKeptAreChecked"/>, for a caller that awaits it: no thread waits while the sessions are checked.</summary>
+   internal override async Task<IReadOnlySet<string>> SessionsLeftOnceThoseKeptAreCheckedAsync(string connectionString, IReadOnlySet<string> kept, CancellationToken cancellationToken)
+   {
+      using var noAmbientTransaction = new TransactionScope(TransactionScopeOption.Suppress, TransactionScopeAsyncFlowOption.Enabled);
+      var toCheck = kept.ToHashSet();
+      var held = new List<(NpgsqlConnection Connection, string Session)>();
+      try
+      {
+         while(toCheck.Count > 0)
+         {
+            var connection = NewConnection(connectionString);
+            await connection.OpenAsync(cancellationToken).caf();
+            var session = SessionOf(connection);
+            held.Add((connection, session));
+            if(!toCheck.Remove(session)) break; //A new session: Npgsql had no idle one left.
+            if(!await TryToRunAStatementOnAsync(connection, cancellationToken).caf()) return new HashSet<string>(); //It had ended, and Npgsql cleared its pool.
+         }
+
+         return held.Select(it => it.Session).ToHashSet();
+      }
+      finally
+      {
+         foreach(var (connection, _) in held) await connection.DisposeAsync().caf();
       }
    }
 

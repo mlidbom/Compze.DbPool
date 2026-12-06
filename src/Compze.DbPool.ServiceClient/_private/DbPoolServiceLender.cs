@@ -37,14 +37,15 @@ sealed class DbPoolServiceLender<TConnection> : IDatabaseLender<TConnection> whe
    public LentDatabase<TConnection> Lend(string reservationName, DatabaseSchema schema, CancellationToken cancellationToken)
    {
       var poolId = OpenedPoolId(cancellationToken);
-      return Lent(_service.Exchange(RequestToReserve(poolId, reservationName, schema), cancellationToken), reservationName);
+      return Lent(DatabaseLentBy(_service.Exchange(RequestToReserve(poolId, reservationName, schema), cancellationToken)), reservationName);
    }
 
    ///<summary><see cref="Lend"/>, for a caller that awaits it.</summary>
    public async Task<LentDatabase<TConnection>> LendAsync(string reservationName, DatabaseSchema schema, CancellationToken cancellationToken)
    {
       var poolId = await OpenedPoolIdAsync(cancellationToken).caf();
-      return Lent(await _service.ExchangeAsync(RequestToReserve(poolId, reservationName, schema), cancellationToken).caf(), reservationName);
+      var reserved = await _service.ExchangeAsync(RequestToReserve(poolId, reservationName, schema), cancellationToken).caf();
+      return Lent(await DatabaseLentByAsync(reserved, cancellationToken).caf(), reservationName);
    }
 
    ///<summary>The request that reserves a database for <paramref name="reservationName"/>, naming the databases whose idle connections the<br/>
@@ -56,29 +57,28 @@ sealed class DbPoolServiceLender<TConnection> : IDatabaseLender<TConnection> whe
    public LentDatabase<TConnection> Join(SharedReservation sharedReservation, CancellationToken cancellationToken)
    {
       var poolId = OpenedPoolId(cancellationToken);
-      return Joined(_service.Exchange(new JoinReservation(_engine, poolId, sharedReservation.PoolId, sharedReservation.ReservationName), cancellationToken));
+      return Joined(DatabaseLentBy(_service.Exchange(new JoinReservation(_engine, poolId, sharedReservation.PoolId, sharedReservation.ReservationName), cancellationToken)));
    }
 
    ///<summary><see cref="Join"/>, for a caller that awaits it.</summary>
    public async Task<LentDatabase<TConnection>> JoinAsync(SharedReservation sharedReservation, CancellationToken cancellationToken)
    {
       var poolId = await OpenedPoolIdAsync(cancellationToken).caf();
-      return Joined(await _service.ExchangeAsync(new JoinReservation(_engine, poolId, sharedReservation.PoolId, sharedReservation.ReservationName), cancellationToken).caf());
+      var reserved = await _service.ExchangeAsync(new JoinReservation(_engine, poolId, sharedReservation.PoolId, sharedReservation.ReservationName), cancellationToken).caf();
+      return Joined(await DatabaseLentByAsync(reserved, cancellationToken).caf());
    }
 
    public SharedReservation Sharing(string reservationName) =>
       new(_pool.Read(it => it.Id) ?? throw new InvalidOperationException("The pool is open at the service once it has been lent a database: only a reservation lent is shared."), reservationName);
 
-   LentDatabase<TConnection> Lent(DatabaseReserved reserved, string reservationName)
+   LentDatabase<TConnection> Lent(DatabaseLentByTheService<TConnection> database, string reservationName)
    {
-      var database = DatabaseLentBy(reserved);
       _pool.Update(it => it.Lent.Add(new DatabaseLent(database, reservationName)));
       return database;
    }
 
-   LentDatabase<TConnection> Joined(DatabaseReserved reserved)
+   LentDatabase<TConnection> Joined(DatabaseLentByTheService<TConnection> database)
    {
-      var database = DatabaseLentBy(reserved);
       _pool.Update(it => it.Joined.Add(database));
       return database;
    }
@@ -90,6 +90,14 @@ sealed class DbPoolServiceLender<TConnection> : IDatabaseLender<TConnection> whe
    {
       var connectionString = _driverPools.Driver.ConnectionStringOfABorrower(reserved.ConnectionString);
       _driverPools.Lent(connectionString);
+      return new DatabaseLentByTheService<TConnection>(reserved.DatabaseName, connectionString, _driverPools);
+   }
+
+   ///<summary><see cref="DatabaseLentBy"/>, for a caller that awaits it.</summary>
+   async Task<DatabaseLentByTheService<TConnection>> DatabaseLentByAsync(DatabaseReserved reserved, CancellationToken cancellationToken)
+   {
+      var connectionString = _driverPools.Driver.ConnectionStringOfABorrower(reserved.ConnectionString);
+      await _driverPools.LentAsync(connectionString, cancellationToken).caf();
       return new DatabaseLentByTheService<TConnection>(reserved.DatabaseName, connectionString, _driverPools);
    }
 

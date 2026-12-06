@@ -3,6 +3,7 @@ using System.Data.Common;
 using System.Transactions;
 using Compze.DbPool._internal;
 using Compze.Threading.ResourceAccess;
+using Compze.Threading.Tasks;
 
 namespace Compze.DbPool.ServiceClient._internal;
 
@@ -49,11 +50,19 @@ sealed partial class DriverPoolsOfLentDatabases<TConnection> where TConnection :
    internal void Lent(string databasesConnectionString)
    {
       foreach(var (connectionString, kept) in _databases.Locked(it => it.Lent(databasesConnectionString)))
-      {
-         var left = Driver.SessionsLeftOnceThoseKeptAreChecked(connectionString, kept);
-         _databases.Locked(it => it.Of(databasesConnectionString).DriverPoolFor(connectionString).Reset(left));
-      }
+         SessionsChecked(databasesConnectionString, connectionString, Driver.SessionsLeftOnceThoseKeptAreChecked(connectionString, kept));
    }
+
+   ///<summary><see cref="Lent"/>, for a caller that awaits it: no thread waits while the driver checks the sessions kept.</summary>
+   internal async Task LentAsync(string databasesConnectionString, CancellationToken cancellationToken)
+   {
+      foreach(var (connectionString, kept) in _databases.Locked(it => it.Lent(databasesConnectionString)))
+         SessionsChecked(databasesConnectionString, connectionString, await Driver.SessionsLeftOnceThoseKeptAreCheckedAsync(connectionString, kept, cancellationToken).caf());
+   }
+
+   ///<summary>The sessions of the driver pool for <paramref name="connectionString"/> left once those kept were checked are <paramref name="left"/>.</summary>
+   void SessionsChecked(string databasesConnectionString, string connectionString, IReadOnlySet<string> left) =>
+      _databases.Locked(it => it.Of(databasesConnectionString).DriverPoolFor(connectionString).Reset(left));
 
    ///<summary><paramref name="connection"/> to the database of <paramref name="databasesConnectionString"/>, with the connection string<br/>
    /// <paramref name="connectionString"/>, has opened: its session, if pooled, is reset before the database is returned.</summary>
@@ -116,7 +125,7 @@ sealed partial class DriverPoolsOfLentDatabases<TConnection> where TConnection :
             var session = Driver.SessionOf(connection);
             held.Add((connection, session));
             mayBeInThePool.Add(session);
-            if(toReset.Remove(session) && !Driver<TConnection>.TryToResetTheSessionOf(connection)) mayBeInThePool.Remove(session);
+            if(toReset.Remove(session) && !Driver.TryToResetTheSessionOf(connection)) mayBeInThePool.Remove(session);
          }
 
          return toReset.Count == 0
