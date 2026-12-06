@@ -36,7 +36,7 @@ public class A_service_whose_client_resets_connections_before_it_accepts_them : 
       });
       try
       {
-         NewPool().ConnectionStringFor("reserved after the resets");
+         ConnectionStringOfTheDatabaseLent(NewPool(), "reserved after the resets");
          return "It was given a database.";
       }
 #pragma warning disable CA1031 // What the reservation threw is what the specification asserts on.

@@ -1,5 +1,31 @@
 # What DbPool's clearing of connection pools is for, and what it costs
 
+## Since 0.22.0-alpha: the client resets the sessions it keeps, and the service no longer looks for sessions holding locks
+
+**A pool hands out connections, never a connection string, so every session in a database it returns is its own: before it
+returns the database, it closes each connection still open, and has the server reset each SQL Server session it keeps.**
+The DbPool service then needn't look for sessions holding locks in the database, which cost SQL Server about 26 ms of
+processor time a look once kept sessions were in it: 83 s a Compze SQL Server run, in the measurement below.
+
+- **Why the reset is needed:** closing a pooled SqlClient connection leaves its session to the driver as it was. A transaction
+  begun in SQL stays open with its locks, and so does an application lock the session owns, until the driver hands the
+  session out again and sends `sp_reset_connection` with its first command. A `SqlTransaction` is rolled back at the close.
+  Measured in [what-closing-a-pooled-sql-server-connection-releases.cs](../../../dev_docs/Misc-Exploration/what-closing-a-pooled-sql-server-connection-releases.cs).
+- **How the client reaches each session:** SqlClient's `ClientConnectionId` names a session for its life in the pool, and is
+  there as a connection opens, without a round trip
+  ([how-to-tell-a-kept-sql-server-session-from-a-new-one.cs](../../../dev_docs/Misc-Exploration/how-to-tell-a-kept-sql-server-session-from-a-new-one.cs)).
+  `DriverPoolsOfLentDatabases` notes the sessions each driver pool hands out. Before a return, it opens connections from the
+  pool, holding each, until it has had back each session used since the last reset, and runs `SELECT 1` on those. It stops
+  early at a session it never saw: the driver had no idle one left. A session left clean costs no round trip.
+- **What a reset costs:** about one round trip, 120 µs here against 118 µs for a statement with no reset, 471 µs against
+  443 µs against threadripper
+  ([what-resetting-a-kept-sql-server-session-costs.cs](../../../dev_docs/Misc-Exploration/what-resetting-a-kept-sql-server-session-costs.cs)).
+- **PostgreSQL and MySQL** clear their pools at a return, as before, which ends the sessions: the same reset is there for
+  them once they keep connections, as their servers' limits are raised.
+- **When the service still looks:** for a pool of an older client, which handed out connection strings and so says nothing
+  of its sessions (`OpenPool.ReturnsNoSessionHoldingLocks` false); for a pool taken back as the connection holding it open
+  ended, as its process may still use the database; and for a database an earlier ownership left.
+
 ## Since 0.21.0-alpha: a process keeps its connections to the 16 SQL Server databases it returned last
 
 **A process keeps its idle connections to the 16 SQL Server databases it returned last, and to no PostgreSQL or MySQL

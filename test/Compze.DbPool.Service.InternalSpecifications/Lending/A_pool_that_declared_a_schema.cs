@@ -25,7 +25,7 @@ public class A_pool_that_declared_a_schema : DbPoolServiceSpecification
       protected override async Task InitializeAsyncInternal()
       {
          await base.InitializeAsyncInternal();
-         _reserved = await NewPoolDeclaringTheTable().ConnectionStringForAsync(ReservationName);
+         _reserved = await ConnectionStringOfTheDatabaseLentAsync(NewPoolDeclaringTheTable(), ReservationName);
       }
 
       [PCT] public async Task it_is_given_a_database_with_the_table() => (await Instance.HasTableAsync(_reserved, Table)).Must().BeTrue();
@@ -43,11 +43,11 @@ public class A_pool_that_declared_a_schema : DbPoolServiceSpecification
       {
          await base.InitializeAsyncInternal();
          var writer = NewPoolDeclaringTheTable();
-         _written = await writer.ConnectionStringForAsync(ReservationName);
+         _written = await ConnectionStringOfTheDatabaseLentAsync(writer, ReservationName);
          await Instance.InsertARowIntoAsync(_written, Table);
          _identityOfTheTableWrittenInto = await Instance.IdentityOfAsync(_written, Table);
          await ReturnThePoolsAsync();
-         _reserved = await NewPoolDeclaringTheTable().ConnectionStringForAsync(ReservationName);
+         _reserved = await ConnectionStringOfTheDatabaseLentAsync(NewPoolDeclaringTheTable(), ReservationName);
       }
 
       [PCT] public void it_is_given_the_returned_database() => Instance.DatabaseNamed(_reserved).Must().Be(Instance.DatabaseNamed(_written));
@@ -73,9 +73,9 @@ public class A_pool_that_declared_a_schema : DbPoolServiceSpecification
       {
          await base.InitializeAsyncInternal();
          var adder = NewPoolDeclaringTheTable();
-         await Instance.CreateTableAsync(await adder.ConnectionStringForAsync(ReservationName), AddedTable);
+         await Instance.CreateTableAsync(await ConnectionStringOfTheDatabaseLentAsync(adder, ReservationName), AddedTable);
          _whatTheReturnThrew = await Record.ExceptionAsync(ReturnThePoolsAsync);
-         _reserved = await NewPoolDeclaringTheTable().ConnectionStringForAsync(ReservationName);
+         _reserved = await ConnectionStringOfTheDatabaseLentAsync(NewPoolDeclaringTheTable(), ReservationName);
       }
 
       [PCT] public void the_return_fails_naming_the_reservation_and_the_added_table() =>

@@ -10,6 +10,33 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+- **Breaking: a pool hands out connections, never a connection string.** `IDbPool.ConnectionStringFor` and
+  `ConnectionStringForAsync` are gone. `IDbPool.DatabaseFor(reservationName)` returns the `IReservedDatabase` of the name,
+  whose `OpenConnection` and `OpenConnectionAsync` open connections to it; the first one to open reserves the database, as
+  the first call for the name did. `IDbPool.MsSql()`, `IDbPool.PgSql()` and `IDbPool.MySql()` return an `IDbPool<TConnection>`
+  of their driver's connections, `SqlConnection`, `NpgsqlConnection` and `MySqlConnection`, whose databases open those.
+- **Settings of the driver's connection strings go through `WithConnectionSettings`,** an extension of each SQL layer on
+  its `IReservedDatabase<TConnection>`, which sets them on the driver's empty connection string builder: as `Pooling = false`
+  for connections of their own, `ApplicationName`, or `MaxPoolSize`. The pool applies them to the connection string it was
+  lent. Settings that change the server, the database, the login, or whether an open connection tells its password, throw.
+- **Disposing a pool closes each connection it opened that is still open, and then throws, naming them,** once it has
+  returned its databases.
+- **Before a pool returns a SQL Server database, the process has the server reset each session it keeps of it** that a
+  connection used since the last reset: closing a pooled connection leaves its session to the driver as it was, with a
+  transaction begun in SQL and a lock the session took, until the driver hands it out again. The process opens connections
+  from the driver's pool until it has had each such session back, and runs a statement on each, which carries the reset:
+  about a round trip each. PostgreSQL and MySQL clear their pools as before, which ends the sessions.
+- **Breaking: `closeIdleConnectionsToEachDatabase` is gone** from `IDbPool.MsSql()`, `IDbPool.PgSql()` and `IDbPool.MySql()`:
+  the pool opened every connection to its databases, so it closes the idle ones of each driver pool itself.
+- **A pool shares a reservation with another process's pool:** `IReservedDatabase.SharedWithAnotherProcess()` returns a
+  `SharedReservation`, passed to the other process as its text, whose pool joins it with `DatabaseFor(SharedReservation)`.
+  The pool that joined must be disposed first: the sharing pool's disposal throws while one is open.
+- **Compze.DbPool.Service: no look for sessions holding locks in a database a pool of this version returns.** That look
+  listed every lock of the instance, `sys.dm_tran_locks` on SQL Server, about 26 ms of SQL Server's processor time each
+  once the client keeps idle sessions in the database: 83 s in a Compze SQL Server run. The service still looks in a
+  database returned by an older client, which handed out connection strings, in one taken back as the connection holding its
+  pool open ended, and in one an earlier ownership left.
+
 ## [0.21.0-alpha] - 2026-12-06
 
 - **Compze.DbPool.MicrosoftSql: a process keeps its idle connections to the 16 SQL Server databases it returned last,** so

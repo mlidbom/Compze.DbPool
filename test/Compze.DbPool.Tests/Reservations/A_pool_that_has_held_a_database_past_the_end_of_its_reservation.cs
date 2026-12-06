@@ -13,7 +13,7 @@ public class A_pool_that_has_held_a_database_past_the_end_of_its_reservation : U
 
    readonly IDbPool _pool = DbPoolTestBase.CreatePool(ReservationLength);
 
-   public A_pool_that_has_held_a_database_past_the_end_of_its_reservation() => _pool.ConnectionStringFor(ReservationName);
+   public A_pool_that_has_held_a_database_past_the_end_of_its_reservation() => _pool.DatabaseFor(ReservationName).OpenConnection().Dispose();
 
    protected override async Task InitializeAsyncInternal() => await Task.Delay(ReservationLength + TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
 

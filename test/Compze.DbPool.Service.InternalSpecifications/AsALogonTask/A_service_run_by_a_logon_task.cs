@@ -38,7 +38,7 @@ public class A_service_run_by_a_logon_task : DbPoolServiceSpecification
          if(registered != 0) throw new InvalidOperationException($"schtasks.exe failed to register or start the task, with exit code {registered}.");
          await TheServiceRunsAsync();
          PointThePoolsAt(new IPEndPoint(IPAddress.Loopback, port));
-         _reserved = await NewPool().ConnectionStringForAsync("reserved from the service the task runs");
+         _reserved = await ConnectionStringOfTheDatabaseLentAsync(NewPool(), "reserved from the service the task runs");
       });
    }
 

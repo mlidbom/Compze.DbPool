@@ -35,7 +35,9 @@ public class PoolScenariosForAChildProcess
 #pragma warning disable CA2000 // The pool is never returned: the process ends holding it, which is what the scenario is for.
       var pool = instance.NewPool(ReservationLength);
 #pragma warning restore CA2000
-      var connectionString = await pool.ConnectionStringForAsync("held until its process is killed", TestContext.Current.CancellationToken);
+      string connectionString;
+      await using(var connection = await pool.DatabaseFor("held until its process is killed").OpenConnectionAsync(TestContext.Current.CancellationToken))
+         connectionString = instance.ConnectionStringTo(connection.Database);
       await instance.CreateTableAsync(connectionString, Table);
 
       //Written beside the file and then moved into place, so that the specification never reads a name half written.

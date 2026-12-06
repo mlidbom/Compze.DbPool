@@ -17,8 +17,8 @@ public class Ending_a_session_by_its_id_in_a_returned_database : DbPoolServiceSp
    protected override async Task InitializeAsyncInternal()
    {
       await base.InitializeAsyncInternal();
-      _returned = await NewPool().ConnectionStringForAsync("the returned database");
-      _ofAnotherPool = await NewPool().ConnectionStringForAsync("another pool's database");
+      _returned = await ConnectionStringOfTheDatabaseLentAsync(NewPool(), "the returned database");
+      _ofAnotherPool = await ConnectionStringOfTheDatabaseLentAsync(NewPool(), "another pool's database");
       _served = Instance.Served();
    }
 

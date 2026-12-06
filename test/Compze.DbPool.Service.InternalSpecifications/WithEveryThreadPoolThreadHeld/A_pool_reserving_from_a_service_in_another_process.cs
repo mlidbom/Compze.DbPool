@@ -9,7 +9,7 @@ namespace Compze.DbPool.Service.InternalSpecifications.WithEveryThreadPoolThread
 
 ///<summary>A pool of this process reserving from a DbPool service that runs as a child process, which serves it on its own pool: its<br/>
 /// first reservation, the process's first from that service, made while every thread-pool thread of this process is held<br/>
-/// (<see cref="EveryThreadPoolThreadHeld"/>), as a test's first <see cref="IDbPool.ConnectionStringFor"/> may be made while the other<br/>
+/// (<see cref="EveryThreadPoolThreadHeld"/>), as a test's first <see cref="IReservedDatabase.OpenConnection"/> may be made while the other<br/>
 /// tests keep every pool thread busy. Connecting to the service and reserving need no pool thread.</summary>
 public class A_pool_reserving_from_a_service_in_another_process : DbPoolServiceSpecification
 {
@@ -34,6 +34,6 @@ public class A_pool_reserving_from_a_service_in_another_process : DbPoolServiceS
    }
 
    [PCT] public void its_first_reservation_with_every_thread_pool_thread_held_from_its_creation_on_is_given_a_database_of_the_services_pool() =>
-      Instance.DatabaseNamed(EveryThreadPoolThreadHeld.Run(() => NewPool().ConnectionStringFor("reserved with every thread-pool thread held"), PatienceForReservingAndResettingADatabase))
+      Instance.DatabaseNamed(EveryThreadPoolThreadHeld.Run(() => ConnectionStringOfTheDatabaseLent(NewPool(), "reserved with every thread-pool thread held"), PatienceForReservingAndResettingADatabase))
               .Must().Satisfy(it => it.StartsWith($"{PoolName}_", StringComparison.Ordinal));
 }

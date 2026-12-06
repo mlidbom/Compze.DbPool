@@ -28,17 +28,23 @@ sealed class OwnedSqlInstances : IAsyncDisposable
       OpenPool open           => await OpenPoolAsync(open, connection).caf(),
       ReserveDatabase reserve => await ReserveAsync(reserve).caf(),
       ReturnPool @return      => await ReturnAsync(@return).caf(),
-      _                       => throw new ArgumentOutOfRangeException(nameof(request), request, "The DbPool service's protocol has three requests.")
+      JoinReservation join    => await JoinAsync(join).caf(),
+      _                       => throw new ArgumentOutOfRangeException(nameof(request), request, "The DbPool service's protocol has four requests.")
    };
 
    Task<PoolOpened> OpenPoolAsync(OpenPool request, ConnectionOfARequest connection) =>
       _byEngine.TryGetValue(request.Engine, out var instance)
-         ? instance.OpenPoolAsync(request.PoolId, request.ReservationLength, heldOpenBy: connection)
+         ? instance.OpenPoolAsync(request.PoolId, request.ReservationLength, request.ReturnsNoSessionHoldingLocks, heldOpenBy: connection)
          : Task.FromResult(PoolOpened.Refused(NoInstanceOf(request.Engine)));
 
    Task<DatabaseReserved> ReserveAsync(ReserveDatabase request) =>
       _byEngine.TryGetValue(request.Engine, out var instance)
          ? instance.ReserveAsync(request.PoolId, request.ReservationName, Schema.Of(request.SchemaStatements))
+         : Task.FromResult(DatabaseReserved.Refused(NoInstanceOf(request.Engine)));
+
+   Task<DatabaseReserved> JoinAsync(JoinReservation request) =>
+      _byEngine.TryGetValue(request.Engine, out var instance)
+         ? instance.JoinAsync(request.PoolId, request.SharingPoolId, request.ReservationName)
          : Task.FromResult(DatabaseReserved.Refused(NoInstanceOf(request.Engine)));
 
    Task<PoolReturned> ReturnAsync(ReturnPool request) =>

@@ -9,15 +9,29 @@ namespace Compze.DbPool.Service._private.Instances;
 /// was returned, as the process that held it ends, the service takes it back.</remarks>
 sealed class Pool
 {
-   internal Pool(Guid id, TimeSpan reservationLength, ConnectionOfARequest heldOpenBy)
+   internal Pool(Guid id, TimeSpan reservationLength, bool returnsNoSessionHoldingLocks, ConnectionOfARequest heldOpenBy)
    {
       Id = id;
       ReservationLength = reservationLength;
+      ReturnsNoSessionHoldingLocks = returnsNoSessionHoldingLocks;
       HeldOpenBy = heldOpenBy;
    }
 
    internal Guid Id { get; }
    internal TimeSpan ReservationLength { get; }
+
+   ///<summary>Whether its client closes each connection it opened to a database, and has the server reset each session its driver keeps,<br/>
+   /// before returning the database, so that the service needn't look for a session holding locks in it: see<br/>
+   /// <see cref="ServiceClient._internal.Protocol.OpenPool.ReturnsNoSessionHoldingLocks"/>.</summary>
+   internal bool ReturnsNoSessionHoldingLocks { get; }
+
+   ///<summary>The ids of the databases of other pools that it joined, which it uses until it is returned.</summary>
+   readonly HashSet<long> _joined = [];
+
+   ///<summary>Has it use <paramref name="database"/>, another pool's, too.</summary>
+   internal void Join(PoolDatabase database) => _joined.Add(database.Id);
+
+   internal bool HasJoined(PoolDatabase database) => _joined.Contains(database.Id);
 
    ///<summary>The connection that holds it open: the one it was opened over last.</summary>
    internal ConnectionOfARequest HeldOpenBy { get; private set; }

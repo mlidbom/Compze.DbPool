@@ -18,6 +18,7 @@ public abstract class DbPoolServiceSpecification : UniversalTestBase
    static readonly IThreadShared<HashSet<SqlLayer>> PoolsOfKilledRunsDroppedOn = IThreadShared.New(new HashSet<SqlLayer>());
 
    readonly List<IDbPool> _pools = [];
+   readonly List<PoolOfAnOlderClient> _poolsOfOlderClients = [];
    readonly List<DbPoolService> _otherServices = [];
    DbPoolService? _service;
    int _port;
@@ -88,6 +89,31 @@ public abstract class DbPoolServiceSpecification : UniversalTestBase
       return pool;
    }
 
+   ///<summary>A pool of an older client, which hands out connection strings, and says nothing of its users' sessions: see<br/>
+   /// <see cref="PoolOfAnOlderClient"/>. It reserves where <see cref="PointThePoolsAt"/> pointed the pools.</summary>
+   internal PoolOfAnOlderClient NewPoolOfAnOlderClient()
+   {
+      var pool = new PoolOfAnOlderClient(Instance.Served().Engine, TimeSpan.FromMinutes(2));
+      _poolsOfOlderClients.Add(pool);
+      return pool;
+   }
+
+   ///<summary>The connection string of the database the service lent <paramref name="pool"/> for <paramref name="reservationName"/>, which the<br/>
+   /// pool reserves as its first connection to it opens, as this one does, and closes: with the instance's master login, for the specification<br/>
+   /// to use the database as a client of its own does, outside the pool, which the pool doesn't close nor reset as it returns the database.</summary>
+   protected async Task<string> ConnectionStringOfTheDatabaseLentAsync(IDbPool pool, string reservationName, CancellationToken cancellationToken = default)
+   {
+      await using var connection = await pool.DatabaseFor(reservationName).OpenConnectionAsync(cancellationToken);
+      return Instance.ConnectionStringTo(connection.Database);
+   }
+
+   ///<summary><see cref="ConnectionStringOfTheDatabaseLentAsync"/>, reserving synchronously.</summary>
+   protected string ConnectionStringOfTheDatabaseLent(IDbPool pool, string reservationName)
+   {
+      using var connection = pool.DatabaseFor(reservationName).OpenConnection();
+      return Instance.ConnectionStringTo(connection.Database);
+   }
+
    ///<summary>Disposes the pools made so far, each of which returns its databases to the service. A return the service refuses throws, and<br/>
    /// leaves no pool to return again as the specification ends.</summary>
    protected Task ReturnThePoolsAsync()
@@ -101,6 +127,7 @@ public abstract class DbPoolServiceSpecification : UniversalTestBase
    protected override async Task DisposeAsyncInternal()
    {
       await ReturnThePoolsAsync();
+      foreach(var pool in _poolsOfOlderClients) await pool.DisposeAsync();
       foreach(var other in _otherServices) await other.DisposeAsync();
       if(_service != null) await _service.DisposeAsync();
       TheProjectsDbPoolServiceSetting.PutBack();

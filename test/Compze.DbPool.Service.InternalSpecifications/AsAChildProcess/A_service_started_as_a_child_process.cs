@@ -15,7 +15,7 @@ public class A_service_started_as_a_child_process : DbPoolServiceSpecification
    protected override async Task InitializeAsyncInternal()
    {
       _service = await StartAChildServiceAsync();
-      _reserved = await NewPool().ConnectionStringForAsync("reserved from the child process");
+      _reserved = await ConnectionStringOfTheDatabaseLentAsync(NewPool(), "reserved from the child process");
    }
 
    ///<summary>Starts a service as a child process, owning only the instance of the engine the specification runs on, and points the pools<br/>
@@ -66,7 +66,7 @@ public class A_service_started_as_a_child_process : DbPoolServiceSpecification
          await ReturnThePoolsAsync();
          await _service.KillAsync();
          await StartAChildServiceAsync();
-         _reservedFromTheOther = await NewPool().ConnectionStringForAsync("reserved from the other child process");
+         _reservedFromTheOther = await ConnectionStringOfTheDatabaseLentAsync(NewPool(), "reserved from the other child process");
       }
 
       [PCT] public void a_pool_is_given_a_database_of_the_pool_by_the_other() =>

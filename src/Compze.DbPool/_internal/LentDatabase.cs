@@ -1,17 +1,20 @@
+using System.Data.Common;
+
 namespace Compze.DbPool._internal;
 
-///<summary>A database an <see cref="IDatabaseLender"/> lent a <see cref="IDbPool"/>: reserved for the pool and empty.</summary>
-sealed class LentDatabase
+///<summary>A database an <see cref="IDatabaseLender{TConnection}"/> lent a <see cref="IDbPool"/>, reserved for the pool and empty: it makes the<br/>
+/// connections to it, from the connection string its lender keeps to itself.</summary>
+abstract class LentDatabase<TConnection> where TConnection : DbConnection
 {
-   internal LentDatabase(string name, string connectionString)
-   {
-      Name = name;
-      ConnectionString = connectionString;
-   }
+   protected LentDatabase(string name) => Name = name;
 
-   ///<summary>The database's name on its server, for the pool's log.</summary>
+   ///<summary>The database's name on its server, for the pool's messages.</summary>
    internal string Name { get; }
 
-   ///<summary>What the pool hands out for the reservation name the database was lent for.</summary>
-   internal string ConnectionString { get; }
+   ///<summary>A new connection to the database, not yet open, with <paramref name="settings"/>.</summary>
+   internal abstract TConnection NewConnection(ConnectionSettings settings);
+
+   ///<summary><paramref name="connection"/>, which <see cref="NewConnection"/> made with <paramref name="settings"/>, has opened: the lender notes the<br/>
+   /// session of the driver's pool it got, which it has the server reset before it returns the database.</summary>
+   internal abstract void Opened(TConnection connection, ConnectionSettings settings);
 }

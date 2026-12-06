@@ -14,7 +14,7 @@ public class A_second_service_of_the_pool_on_the_same_instance : DbPoolServiceSp
    protected override async Task InitializeAsyncInternal()
    {
       await base.InitializeAsyncInternal();
-      await NewPool().ConnectionStringForAsync("reserved through the first service, which owns the instance from then on");
+      await ConnectionStringOfTheDatabaseLentAsync(NewPool(), "reserved through the first service, which owns the instance from then on");
       _refusal = (await InvokingAsync(StartAnotherServiceOfThePoolAsync).Must().ThrowAsync<AnotherServiceOwnsTheInstanceException>()).Which;
    }
 

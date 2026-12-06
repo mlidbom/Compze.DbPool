@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Diagnostics;
 using Compze.DbPool._internal;
 using Compze.DbPool.ServiceClient._internal.Protocol;
@@ -8,55 +9,82 @@ using Compze.Threading.ResourceAccess;
 
 namespace Compze.DbPool.ServiceClient._private;
 
-///<summary>The <see cref="IDatabaseLender"/> of a <see cref="IDbPool"/> that reserves its databases from the DbPool service: the service<br/>
-/// lends databases it has emptied already, and empties them again, in the background, once the pool returns them.</summary>
+///<summary>The <see cref="IDatabaseLender{TConnection}"/> of a <see cref="IDbPool"/> that reserves its databases from the DbPool service: the<br/>
+/// service lends databases it has emptied already, and empties them again, in the background, once the pool returns them.</summary>
 ///<remarks>It keeps the connection that opened the pool at the service until it is disposed: the service holds the pool open until that<br/>
 /// connection ends, and takes the pool's databases back if it ends first, as when the process ends.</remarks>
-sealed class DbPoolServiceLender : IDatabaseLender
+sealed class DbPoolServiceLender<TConnection> : IDatabaseLender<TConnection> where TConnection : DbConnection
 {
    static readonly WaitTimeout WaitForAnotherCallOpeningThePool = new(TimeSpan.FromMinutes(2));
 
    readonly DbPoolServiceClient _service;
    readonly SqlEngine _engine;
    readonly TimeSpan _reservationLength;
-   readonly DriverPoolsOfLentDatabases _driverPools;
-
-   ///<summary>The pool's creator's, which closes its own idle connections to a database the pool returned, if it has any.</summary>
-   readonly Action<string>? _closeIdleConnectionsOfThePoolsCreator;
+   readonly DriverPoolsOfLentDatabases<TConnection> _driverPools;
 
    readonly IAwaitableThreadShared<PoolAtTheService> _pool = IAwaitableThreadShared.New(new PoolAtTheService());
 
-   internal DbPoolServiceLender(DbPoolServiceClient service, SqlEngine engine, TimeSpan reservationLength, DriverPoolsOfLentDatabases driverPools,
-                                Action<string>? closeIdleConnectionsOfThePoolsCreator)
+   internal DbPoolServiceLender(DbPoolServiceClient service, SqlEngine engine, TimeSpan reservationLength, DriverPoolsOfLentDatabases<TConnection> driverPools)
    {
       _service = service;
       _engine = engine;
       _reservationLength = reservationLength;
       _driverPools = driverPools;
-      _closeIdleConnectionsOfThePoolsCreator = closeIdleConnectionsOfThePoolsCreator;
    }
 
    ///<summary>Reserves a database for <paramref name="reservationName"/>, set up by the service with <paramref name="schema"/>.</summary>
-   public LentDatabase Lend(string reservationName, DatabaseSchema schema, CancellationToken cancellationToken)
+   public LentDatabase<TConnection> Lend(string reservationName, DatabaseSchema schema, CancellationToken cancellationToken)
    {
       var poolId = OpenedPoolId(cancellationToken);
       return Lent(_service.Exchange(new ReserveDatabase(_engine, poolId, reservationName, schema.Statements), cancellationToken), reservationName);
    }
 
    ///<summary><see cref="Lend"/>, for a caller that awaits it.</summary>
-   public async Task<LentDatabase> LendAsync(string reservationName, DatabaseSchema schema, CancellationToken cancellationToken)
+   public async Task<LentDatabase<TConnection>> LendAsync(string reservationName, DatabaseSchema schema, CancellationToken cancellationToken)
    {
       var poolId = await OpenedPoolIdAsync(cancellationToken).caf();
       return Lent(await _service.ExchangeAsync(new ReserveDatabase(_engine, poolId, reservationName, schema.Statements), cancellationToken).caf(), reservationName);
    }
 
-   LentDatabase Lent(DatabaseReserved reserved, string reservationName)
+   ///<summary>Joins the reservation another process's pool shares: the service lends this pool its database too.</summary>
+   public LentDatabase<TConnection> Join(SharedReservation sharedReservation, CancellationToken cancellationToken)
    {
-      var lent = new DatabaseLent(reserved.DatabaseName, _driverPools.ConnectionStringOfABorrower(reserved.ConnectionString), reservationName);
-      _driverPools.Lent(lent.ConnectionString);
-      _pool.Update(it => it.Lent.Add(lent));
-      return new LentDatabase(reserved.DatabaseName, lent.ConnectionString);
+      var poolId = OpenedPoolId(cancellationToken);
+      return Joined(_service.Exchange(new JoinReservation(_engine, poolId, sharedReservation.PoolId, sharedReservation.ReservationName), cancellationToken));
    }
+
+   ///<summary><see cref="Join"/>, for a caller that awaits it.</summary>
+   public async Task<LentDatabase<TConnection>> JoinAsync(SharedReservation sharedReservation, CancellationToken cancellationToken)
+   {
+      var poolId = await OpenedPoolIdAsync(cancellationToken).caf();
+      return Joined(await _service.ExchangeAsync(new JoinReservation(_engine, poolId, sharedReservation.PoolId, sharedReservation.ReservationName), cancellationToken).caf());
+   }
+
+   public SharedReservation Sharing(string reservationName) =>
+      new(_pool.Read(it => it.Id) ?? throw new InvalidOperationException("The pool is open at the service once it has been lent a database: only a reservation lent is shared."), reservationName);
+
+   LentDatabase<TConnection> Lent(DatabaseReserved reserved, string reservationName)
+   {
+      var database = DatabaseLentBy(reserved);
+      _pool.Update(it => it.Lent.Add(new DatabaseLent(database, reservationName)));
+      return database;
+   }
+
+   LentDatabase<TConnection> Joined(DatabaseReserved reserved)
+   {
+      var database = DatabaseLentBy(reserved);
+      _pool.Update(it => it.Joined.Add(database));
+      return database;
+   }
+
+   ///<summary>The database the service's answer <paramref name="reserved"/> lends, connected to with the connection string a borrower gets:<br/>
+   /// <see cref="Driver{TConnection}.ConnectionStringOfABorrower"/>.</summary>
+   DatabaseLentByTheService<TConnection> DatabaseLentBy(DatabaseReserved reserved) =>
+      new(reserved.DatabaseName, _driverPools.Driver.ConnectionStringOfABorrower(reserved.ConnectionString), _driverPools);
+
+   ///<summary>The request that opens the pool at the service under <paramref name="poolId"/>, which returns no session holding locks: it closes<br/>
+   /// each connection it opened, and has the server reset each session the driver keeps, before it returns a database.</summary>
+   OpenPool RequestToOpenThePoolUnder(Guid poolId) => new(_engine, poolId, _reservationLength, returnsNoSessionHoldingLocks: true);
 
    ///<summary>The identity of this pool at the service, which the first call opens the pool under, while the others wait for it: a new one,<br/>
    /// which the service takes from the pool, so that opening it again, as after an answer that was lost, opens nothing more.</summary>
@@ -71,7 +99,7 @@ sealed class DbPoolServiceLender : IDatabaseLender
       try
       {
          var id = Guid.CreateVersion7();
-         opened = (id, _service.OpenPool(new OpenPool(_engine, id, _reservationLength), cancellationToken));
+         opened = (id, _service.OpenPool(RequestToOpenThePoolUnder(id), cancellationToken));
          return id;
       }
       finally
@@ -92,7 +120,7 @@ sealed class DbPoolServiceLender : IDatabaseLender
       try
       {
          var id = Guid.CreateVersion7();
-         opened = (id, await _service.OpenPoolAsync(new OpenPool(_engine, id, _reservationLength), cancellationToken).caf());
+         opened = (id, await _service.OpenPoolAsync(RequestToOpenThePoolUnder(id), cancellationToken).caf());
          return id;
       }
       finally
@@ -101,13 +129,21 @@ sealed class DbPoolServiceLender : IDatabaseLender
       }
    }
 
+   ///<summary>Has the server reset the sessions the driver keeps of each database lent or joined, then returns the pool at the service: the<br/>
+   /// service takes back the databases lent, and forgets those joined, which stay the pools' that shared them. A database held past the end of<br/>
+   /// its reservation, which the service retires and drops, keeps no idle connection of the process's.</summary>
    public void TakeBackEverythingLent()
    {
-      var (poolId, lent) = _pool.Read(it => (it.Id, it.Lent.ToList()));
+      var (poolId, lent, joined) = _pool.Read(it => (it.Id, it.Lent.ToList(), it.Joined.ToList()));
       if(poolId is not {} id) return;
-      lent.ForEach(database => _driverPools.Returning(database.ConnectionString, _closeIdleConnectionsOfThePoolsCreator));
-      _service.Exchange(new ReturnPool(_engine, id), CancellationToken.None);
       var heldPastTheirReservations = lent.Where(database => database.HeldFor > _reservationLength).ToList();
+      lent.ForEach(it =>
+      {
+         if(heldPastTheirReservations.Contains(it)) it.Database.ReturningRetired();
+         else it.Database.Returning();
+      });
+      joined.ForEach(it => it.Returning());
+      _service.Exchange(new ReturnPool(_engine, id), CancellationToken.None);
       if(heldPastTheirReservations.Count != 0)
          throw new DatabaseHeldPastItsReservationException([..heldPastTheirReservations.Select(it => it.HeldPastItsEnd())], _reservationLength);
    }
@@ -125,6 +161,9 @@ sealed class DbPoolServiceLender : IDatabaseLender
       internal Guid? Id { get; private set; }
       internal bool IsBeingOpened { get; set; }
       internal List<DatabaseLent> Lent { get; } = [];
+
+      ///<summary>The databases of other processes' pools that the pool joined.</summary>
+      internal List<DatabaseLentByTheService<TConnection>> Joined { get; } = [];
 
       internal void Opened((Guid Id, ConnectionToTheService HoldingItOpen)? opened)
       {
@@ -146,20 +185,17 @@ sealed class DbPoolServiceLender : IDatabaseLender
    /// earlier than the service's grant, so a pool may hold a database a few milliseconds longer than it says.</summary>
    sealed class DatabaseLent
    {
-      readonly string _databaseName;
       readonly string _reservationName;
       readonly Stopwatch _heldFor = Stopwatch.StartNew();
 
-      internal DatabaseLent(string databaseName, string connectionString, string reservationName)
+      internal DatabaseLent(DatabaseLentByTheService<TConnection> database, string reservationName)
       {
-         _databaseName = databaseName;
-         ConnectionString = connectionString;
+         Database = database;
          _reservationName = reservationName;
       }
 
-      ///<summary>The connection string the pool's borrower got: <see cref="DriverPoolsOfLentDatabases.ConnectionStringOfABorrower"/>.</summary>
-      internal string ConnectionString { get; }
+      internal DatabaseLentByTheService<TConnection> Database { get; }
       internal TimeSpan HeldFor => _heldFor.Elapsed;
-      internal ReservationHeldPastItsEnd HeldPastItsEnd() => new(_databaseName, _reservationName, HeldFor);
+      internal ReservationHeldPastItsEnd HeldPastItsEnd() => new(Database.Name, _reservationName, HeldFor);
    }
 }

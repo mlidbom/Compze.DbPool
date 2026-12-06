@@ -15,17 +15,17 @@ public class A_pool_reserving_from_the_service : DbPoolServiceSpecification
       {
          await base.InitializeAsyncInternal();
          var pool = NewPool();
-         _first = Instance.DatabaseNamed(await pool.ConnectionStringForAsync("first"));
-         _second = Instance.DatabaseNamed(await pool.ConnectionStringForAsync("second"));
-         _firstAgain = Instance.DatabaseNamed(await pool.ConnectionStringForAsync("first"));
+         _first = Instance.DatabaseNamed(await ConnectionStringOfTheDatabaseLentAsync(pool, "first"));
+         _second = Instance.DatabaseNamed(await ConnectionStringOfTheDatabaseLentAsync(pool, "second"));
+         _firstAgain = Instance.DatabaseNamed(await ConnectionStringOfTheDatabaseLentAsync(pool, "first"));
       }
 
       [PCT] public void the_two_names_were_given_different_databases() => _second.Must().NotBe(_first);
       [PCT] public void the_first_name_was_given_the_same_database_again() => _firstAgain.Must().Be(_first);
    }
 
-   ///<summary>A test's first <see cref="IDbPool.ConnectionStringFor"/> may come inside a transaction of its own, as when the code under test<br/>
-   /// opens its first connection inside one. The reservation is no part of that transaction.</summary>
+   ///<summary>A test's first connection may open inside a transaction of its own, as when the code under test opens its first connection<br/>
+   /// inside one. The reservation is no part of that transaction.</summary>
    public class whose_first_reservation_is_made_inside_a_transaction : A_pool_reserving_from_the_service
    {
       string _reserved = "";
@@ -35,7 +35,7 @@ public class A_pool_reserving_from_the_service : DbPoolServiceSpecification
          await base.InitializeAsyncInternal();
          var pool = NewPool();
          using var transaction = new TransactionScope(TransactionScopeOption.Required, TransactionScopeAsyncFlowOption.Enabled);
-         _reserved = Instance.DatabaseNamed(await pool.ConnectionStringForAsync("reserved inside a transaction"));
+         _reserved = Instance.DatabaseNamed(await ConnectionStringOfTheDatabaseLentAsync(pool, "reserved inside a transaction"));
       }
 
       [PCT] public void it_is_given_a_database_of_the_service() => _reserved.Must().Satisfy(it => it.StartsWith($"{PoolName}_", StringComparison.Ordinal));
@@ -54,10 +54,10 @@ public class A_pool_reserving_from_the_service : DbPoolServiceSpecification
       {
          await base.InitializeAsyncInternal();
          var writer = NewPool();
-         _written = await writer.ConnectionStringForAsync("written");
+         _written = await ConnectionStringOfTheDatabaseLentAsync(writer, "written");
          await Instance.CreateTableAsync(_written, Table);
          writer.Dispose();
-         _reserved = await NewPool().ConnectionStringForAsync("reserved after the return");
+         _reserved = await ConnectionStringOfTheDatabaseLentAsync(NewPool(), "reserved after the return");
       }
 
       [PCT] public void it_is_given_the_returned_database() => Instance.DatabaseNamed(_reserved).Must().Be(Instance.DatabaseNamed(_written));
@@ -78,14 +78,18 @@ public class A_pool_reserving_from_the_service : DbPoolServiceSpecification
       {
          await base.InitializeAsyncInternal();
          _holder = NewPool();
-         _held = Instance.DatabaseNamed(await _holder.ConnectionStringForAsync("held"));
+         _held = Instance.DatabaseNamed(await ConnectionStringOfTheDatabaseLentAsync(_holder, "held"));
          var waiter = NewPool();
-         _reservation = Task.Run(() => waiter.ConnectionStringFor("waits for the held database", _reservationCancellation.Token));
+         _reservation = ConnectionStringOfTheDatabaseLentAsync(waiter, "waits for the held database", _reservationCancellation.Token);
          await Task.Delay(TimeSpan.FromSeconds(1));
       }
 
+      ///<summary>Cancels the reservation, should it still wait, and waits for it to end, before the pools are returned: the holder's return would<br/>
+      /// otherwise end the wait, and the waiter's connection could be open as its pool is disposed.</summary>
       protected override async Task DisposeAsyncInternal()
       {
+         await _reservationCancellation.CancelAsync();
+         await Task.WhenAny(_reservation);
          await base.DisposeAsyncInternal();
          _reservationCancellation.Dispose();
       }

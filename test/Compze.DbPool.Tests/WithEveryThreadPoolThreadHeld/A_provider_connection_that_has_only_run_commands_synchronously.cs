@@ -20,8 +20,7 @@ public class A_provider_connection_that_has_only_run_commands_synchronously : Db
 
    public A_provider_connection_that_has_only_run_commands_synchronously()
    {
-      _connection = CreateConnectionOutsideTheProvidersPool("a connection that has only run commands synchronously");
-      _connection.Open();
+      _connection = DatabaseOutsideTheProvidersPool("a connection that has only run commands synchronously").OpenConnection();
       ResultsOfSynchronousCommandsOneAfterTheOther(_connection, 1);
    }
 

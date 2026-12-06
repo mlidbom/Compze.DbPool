@@ -7,6 +7,7 @@ using Compze.DbPool.Tests.Infrastructure;
 using Microsoft.Data.SqlClient;
 using MySqlConnector;
 using Npgsql;
+using Xunit;
 
 namespace Compze.DbPool.Tests;
 
@@ -24,17 +25,42 @@ public abstract class DbPoolTestBase : UniversalTestBase
       _ => throw new ArgumentOutOfRangeException()
    };
 
+   ///<summary>Opens a connection to the database <paramref name="pool"/> holds for <paramref name="reservationName"/>, runs<br/>
+   /// <paramref name="func"/> on it, and closes it.</summary>
    protected static void UseConnection(string reservationName, IDbPool pool, Action<DbConnection> func)
    {
-      using var connection = CreateConnection(pool.ConnectionStringFor(reservationName));
-      connection.Open();
+      using var connection = pool.DatabaseFor(reservationName).OpenConnection();
       func(connection);
    }
 
-   ///<summary>A connection, not yet open, to the database this pool holds for <paramref name="reservationName"/>, that the provider opens<br/>
-   /// as a physical connection of its own and closes as it is disposed: nothing else ever uses it, nor does its pool keep it.</summary>
-   protected DbConnection CreateConnectionOutsideTheProvidersPool(string reservationName) =>
-      CreateConnection(new DbConnectionStringBuilder { ConnectionString = Pool.ConnectionStringFor(reservationName), ["Pooling"] = false }.ConnectionString);
+   ///<summary>The name of the database <paramref name="pool"/> holds for <paramref name="reservationName"/>, on its server: reserved by the<br/>
+   /// first connection opened to it, as this opens one, and closes it.</summary>
+   protected static string NameOfTheDatabaseFor(string reservationName, IDbPool pool)
+   {
+      using var connection = pool.DatabaseFor(reservationName).OpenConnection();
+      return connection.Database;
+   }
+
+   ///<summary><see cref="NameOfTheDatabaseFor"/>, reserving asynchronously.</summary>
+   protected static async Task<string> NameOfTheDatabaseForAsync(string reservationName, IDbPool pool)
+   {
+      await using var connection = await pool.DatabaseFor(reservationName).OpenConnectionAsync(TestContext.Current.CancellationToken);
+      return connection.Database;
+   }
+
+   ///<summary>The database this pool holds for <paramref name="reservationName"/>, whose connections the provider opens as physical connections<br/>
+   /// of their own, closed as they are disposed: nothing else ever uses one, nor does the provider's pool keep it.</summary>
+   protected IReservedDatabase DatabaseOutsideTheProvidersPool(string reservationName) => WithConnectionSettings(Pool.DatabaseFor(reservationName), it => it["Pooling"] = false);
+
+   ///<summary><paramref name="database"/>, of the SQL layer the specification runs on, with the connection settings <paramref name="settings"/> sets<br/>
+   /// on its provider's connection string builder: <c>WithConnectionSettings</c> of the layer's package.</summary>
+   protected static IReservedDatabase WithConnectionSettings(IReservedDatabase database, Action<DbConnectionStringBuilder> settings) => TestEnv.SqlLayer switch
+   {
+      SqlLayer.MsSql => ((IReservedDatabase<SqlConnection>)database).WithConnectionSettings(settings),
+      SqlLayer.PgSql => ((IReservedDatabase<NpgsqlConnection>)database).WithConnectionSettings(settings),
+      SqlLayer.MySql => ((IReservedDatabase<MySqlConnection>)database).WithConnectionSettings(settings),
+      _ => throw new ArgumentOutOfRangeException()
+   };
 
    ///<summary>Runs <paramref name="commands"/> synchronous commands on <paramref name="connection"/>, one after the other, each selecting<br/>
    /// <c>'synchronously'</c>, and returns their results.</summary>
@@ -46,13 +72,4 @@ public abstract class DbPoolTestBase : UniversalTestBase
          return command.ExecuteScalar();
       })];
 
-   ///<summary>A connection, not yet open, of the ADO.NET provider's own connection type for the current <see cref="TestEnv.SqlLayer"/> —<br/>
-   /// exactly what a <see cref="IDbPool"/> consumer does with the connection string the pool hands them.</summary>
-   protected static DbConnection CreateConnection(string connectionString) => TestEnv.SqlLayer switch
-   {
-      SqlLayer.MsSql => new SqlConnection(connectionString),
-      SqlLayer.PgSql => new NpgsqlConnection(connectionString),
-      SqlLayer.MySql => new MySqlConnection(connectionString),
-      _ => throw new ArgumentOutOfRangeException()
-   };
 }

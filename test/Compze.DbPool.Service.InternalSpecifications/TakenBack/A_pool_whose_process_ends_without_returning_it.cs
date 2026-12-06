@@ -20,7 +20,7 @@ public class A_pool_whose_process_ends_without_returning_it : DbPoolServiceSpeci
    {
       await base.InitializeAsyncInternal();
       _heldByTheProcess = await TheDatabaseAnotherProcessHeldWhenItWasKilledAsync();
-      _reservedNext = await NewPool().ConnectionStringForAsync("reserved once the process was killed");
+      _reservedNext = await ConnectionStringOfTheDatabaseLentAsync(NewPool(), "reserved once the process was killed");
    }
 
    [PCT] public void the_next_pool_that_reserves_is_given_the_database_the_process_held() =>

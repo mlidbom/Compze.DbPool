@@ -7,8 +7,8 @@ using Compze.Threading;
 namespace Compze.DbPool.ServiceClient._private;
 
 ///<summary>Connects to a DbPool service with blocking connects, which need no thread-pool thread: to the first of the addresses of the<br/>
-/// service's machine that answers, within a patience. A pool's synchronous reservations, such as a test's first<br/>
-/// <see cref="IDbPool.ConnectionStringFor"/>, connect so while every thread-pool thread may be busy.</summary>
+/// service's machine that answers, within a patience. A pool's synchronous reservations, such as at a test's first<br/>
+/// <see cref="IReservedDatabase.OpenConnection"/>, connect so while every thread-pool thread may be busy.</summary>
 ///<remarks>The name lookup and each connect run on a thread of their own, and the connecting thread waits for the first to succeed, with the<br/>
 /// time left of the patience as its wait's timeout: no timer, which would need a thread-pool thread to fire. The first address gets a<br/>
 /// head start of <see cref="HeadStart"/>, then the next, of the other address family first, starts while the first is still pending<br/>

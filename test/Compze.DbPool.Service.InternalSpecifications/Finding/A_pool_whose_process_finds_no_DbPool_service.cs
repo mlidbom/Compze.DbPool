@@ -37,7 +37,7 @@ public abstract class A_pool_whose_process_finds_no_DbPool_service : UniversalTe
       TheProjectsDbPoolServiceSetting.PointThePoolsAt(WhereThePoolLooks);
       var pool = _pool = _instance.NewPool(TimeSpan.FromMinutes(2));
       var stopwatch = Stopwatch.StartNew();
-      NotFound = (await InvokingAsync(() => pool.ConnectionStringForAsync("reserved where no service runs")).Must().ThrowAsync<DbPoolServiceNotFoundException>()).Which;
+      NotFound = (await InvokingAsync(() => pool.DatabaseFor("reserved where no service runs").OpenConnectionAsync()).Must().ThrowAsync<DbPoolServiceNotFoundException>()).Which;
       HowLongItTook = stopwatch.Elapsed;
    }
 

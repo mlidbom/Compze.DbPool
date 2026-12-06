@@ -21,8 +21,7 @@ public class A_provider_connection_that_has_run_a_command_asynchronously : DbPoo
    protected override async Task InitializeAsyncInternal()
    {
       await base.InitializeAsyncInternal();
-      _connection = CreateConnectionOutsideTheProvidersPool("a connection that has run a command asynchronously");
-      await _connection.OpenAsync(TestContext.Current.CancellationToken);
+      _connection = await DatabaseOutsideTheProvidersPool("a connection that has run a command asynchronously").OpenConnectionAsync(TestContext.Current.CancellationToken);
       await using var command = _connection.CreateCommand();
       command.CommandText = "select 'asynchronously'";
       await command.ExecuteScalarAsync(TestContext.Current.CancellationToken);

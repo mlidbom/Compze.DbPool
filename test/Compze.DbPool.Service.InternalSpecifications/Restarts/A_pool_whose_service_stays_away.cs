@@ -17,11 +17,11 @@ public class A_pool_whose_service_stays_away : DbPoolServiceSpecification
    protected override async Task InitializeAsyncInternal()
    {
       await base.InitializeAsyncInternal();
-      await NewPool().ConnectionStringForAsync("reserved as the process finds the service");
+      await ConnectionStringOfTheDatabaseLentAsync(NewPool(), "reserved as the process finds the service");
       await ReturnThePoolsAsync();
       await StopTheServiceAsync();
       var stopwatch = Stopwatch.StartNew();
-      _whyItFailed = (await InvokingAsync(() => NewPool().ConnectionStringForAsync("reserved while the service stays away")).Must().ThrowAsync<Exception>()).Which.Message;
+      _whyItFailed = (await InvokingAsync(() => NewPool().DatabaseFor("reserved while the service stays away").OpenConnectionAsync()).Must().ThrowAsync<Exception>()).Which.Message;
       _tookUntilItFailed = stopwatch.Elapsed;
    }
 

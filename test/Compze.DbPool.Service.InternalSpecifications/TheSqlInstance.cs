@@ -115,6 +115,15 @@ public sealed class TheSqlInstance
       _ => throw new ArgumentOutOfRangeException()
    };
 
+   ///<summary>A connection string to the database <paramref name="databaseName"/>, with the master login: what the service lends.</summary>
+   internal string ConnectionStringTo(string databaseName) => _layer switch
+   {
+      SqlLayer.PgSql => new NpgsqlConnectionStringBuilder(MasterConnectionString) { Database = databaseName }.ConnectionString,
+      SqlLayer.MySql => new MySqlConnectionStringBuilder(MasterConnectionString) { Database = databaseName }.ConnectionString,
+      SqlLayer.MsSql => new SqlConnectionStringBuilder(MasterConnectionString) { InitialCatalog = databaseName }.ConnectionString,
+      _ => throw new ArgumentOutOfRangeException()
+   };
+
    ///<summary>The name of the database <paramref name="connectionString"/> connects to.</summary>
    internal string DatabaseNamed(string connectionString)
    {
@@ -351,12 +360,11 @@ public sealed class TheSqlInstance
       return (connection, await SessionOfAsync(connection));
    }
 
-   ///<summary>The session of a connection from this process's driver pool for <paramref name="connectionString"/>, as a consumer of a pool<br/>
-   /// opens one, after it ran <paramref name="statements"/>: the connection goes back into the driver's pool as this returns.</summary>
-   internal async Task<SqlSession> SessionOfAConnectionFromTheDriversPoolAsync(string connectionString, params IReadOnlyList<string> statements)
+   ///<summary>The session of a connection to <paramref name="database"/>, from this process's driver pool, as a consumer of a pool opens one,<br/>
+   /// after it ran <paramref name="statements"/>: the connection goes back into the driver's pool as this returns.</summary>
+   internal async Task<SqlSession> SessionOfAConnectionFromTheDriversPoolAsync(IReservedDatabase database, params IReadOnlyList<string> statements)
    {
-      await using var connection = ConnectionTo(connectionString);
-      await connection.OpenAsync();
+      await using var connection = await database.OpenConnectionAsync();
       foreach(var statement in statements)
       {
          await using var command = connection.CreateCommand();

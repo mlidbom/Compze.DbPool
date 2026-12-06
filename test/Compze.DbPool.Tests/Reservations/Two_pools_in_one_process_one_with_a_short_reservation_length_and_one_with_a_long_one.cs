@@ -21,8 +21,8 @@ public class Two_pools_in_one_process_one_with_a_short_reservation_length_and_on
 
    public Two_pools_in_one_process_one_with_a_short_reservation_length_and_one_with_a_long_one()
    {
-      _poolWithTheShortReservationLength.ConnectionStringFor(ShortReservationName);
-      _poolWithTheLongReservationLength.ConnectionStringFor(LongReservationName);
+      _poolWithTheShortReservationLength.DatabaseFor(ShortReservationName).OpenConnection().Dispose();
+      _poolWithTheLongReservationLength.DatabaseFor(LongReservationName).OpenConnection().Dispose();
    }
 
    protected override Task DisposeAsyncInternal()

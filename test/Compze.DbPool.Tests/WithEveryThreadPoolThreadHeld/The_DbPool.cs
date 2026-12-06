@@ -7,7 +7,7 @@ using Xunit;
 
 namespace Compze.DbPool.Tests.WithEveryThreadPoolThreadHeld;
 
-///<summary>The pool's synchronous <see cref="IDbPool.ConnectionStringFor"/>, run while every thread-pool thread is held<br/>
+///<summary>The synchronous <see cref="IReservedDatabase.OpenConnection"/> of a pool's database, run while every thread-pool thread is held<br/>
 /// (<see cref="EveryThreadPoolThreadHeld"/>): a call that finishes needs no pool thread. One that waits for one stalls whenever the<br/>
 /// pool is busy, as it is under load, and a test's database reservation with it.</summary>
 [Collection(nameof(NonParallelCollection))]
@@ -19,16 +19,16 @@ public class The_DbPool : DbPoolTestBase
    /// busy database server.</summary>
    static readonly TimeSpan PatienceForReservingAndResettingADatabase = TimeSpan.FromSeconds(30);
 
-   [PCT] public void the_first_synchronous_ConnectionStringFor_a_reservation_name_reserves_and_resets_a_database_and_returns_its_connection_string() =>
-      EveryThreadPoolThreadHeld.Run(() => Pool.ConnectionStringFor(ReservationName), PatienceForReservingAndResettingADatabase).Must().Be(Pool.ConnectionStringFor(ReservationName));
+   [PCT] public void the_first_synchronous_OpenConnection_of_a_reservation_name_reserves_and_resets_a_database_and_opens_a_connection_to_it() =>
+      EveryThreadPoolThreadHeld.Run(() => NameOfTheDatabaseFor(ReservationName, Pool), PatienceForReservingAndResettingADatabase).Must().Be(NameOfTheDatabaseFor(ReservationName, Pool));
 
-   public class after_a_first_ConnectionStringFor_a_reservation_name : The_DbPool
+   public class after_a_first_OpenConnection_of_a_reservation_name : The_DbPool
    {
-      readonly string _connectionString;
+      readonly string _database;
 
-      public after_a_first_ConnectionStringFor_a_reservation_name() => _connectionString = Pool.ConnectionStringFor(ReservationName);
+      public after_a_first_OpenConnection_of_a_reservation_name() => _database = NameOfTheDatabaseFor(ReservationName, Pool);
 
-      [PCT] public void a_synchronous_ConnectionStringFor_the_same_name_returns_the_same_connection_string() =>
-         EveryThreadPoolThreadHeld.Run(() => Pool.ConnectionStringFor(ReservationName)).Must().Be(_connectionString);
+      [PCT] public void a_synchronous_OpenConnection_of_the_same_name_opens_a_connection_to_the_same_database() =>
+         EveryThreadPoolThreadHeld.Run(() => NameOfTheDatabaseFor(ReservationName, Pool)).Must().Be(_database);
    }
 }

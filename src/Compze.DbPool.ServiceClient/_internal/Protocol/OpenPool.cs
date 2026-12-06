@@ -14,8 +14,18 @@ namespace Compze.DbPool.ServiceClient._internal.Protocol;
 sealed class OpenPool : RequestAnsweredWith<PoolOpened>
 {
    [JsonConstructor]
-   internal OpenPool(SqlEngine engine, Guid poolId, TimeSpan reservationLength) : base(engine, poolId) => ReservationLength = reservationLength;
+   internal OpenPool(SqlEngine engine, Guid poolId, TimeSpan reservationLength, bool returnsNoSessionHoldingLocks)
+      : base(engine, poolId)
+   {
+      ReservationLength = reservationLength;
+      ReturnsNoSessionHoldingLocks = returnsNoSessionHoldingLocks;
+   }
 
    ///<summary>How long, from the service's grant, each of the pool's reservations lasts.</summary>
    public TimeSpan ReservationLength { get; }
+
+   ///<summary>Whether the pool's client closes each connection it opened to a database, and has the server reset each session the driver<br/>
+   /// keeps, before it returns the database: then no session of its holds a lock there, and the service doesn't look for one. A client of<br/>
+   /// DbPool 0.21.0-alpha and earlier says nothing of it, which reads as false: it handed out connection strings, so its users' sessions may.</summary>
+   public bool ReturnsNoSessionHoldingLocks { get; }
 }

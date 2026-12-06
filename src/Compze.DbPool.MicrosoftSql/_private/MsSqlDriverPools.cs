@@ -9,20 +9,7 @@ namespace Compze.DbPool.MicrosoftSql._private;
 /// PBKDF2, about 200 ms of the server's processor time. And SQL Server's default limit of 32,767 connections leaves room for 16 databases'<br/>
 /// idle connections in every process of a test run: NCrunch's 30 or so processes, a few connections in each database, keep about 2,000.<br/>
 /// SqlClient also closes a connection that has been idle for 4 to 8 minutes.</remarks>
-sealed class MsSqlDriverPools : DriverPoolsOfLentDatabases
+static class MsSqlDriverPools
 {
-   internal static readonly MsSqlDriverPools OfThisProcess = new();
-
-   MsSqlDriverPools() : base(returnedDatabasesKeptConnectedTo: 16) {}
-
-   ///<summary>Never blocking the pool after a failed login: SqlClient otherwise fails each opening of the pool, for 5 seconds up to a minute,<br/>
-   /// with the error of the login that failed, and the process's next borrower of the database would get it from the pool the process kept.</summary>
-   internal override string ConnectionStringOfABorrower(string lentConnectionString) =>
-      new SqlConnectionStringBuilder(lentConnectionString) { PoolBlockingPeriod = PoolBlockingPeriod.NeverBlock }.ConnectionString;
-
-   protected override void Clear(string connectionString)
-   {
-      using var connection = new SqlConnection(connectionString);
-      SqlConnection.ClearPool(connection);
-   }
+   internal static readonly DriverPoolsOfLentDatabases<SqlConnection> OfThisProcess = new(MsSqlDriver.Instance, returnedDatabasesKeptConnectedTo: 16);
 }

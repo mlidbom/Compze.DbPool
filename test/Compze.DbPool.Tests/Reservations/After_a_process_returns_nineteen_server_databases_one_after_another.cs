@@ -20,21 +20,20 @@ public class After_a_process_returns_nineteen_server_databases_one_after_another
    const int ConnectionsOfEachBorrower = 2;
 
    readonly List<DatabaseOfABorrower> _returned = [];
-   DbConnection _observer = null!;
+   DbConnection? _observer;
 
    protected override async Task InitializeAsyncInternal()
    {
-      _observer = CreateConnection(await Pool.ConnectionStringForAsync("observes the server's connections"));
-      await _observer.OpenAsync(TestContext.Current.CancellationToken);
+      _observer = await Pool.DatabaseFor("observes the server's connections").OpenConnectionAsync(TestContext.Current.CancellationToken);
       var pools = Enumerable.Range(0, SqlServerDatabasesAProcessKeepsConnectedTo + 3).Select(_ => CreatePool()).ToList();
-      foreach(var pool in pools) _returned.Add(await DatabaseOfABorrower.WhoOpenedConnectionsAndClosedThemAsync(await pool.ConnectionStringForAsync("returned one after another")));
+      foreach(var pool in pools) _returned.Add(await DatabaseOfABorrower.WhoOpenedConnectionsAndClosedThemAsync(pool.DatabaseFor("returned one after another")));
       pools.ForEach(it => it.Dispose());
    }
 
-   protected override async Task DisposeAsyncInternal()
+   protected override void DisposeInternal()
    {
-      if(_observer is {} observer) await observer.DisposeAsync();
-      await base.DisposeAsyncInternal();
+      _observer?.Dispose();
+      base.DisposeInternal();
    }
 
    [PCT] public async Task its_idle_connections_stay_open_to_the_16_SQL_Server_databases_it_returned_last_and_to_no_PostgreSQL_or_MySQL_database() =>
@@ -64,7 +63,7 @@ public class After_a_process_returns_nineteen_server_databases_one_after_another
    }
 
    IReadOnlyList<string> TheBorrowersConnectionsStillOpenInEachDatabase() =>
-      [.._returned.Select(database => database.WithConnectionsStillOpen(database.ConnectionsOfTheBorrower.Count(ConnectionsTo(database.Name, _observer).Contains)))];
+      [.._returned.Select(database => database.WithConnectionsStillOpen(database.ConnectionsOfTheBorrower.Count(ConnectionsTo(database.Name, _observer!).Contains)))];
 
    static HashSet<string> ConnectionsTo(string database, DbConnection observer)
    {
@@ -103,14 +102,14 @@ public class After_a_process_returns_nineteen_server_databases_one_after_another
 
       internal string WithConnectionsStillOpen(int connections) => $"{Name}: {connections} of its borrower's connections open";
 
-      ///<summary>Opens <see cref="ConnectionsOfEachBorrower"/> connections at once with <paramref name="connectionString"/>, as a consumer of a<br/>
-      /// pool does, and closes them, back into the driver's pool.</summary>
-      internal static async Task<DatabaseOfABorrower> WhoOpenedConnectionsAndClosedThemAsync(string connectionString)
+      ///<summary>Opens <see cref="ConnectionsOfEachBorrower"/> connections at once to <paramref name="database"/>, as a consumer of a pool does,<br/>
+      /// and closes them, back into the driver's pool.</summary>
+      internal static async Task<DatabaseOfABorrower> WhoOpenedConnectionsAndClosedThemAsync(IReservedDatabase database)
       {
-         var connections = Enumerable.Range(0, ConnectionsOfEachBorrower).Select(_ => CreateConnection(connectionString)).ToList();
+         var connections = new List<DbConnection>();
          try
          {
-            foreach(var connection in connections) await connection.OpenAsync(TestContext.Current.CancellationToken);
+            for(var opened = 0; opened < ConnectionsOfEachBorrower; opened++) connections.Add(await database.OpenConnectionAsync(TestContext.Current.CancellationToken));
             return new DatabaseOfABorrower(connections[0].Database, [..connections.Select(IdentityOf)]);
          }
          finally

@@ -34,7 +34,7 @@ public abstract class A_pool_of_a_project_whose_setting_names_its_DbPool_service
       Thrown = await CaughtAsync(async () =>
       {
          _pool = NewPool(TimeSpan.FromMinutes(2));
-         await _pool.ConnectionStringForAsync("reserved where the project's setting points");
+         await using var connection = await _pool.DatabaseFor("reserved where the project's setting points").OpenConnectionAsync();
       });
    }
 

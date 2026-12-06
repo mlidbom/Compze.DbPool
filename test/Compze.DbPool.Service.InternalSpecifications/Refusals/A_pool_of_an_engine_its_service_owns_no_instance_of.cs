@@ -15,7 +15,7 @@ public class A_pool_of_an_engine_its_service_owns_no_instance_of : DbPoolService
    {
       await base.InitializeAsyncInternal();
       PointThePoolsAt(await StartAServiceOwningNoInstanceAsync());
-      _refusal = (await InvokingAsync(() => NewPool().ConnectionStringForAsync("reserved from a service owning no instance")).Must().ThrowAsync<Exception>()).Which.Message;
+      _refusal = (await InvokingAsync(() => NewPool().DatabaseFor("reserved from a service owning no instance").OpenConnectionAsync()).Must().ThrowAsync<Exception>()).Which.Message;
    }
 
    [PCT] public void the_reservation_is_refused_saying_that_the_service_owns_no_instance_of_the_engine() =>

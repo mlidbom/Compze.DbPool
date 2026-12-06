@@ -40,7 +40,7 @@ found the service, it waits 30 seconds for one that restarts.
 A pool and its service talk over TCP: a connection for each request, which carries the request and the service's answer,
 each a JSON message after its length. Each request names its protocol version, and a client and a service of different
 versions refuse each other, saying so: upgrade this package and the service together. The synchronous reservation, as a
-test's first `ConnectionStringFor`, needs no thread-pool thread at all: it connects, writes and reads with blocking sockets,
+test's first `OpenConnection`, needs no thread-pool thread at all: it connects, writes and reads with blocking sockets,
 whose own timeouts end a wait for a service that stops answering.
 
 ## License

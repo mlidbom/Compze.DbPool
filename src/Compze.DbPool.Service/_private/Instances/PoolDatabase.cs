@@ -6,7 +6,7 @@ namespace Compze.DbPool.Service._private.Instances;
 sealed class PoolDatabase
 {
    internal PoolDatabase(long id, string name, PoolDatabaseState state, DatabaseSetUp setUp, Guid? poolId, string? reservationName, DateTime? reservedAt, DateTime? reservedUntil,
-                         string? returnedBy = null)
+                         string? returnedBy = null, bool mayHaveSessionsHoldingLocks = true)
    {
       Id = id;
       Name = name;
@@ -17,6 +17,7 @@ sealed class PoolDatabase
       ReservedAt = reservedAt;
       ReservedUntil = reservedUntil;
       ReturnedBy = returnedBy;
+      MayHaveSessionsHoldingLocks = mayHaveSessionsHoldingLocks;
    }
 
    ///<summary>A database about to be created.</summary>
@@ -50,6 +51,11 @@ sealed class PoolDatabase
    /// locks in it.</summary>
    internal string? ReturnedBy { get; }
 
+   ///<summary>Whether a session may still hold locks in it, from its return until it is ready again: the service looks for such sessions, and<br/>
+   /// ends them, unless the pool that returned it reset or closed each of its sessions first. So may one taken back as the connection holding<br/>
+   /// its pool open ended, as its process may still use it, and one an earlier ownership left.</summary>
+   internal bool MayHaveSessionsHoldingLocks { get; }
+
    internal bool IsReservedFor(Guid poolId, string reservationName) => State == PoolDatabaseState.Reserved && PoolId == poolId && ReservationName == reservationName;
 
    internal bool ReservationHasEndedAt(DateTime now) => State == PoolDatabaseState.Reserved && ReservedUntil < now;
@@ -60,12 +66,13 @@ sealed class PoolDatabase
       return new PoolDatabase(Id, Name, PoolDatabaseState.Reserved, SetUp, pool.Id, reservationName, now, now + pool.ReservationLength);
    }
 
-   ///<summary>Returned by its pool, before its reservation ended: one set up with tables has its tables checked, an empty one needs a reset.</summary>
-   internal PoolDatabase Returned()
+   ///<summary>Returned by its pool, before its reservation ended: one set up with tables has its tables checked, an empty one needs a reset.<br/>
+   /// <paramref name="mayHaveSessionsHoldingLocks"/> unless its pool reset or closed each of its sessions before returning it.</summary>
+   internal PoolDatabase Returned(bool mayHaveSessionsHoldingLocks)
    {
       AssertIsIn(PoolDatabaseState.Reserved);
       var state = SetUp.Schema.IsNone ? PoolDatabaseState.NeedsReset : PoolDatabaseState.BeingChecked;
-      return new PoolDatabase(Id, Name, state, SetUp, poolId: null, reservationName: null, ReservedAt, reservedUntil: null, returnedBy: ReservationName);
+      return new PoolDatabase(Id, Name, state, SetUp, poolId: null, reservationName: null, ReservedAt, reservedUntil: null, returnedBy: ReservationName, mayHaveSessionsHoldingLocks);
    }
 
    ///<summary>Checked as its pool returned it, and found with the tables it was set up with: emptying it of its rows makes it ready again.</summary>
@@ -77,14 +84,14 @@ sealed class PoolDatabase
    PoolDatabase Checked(PoolDatabaseState state)
    {
       AssertIsIn(PoolDatabaseState.BeingChecked);
-      return new PoolDatabase(Id, Name, state, SetUp, poolId: null, reservationName: null, ReservedAt, reservedUntil: null, ReturnedBy);
+      return new PoolDatabase(Id, Name, state, SetUp, poolId: null, reservationName: null, ReservedAt, reservedUntil: null, ReturnedBy, MayHaveSessionsHoldingLocks);
    }
 
    ///<summary>Being reset or emptied, as it needs, or set up for a reservation, as a <see cref="PoolDatabaseState.Ready"/> database is.</summary>
    internal PoolDatabase BeingPrepared()
    {
       AssertIsIn(PoolDatabaseState.NeedsReset, PoolDatabaseState.NeedsEmptying, PoolDatabaseState.Ready);
-      return new PoolDatabase(Id, Name, PoolDatabaseState.Preparing, SetUp, poolId: null, reservationName: null, ReservedAt, reservedUntil: null, ReturnedBy);
+      return new PoolDatabase(Id, Name, PoolDatabaseState.Preparing, SetUp, poolId: null, reservationName: null, ReservedAt, reservedUntil: null, ReturnedBy, MayHaveSessionsHoldingLocks);
    }
 
    ///<summary>Ready to lend, with the tables of <paramref name="setUp"/>, empty.</summary>

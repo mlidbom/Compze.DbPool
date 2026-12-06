@@ -15,9 +15,9 @@ public class A_database_its_pool_returned : DbPoolServiceSpecification
    protected override async Task InitializeAsyncInternal()
    {
       await base.InitializeAsyncInternal();
-      _returned = await NewPool().ConnectionStringForAsync("returned");
+      _returned = await ConnectionStringOfTheDatabaseLentAsync(NewPool(), "returned");
       await ReturnThePoolsAsync();
-      _reservedNext = await NewPool().ConnectionStringForAsync("reserved next");
+      _reservedNext = await ConnectionStringOfTheDatabaseLentAsync(NewPool(), "reserved next");
       _sessionsOfTheServiceConnectedToIt = await Instance.NumberOfTheServicesSessionsConnectedToAsync(Instance.DatabaseNamed(_reservedNext));
    }
 

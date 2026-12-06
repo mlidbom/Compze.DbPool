@@ -55,6 +55,9 @@ sealed class Ownership : IAsyncDisposable
 
    internal IReadOnlyList<PoolDatabase> DatabasesReservedFor(Pool pool) => [..Databases.Where(it => it.State == PoolDatabaseState.Reserved && it.PoolId == pool.Id)];
 
+   ///<summary>The databases reserved for <paramref name="pool"/> that a pool still open joined: see <see cref="Pool.Join"/>.</summary>
+   internal IReadOnlyList<PoolDatabase> JoinedDatabasesReservedFor(Pool pool) => [..DatabasesReservedFor(pool).Where(database => Pools.Any(it => it.HasJoined(database)))];
+
    ///<summary>A ready database set up with <paramref name="schema"/>, the one reserved last, whose files and the server's caches are most likely<br/>
    /// warm.</summary>
    internal PoolDatabase? ReadyDatabaseSetUpWith(Schema schema) => ReadyDatabaseReservedLast(Databases.Where(it => it.SetUp.Schema.IsTheSameAs(schema)));

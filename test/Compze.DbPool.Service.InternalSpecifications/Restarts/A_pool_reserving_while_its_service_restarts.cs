@@ -13,10 +13,10 @@ public class A_pool_reserving_while_its_service_restarts : DbPoolServiceSpecific
    protected override async Task InitializeAsyncInternal()
    {
       await base.InitializeAsyncInternal();
-      await NewPool().ConnectionStringForAsync("reserved as the process finds the service");
+      await ConnectionStringOfTheDatabaseLentAsync(NewPool(), "reserved as the process finds the service");
       await ReturnThePoolsAsync();
       await StopTheServiceAsync();
-      var reservation = NewPool().ConnectionStringForAsync("reserved while the service restarts");
+      var reservation = ConnectionStringOfTheDatabaseLentAsync(NewPool(), "reserved while the service restarts");
       await Task.Delay(TimeSpan.FromSeconds(3));
       await StartTheServiceAsync();
       _reserved = Instance.DatabaseNamed(await reservation.WaitAsync(TimeSpan.FromSeconds(30)));

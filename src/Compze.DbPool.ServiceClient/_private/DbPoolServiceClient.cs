@@ -17,7 +17,7 @@ namespace Compze.DbPool.ServiceClient._private;
 /// again until the service has been unreachable for <see cref="PatienceWithAnUnreachableService"/>: making a request twice has the effect<br/>
 /// of making it once.</remarks>
 ///<remarks>The synchronous <see cref="Exchange{TAnswer}"/> needs no thread-pool thread, as a pool's reservations are synchronous, as<br/>
-/// <see cref="IDbPool.ConnectionStringFor"/> is, and a test's first may be made while the other tests keep every thread-pool<br/>
+/// <see cref="IReservedDatabase.OpenConnection"/> is, and a test's first may be made while the other tests keep every thread-pool<br/>
 /// thread busy: it connects with <see cref="BlockingConnect"/>, and reads and writes the blocking socket, whose own timeouts end a wait for<br/>
 /// the service. A request is no part of a transaction of its caller's, such as the one a test's first reservation may run in: the<br/>
 /// connection enlists in none.</remarks>

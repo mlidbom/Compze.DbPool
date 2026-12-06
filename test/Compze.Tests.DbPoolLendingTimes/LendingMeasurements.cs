@@ -82,12 +82,13 @@ sealed class LendingMeasurements
       }
    }
 
-   ///<summary>Reserves a database for <paramref name="reservationName"/> and writes to it: a connection opened and a table created, timed by<br/>
-   /// <paramref name="write"/> when given, as a test's first use of its database.</summary>
-   void ReserveAndWrite(IDbPool pool, string reservationName, Durations reservation, Durations? write = null)
+   ///<summary>Reserves a database for <paramref name="reservationName"/>, as the first connection to it opens, timed by <paramref name="reservation"/>,<br/>
+   /// and writes to it: a table created, timed by <paramref name="write"/> when given, as a test's first use of its database. Since DbPool<br/>
+   /// 0.22.0-alpha a reservation includes opening the connection, a login to the server, which before was part of the write.</summary>
+   static void ReserveAndWrite(IDbPool pool, string reservationName, Durations reservation, Durations? write = null)
    {
-      var connectionString = reservation.Time(() => pool.ConnectionStringFor(reservationName));
-      if(write is null) _engine.WriteTo(connectionString);
-      else write.Time(() => _engine.WriteTo(connectionString));
+      using var connection = reservation.Time(() => pool.DatabaseFor(reservationName).OpenConnection());
+      if(write is null) MeasuredEngine.WriteTo(connection);
+      else write.Time(() => MeasuredEngine.WriteTo(connection));
    }
 }

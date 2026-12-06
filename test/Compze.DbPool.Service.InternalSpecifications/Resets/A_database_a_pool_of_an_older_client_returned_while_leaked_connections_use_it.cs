@@ -3,11 +3,11 @@ using Compze.DbPool.Tests.Infrastructure.XUnit;
 
 namespace Compze.DbPool.Service.InternalSpecifications.Resets;
 
-///<summary>A pool returns its database while connections that outlived the pool, as a test's leaked ones may, still use it: one holds a lock on<br/>
-/// a table in it, in a transaction left open, one holds a lock it took, as Compze's process locks are taken, and one sits idle. The service<br/>
-/// ends the sessions of the two that hold locks, whose locks would keep its reset of the database waiting, and leaves the idle one alone. The<br/>
-/// service may create one database, so the next pool that reserves waits for the reset.</summary>
-public class A_database_returned_while_leaked_connections_use_it : DbPoolServiceSpecification
+///<summary>A pool of an older client, which handed out connection strings, returns its database while connections that outlived the pool, as a<br/>
+/// test's leaked ones may, still use it: one holds a lock on a table in it, in a transaction left open, one holds a lock it took, as Compze's<br/>
+/// process locks are taken, and one sits idle. The service ends the sessions of the two that hold locks, whose locks would keep its reset of<br/>
+/// the database waiting, and leaves the idle one alone. The service may create one database, so the next pool that reserves waits for the reset.</summary>
+public class A_database_a_pool_of_an_older_client_returned_while_leaked_connections_use_it : DbPoolServiceSpecification
 {
    const string Table = "locked_by_a_leaked_connection";
    static readonly TimeSpan PatienceWithTheEndOfASession = TimeSpan.FromSeconds(10);
@@ -21,14 +21,14 @@ public class A_database_returned_while_leaked_connections_use_it : DbPoolService
    protected override async Task InitializeAsyncInternal()
    {
       await base.InitializeAsyncInternal();
-      var holder = NewPool();
+      var holder = NewPoolOfAnOlderClient();
       _returned = await holder.ConnectionStringForAsync("returned while leaked connections use it");
       await Instance.CreateTableAsync(_returned, Table);
       _holdingALockOnATable = await Instance.OpenTransactionHoldingALockOnAsync(_returned, Table);
       _holdingALockItTook = await Instance.ConnectionHoldingALockItTookInAsync(_returned);
       _idle = await Instance.IdleConnectionToAsync(_returned);
-      holder.Dispose();
-      _reservedNext = await NewPool().ConnectionStringForAsync("reserved next");
+      await holder.ReturnAsync();
+      _reservedNext = await ConnectionStringOfTheDatabaseLentAsync(NewPool(), "reserved next");
    }
 
    protected override async Task DisposeAsyncInternal()

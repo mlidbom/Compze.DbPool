@@ -24,11 +24,13 @@ public class A_database_whose_borrower_left_its_connection_in_the_drivers_pool :
    protected override async Task InitializeAsyncInternal()
    {
       await base.InitializeAsyncInternal();
-      _returned = await NewPool().ConnectionStringForAsync("the first borrower's");
-      _firstBorrowersSession = await Instance.SessionOfAConnectionFromTheDriversPoolAsync(_returned, [TheSqlInstance.StatementCreating(Table), ..TheFirstBorrowersOtherStatements]);
+      var first = NewPool();
+      _returned = await ConnectionStringOfTheDatabaseLentAsync(first, "the first borrower's");
+      _firstBorrowersSession = await Instance.SessionOfAConnectionFromTheDriversPoolAsync(first.DatabaseFor("the first borrower's"), [TheSqlInstance.StatementCreating(Table), ..TheFirstBorrowersOtherStatements]);
       await ReturnThePoolsAsync();
-      _reservedNext = await NewPool().ConnectionStringForAsync("the next borrower's");
-      _nextBorrowersSession = await Instance.SessionOfAConnectionFromTheDriversPoolAsync(_reservedNext);
+      var next = NewPool();
+      _reservedNext = await ConnectionStringOfTheDatabaseLentAsync(next, "the next borrower's");
+      _nextBorrowersSession = await Instance.SessionOfAConnectionFromTheDriversPoolAsync(next.DatabaseFor("the next borrower's"));
    }
 
    [PCT] public void the_next_pool_that_reserves_is_lent_the_returned_database() =>

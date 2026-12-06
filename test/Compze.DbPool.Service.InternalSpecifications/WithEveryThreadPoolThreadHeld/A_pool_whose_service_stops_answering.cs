@@ -28,7 +28,7 @@ public class A_pool_whose_service_stops_answering : DbPoolServiceSpecification
       _service = await ServiceAsAChildProcess.StartAsync(PoolName, Instance.ConfigurationFileOwningOnlyThis());
       _proxy = new AProxyInFrontOfTheService(_service.Address);
       PointThePoolsAt(_proxy.Address);
-      await NewPool().ConnectionStringForAsync("reserved as the process finds the service");
+      await ConnectionStringOfTheDatabaseLentAsync(NewPool(), "reserved as the process finds the service");
       await _proxy.StopsAnsweringAsync();
    }
 
@@ -55,7 +55,7 @@ public class A_pool_whose_service_stops_answering : DbPoolServiceSpecification
       {
          try
          {
-            pool.ConnectionStringFor("reserved once the service stopped answering");
+            ConnectionStringOfTheDatabaseLent(pool, "reserved once the service stopped answering");
             return new ReservationEnded("It was given a database.", stopwatch.Elapsed);
          }
 #pragma warning disable CA1031 // What the reservation threw is what the specification asserts on.

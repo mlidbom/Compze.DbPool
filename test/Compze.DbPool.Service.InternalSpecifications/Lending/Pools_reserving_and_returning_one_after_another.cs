@@ -16,7 +16,7 @@ public class Pools_reserving_and_returning_one_after_another : DbPoolServiceSpec
       await base.InitializeAsyncInternal();
       for(var round = 0; round < Pools; round++)
       {
-         await NewPool().ConnectionStringForAsync("reserved and returned");
+         await ConnectionStringOfTheDatabaseLentAsync(NewPool(), "reserved and returned");
          await ReturnThePoolsAsync();
       }
    }

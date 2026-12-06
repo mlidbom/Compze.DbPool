@@ -33,7 +33,7 @@ public abstract class A_pool_whose_answers_from_the_service_are_lost : DbPoolSer
       _proxy = new AProxyInFrontOfTheService(ServiceAddress);
       PointThePoolsAt(_proxy.Address);
       var findingTheService = NewPool();
-      _returnedBeforehand = Instance.DatabaseNamed(await findingTheService.ConnectionStringForAsync("reserved as the process finds the service"));
+      _returnedBeforehand = Instance.DatabaseNamed(await ConnectionStringOfTheDatabaseLentAsync(findingTheService, "reserved as the process finds the service"));
       findingTheService.Dispose();
       _proxy.LosesEveryOtherAnswer();
       Reserved = Instance.DatabaseNamed(await ReserveAsync(NewPool(), "reserved while every other answer is lost"));
@@ -51,7 +51,7 @@ public abstract class A_pool_whose_answers_from_the_service_are_lost : DbPoolSer
       using var another = Instance.NewPool(TimeSpan.FromMinutes(2));
       try
       {
-         await another.ConnectionStringForAsync("reserved by another pool while the pool holds the only database");
+         await ConnectionStringOfTheDatabaseLentAsync(another, "reserved by another pool while the pool holds the only database");
          return "It was given a database.";
       }
 #pragma warning disable CA1031 // What the reservation threw is what the specification asserts on.
@@ -78,11 +78,11 @@ public abstract class A_pool_whose_answers_from_the_service_are_lost : DbPoolSer
 
    public class reserving_synchronously : A_pool_whose_answers_from_the_service_are_lost
    {
-      protected override Task<string> ReserveAsync(IDbPool pool, string reservationName) => Task.Run(() => pool.ConnectionStringFor(reservationName));
+      protected override Task<string> ReserveAsync(IDbPool pool, string reservationName) => Task.Run(() => ConnectionStringOfTheDatabaseLent(pool, reservationName));
    }
 
    public class reserving_asynchronously : A_pool_whose_answers_from_the_service_are_lost
    {
-      protected override Task<string> ReserveAsync(IDbPool pool, string reservationName) => pool.ConnectionStringForAsync(reservationName);
+      protected override Task<string> ReserveAsync(IDbPool pool, string reservationName) => ConnectionStringOfTheDatabaseLentAsync(pool, reservationName);
    }
 }

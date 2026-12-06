@@ -15,10 +15,10 @@ public class A_service_restarted_while_a_pool_holds_a_database : DbPoolServiceSp
    protected override async Task InitializeAsyncInternal()
    {
       await base.InitializeAsyncInternal();
-      _held = await NewPool().ConnectionStringForAsync("held through the restart");
+      _held = await ConnectionStringOfTheDatabaseLentAsync(NewPool(), "held through the restart");
       await Instance.CreateTableAsync(_held, Table);
       await RestartTheServiceAsync();
-      _reservedAfterTheRestart = await NewPool().ConnectionStringForAsync("reserved after the restart");
+      _reservedAfterTheRestart = await ConnectionStringOfTheDatabaseLentAsync(NewPool(), "reserved after the restart");
    }
 
    [PCT] public void a_pool_that_reserves_after_the_restart_is_given_the_held_database() =>

@@ -183,21 +183,23 @@ sealed partial class OwnedSqlInstance
    {
       readonly Guid _poolId;
       readonly TimeSpan _reservationLength;
+      readonly bool _returnsNoSessionHoldingLocks;
 
       ///<summary>The connection the request came over.</summary>
       readonly ConnectionOfARequest _heldOpenBy;
 
-      internal OpenPoolRequest(Guid poolId, TimeSpan reservationLength, ConnectionOfARequest heldOpenBy, DateTime deadline) : base(deadline)
+      internal OpenPoolRequest(Guid poolId, TimeSpan reservationLength, bool returnsNoSessionHoldingLocks, ConnectionOfARequest heldOpenBy, DateTime deadline) : base(deadline)
       {
          _poolId = poolId;
          _reservationLength = reservationLength;
+         _returnsNoSessionHoldingLocks = returnsNoSessionHoldingLocks;
          _heldOpenBy = heldOpenBy;
       }
 
       internal override bool TryServe(OwnedSqlInstance instance, Ownership ownership)
       {
          if(ownership.PoolWithId(_poolId) is {} openAlready) openAlready.HoldOpenBy(_heldOpenBy);
-         else ownership.Add(new Pool(_poolId, _reservationLength, _heldOpenBy));
+         else ownership.Add(new Pool(_poolId, _reservationLength, _returnsNoSessionHoldingLocks, _heldOpenBy));
          instance.TakeThePoolBackOnceItsConnectionEnds(_poolId, _heldOpenBy);
          instance._lendingTally.PoolsOpen(ownership.Pools);
          return Answered(PoolOpened.Opened());
@@ -259,12 +261,43 @@ sealed partial class OwnedSqlInstance
       public override string ToString() => $"the reservation '{_reservationName}' of the pool {_poolId}";
    }
 
+   ///<summary>A pool's request to join the database another pool, which shares it, holds for a reservation name: the database stays the other<br/>
+   /// pool's, whose return is refused while this one is open.</summary>
+   sealed class JoinRequest : Request<DatabaseReserved>
+   {
+      readonly Guid _poolId;
+      readonly Guid _sharingPoolId;
+      readonly string _reservationName;
+
+      internal JoinRequest(Guid poolId, Guid sharingPoolId, string reservationName, DateTime deadline) : base(deadline)
+      {
+         _poolId = poolId;
+         _sharingPoolId = sharingPoolId;
+         _reservationName = reservationName;
+      }
+
+      internal override bool TryServe(OwnedSqlInstance instance, Ownership ownership)
+      {
+         if(ownership.PoolWithId(_poolId) is not {} pool) return Answered(DatabaseReserved.Refused($"No pool with the id {_poolId} is open: it was returned, the connection that held it open ended, or this service never opened it."));
+         if(ownership.DatabaseReservedFor(_sharingPoolId, _reservationName) is not {} shared)
+            return Answered(DatabaseReserved.Refused($"The pool {_sharingPoolId} holds no database reserved for '{_reservationName}' that it shares: it returned it, its process ended, or it reserved it at another DbPool service."));
+         pool.Join(shared);
+         return Answered(DatabaseReserved.Reserved(shared.Name, instance._instance.ConnectionStringFor(shared.Name)));
+      }
+
+      protected override DatabaseReserved RefusalSaying(string why) => DatabaseReserved.Refused(why);
+
+      public override string ToString() => $"the joining of the reservation '{_reservationName}' of the pool {_sharingPoolId} by the pool {_poolId}";
+   }
+
    ///<summary>A pool's return of all its databases: each whose reservation hasn't ended is taken back, each whose has is retired, and the pool<br/>
    /// is forgotten, so that nothing reserves under its id again. Returning a pool the service doesn't know, as one returned before, changes<br/>
    /// nothing.</summary>
    ///<remarks>A database set up with tables must come back with them, as they were set up: the answer waits for the check of each such database,<br/>
    /// and refuses the return, naming the changes, when a test changed them. That test broke the contract of the schema its pool declared, and<br/>
    /// a reset would leave its test project slower than it could be with no one knowing why. The service resets such a database to no tables.</remarks>
+   ///<remarks>The return of a database that another pool joined, and that pool is still open, is refused too, once the database is taken back:<br/>
+   /// that pool's process may still use it, so its sessions may hold locks in it, and the service looks for them.</remarks>
    sealed class ReturnRequest : Request<PoolReturned>
    {
       readonly Guid _poolId;
@@ -275,14 +308,20 @@ sealed partial class OwnedSqlInstance
       /// answer waits for the check.</summary>
       internal bool WaitsForTheCheck { get; private set; }
 
+      ///<summary>Why the return is refused as other pools that joined its databases are still open, or null when none is.</summary>
+      string? _whyRefusedForThePoolsThatJoined;
+
       internal override bool TryServe(OwnedSqlInstance instance, Ownership ownership)
       {
          if(WaitsForTheCheck) return false;
          if(ownership.PoolWithId(_poolId) is not {} pool) return Answered(PoolReturned.Accepted());
-         var setUpWithTables = instance.TakeBack(pool, ownership);
-         if(setUpWithTables.Count == 0) return Answered(PoolReturned.Accepted());
+         var stillJoined = ownership.JoinedDatabasesReservedFor(pool);
+         if(stillJoined.Count != 0) _whyRefusedForThePoolsThatJoined = WhyStillJoinedDatabasesAreRefused(stillJoined);
+         var sessionsMayHoldLocksInThem = !pool.ReturnsNoSessionHoldingLocks || stillJoined.Count != 0;
+         var setUpWithTables = instance.TakeBack(pool, ownership, itsSessionsMayHoldLocks: sessionsMayHoldLocksInThem);
+         if(setUpWithTables.Count == 0) return Answered(AcceptedUnlessJoined());
          WaitsForTheCheck = true;
-         instance.StartChecking(this, setUpWithTables, ownership);
+         instance.StartChecking(this, setUpWithTables, ownership, theirSessionsMayHoldLocks: sessionsMayHoldLocksInThem);
          return false;
       }
 
@@ -290,12 +329,21 @@ sealed partial class OwnedSqlInstance
       internal void AnswerWith(IReadOnlyList<TablesOfAReturnedDatabase> databases)
       {
          var changed = databases.Where(it => !it.AreAsSetUp).ToList();
-         Answered(changed.Count == 0 ? PoolReturned.Accepted() : PoolReturned.Refused(WhyChangedTablesAreRefused(changed)));
+         Answered(changed.Count == 0 ? AcceptedUnlessJoined() : RefusedAlsoForThePoolsThatJoined(WhyChangedTablesAreRefused(changed)));
       }
 
       ///<summary>Accepts the return with no check of the tables: the check failed, which the service logged, or the ownership it was under was lost,<br/>
       /// and the ownership taken since resets every database it found.</summary>
-      internal void AcceptUnchecked() => Answered(PoolReturned.Accepted());
+      internal void AcceptUnchecked() => Answered(AcceptedUnlessJoined());
+
+      PoolReturned AcceptedUnlessJoined() => _whyRefusedForThePoolsThatJoined is {} why ? PoolReturned.Refused(why) : PoolReturned.Accepted();
+
+      ///<summary>Refused, saying <paramref name="why"/>, and why it is refused for the pools that joined its databases, if it is.</summary>
+      PoolReturned RefusedAlsoForThePoolsThatJoined(string why) =>
+         PoolReturned.Refused(_whyRefusedForThePoolsThatJoined is {} alsoWhy ? $"{why} {alsoWhy}" : why);
+
+      static string WhyStillJoinedDatabasesAreRefused(IReadOnlyList<PoolDatabase> stillJoined) =>
+         $"The DbPool service took back {string.Join(", ", stillJoined)}, which the pool shared, while a pool of another process that joined it was still open: dispose the pool that joins a reservation before the pool that shared it, as its process may still use the database.";
 
       static string WhyChangedTablesAreRefused(IReadOnlyList<TablesOfAReturnedDatabase> changed) =>
          $"A test changed the tables the service set up, as its pool declared them, in {string.Join(", and in ", changed)}. A database lent with its tables must come back with them, empty or not, and the service reset these to no tables. A test that changes the tables of its database needs a pool that leaves the schemas to the databases' users: TestDatabaseSchemas.CreatedByTheirUsers.";

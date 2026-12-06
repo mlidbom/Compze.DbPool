@@ -8,6 +8,7 @@
     <InternalsVisibleTo Include="Compze.DbPool.MySql" />
     <InternalsVisibleTo Include="Compze.DbPool.PostgreSql" />
     <InternalsVisibleTo Include="Compze.DbPool.Service" />
+    <InternalsVisibleTo Include="Compze.DbPool.Service.InternalSpecifications" />
   </ItemGroup>
   <ItemGroup>
     <None Include="buildTransitive/Compze.DbPool.ServiceClient.targets" Pack="true" PackagePath="buildTransitive/" />
