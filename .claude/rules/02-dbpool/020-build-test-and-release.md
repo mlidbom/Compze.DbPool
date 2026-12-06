@@ -20,6 +20,9 @@ dotnet test Compze.DbPool.slnx --no-build
 - `C-Start-DbPoolService`, `C-Stop-DbPoolService`: a service from this checkout's build, beside the installed one.
 - `C-Remove-DbPoolDatabases -PoolName <pool>`, or `C-Stop-DbPoolService -DropItsDatabases`: drops the databases a service
   of a pool of its own, as for a measurement, leaves on the SQL instances.
+- `C-Measure-SqlServerCost { <command> } -Session <session>`: what a command, such as a test run, costs a SQL Server
+  instance: its run time, the instance's logins, `sqlservr`'s processor time on the session's machine, and the service's
+  looks for sessions holding locks.
 - `C-Update-InstalledDbPoolService -Version <version>`: upgrades the installed service of a machine to a released version.
   `-Session` upgrades another machine's, through a remoting session the caller opens: threadripper's as
   `-Session (New-SessionOnThreadripper)`, from `~/.claude/src/Threadripper.psm1`.
