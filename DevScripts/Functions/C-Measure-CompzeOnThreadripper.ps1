@@ -41,6 +41,11 @@ function C-Measure-CompzeOnThreadripper {
     without one), $combination and $round set: such as starting a DbPool service of the variant's own for the checkout's tests,
     built for 127.0.0.1:<port>, as a measurement of a change to the service needs. Not measured.
 
+    .PARAMETER AfterAllMeasurements
+    PowerShell run on threadripper once the measurements have ended, however they ended: such as stopping the service that
+    -BeforeEachMeasurement started. The run on threadripper ends only once every process it started has: a service left
+    running keeps it, and threadripper's turn, until it is cancelled.
+
     .PARAMETER CompzeWorktrees
     The folder of the Compze worktrees here.
 
@@ -56,6 +61,7 @@ function C-Measure-CompzeOnThreadripper {
         [string[]] $Combinations = @('PgSql:Microsoft:NamedPipes', 'MySql:Microsoft:NamedPipes'),
         [ValidateRange(1, 10)] [int] $Rounds = 1,
         [string] $BeforeEachMeasurement = '',
+        [string] $AfterAllMeasurements = '',
         [string] $CompzeWorktrees = 'C:\Dev\Compze.worktrees'
     )
 
@@ -63,6 +69,7 @@ function C-Measure-CompzeOnThreadripper {
     $checkoutList = ($Checkouts | ForEach-Object { "'$_'" }) -join ', '
     $command = @"
 `$folderOfTheCheckouts = Split-Path (Get-Location).Path
+try {
 foreach (`$round in 1..$Rounds) { foreach (`$combination in $combinationList) { foreach (`$measured in $checkoutList) {
    `$name, `$variant = `$measured -split '#', 2
    `$variant = [string]`$variant
@@ -77,6 +84,10 @@ $BeforeEachMeasurement
    }
    catch { Write-Host "FAILED: `$measured `$combination, round `${round}: `$_" }
 } } }
+}
+finally {
+$AfterAllMeasurements
+}
 "@
     & pwsh -NoProfile -File (Join-Path $env:USERPROFILE '.claude/src/run-on-threadripper.ps1') -Checkout (Join-Path $CompzeWorktrees ($Checkouts[0] -split '#')[0]) -Command $command -Alone
     if ($LASTEXITCODE -ne 0) { throw "The measurement on threadripper failed (exit $LASTEXITCODE)." }
