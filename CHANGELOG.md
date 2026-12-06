@@ -10,6 +10,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.21.0-alpha] - 2026-12-06
+
 - **Compze.DbPool.MicrosoftSql: a process keeps its idle connections to the 16 SQL Server databases it returned last,** so
   that its next borrower of one reuses them rather than logging in anew: a password login to SQL Server 2025 costs the
   server about 200 ms of processor time. A pool that returns a database no longer closes the process's connections to it;
