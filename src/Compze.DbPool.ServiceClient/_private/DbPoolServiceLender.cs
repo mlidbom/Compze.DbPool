@@ -78,9 +78,14 @@ sealed class DbPoolServiceLender<TConnection> : IDatabaseLender<TConnection> whe
    }
 
    ///<summary>The database the service's answer <paramref name="reserved"/> lends, connected to with the connection string a borrower gets:<br/>
-   /// <see cref="Driver{TConnection}.ConnectionStringOfABorrower"/>.</summary>
-   DatabaseLentByTheService<TConnection> DatabaseLentBy(DatabaseReserved reserved) =>
-      new(reserved.DatabaseName, _driverPools.Driver.ConnectionStringOfABorrower(reserved.ConnectionString), _driverPools);
+   /// <see cref="Driver{TConnection}.ConnectionStringOfABorrower"/>. The idle connections the process kept to it are its borrower's now: see<br/>
+   /// <see cref="DriverPoolsOfLentDatabases{TConnection}.Lent"/>.</summary>
+   DatabaseLentByTheService<TConnection> DatabaseLentBy(DatabaseReserved reserved)
+   {
+      var connectionString = _driverPools.Driver.ConnectionStringOfABorrower(reserved.ConnectionString);
+      _driverPools.Lent(connectionString);
+      return new DatabaseLentByTheService<TConnection>(reserved.DatabaseName, connectionString, _driverPools);
+   }
 
    ///<summary>The request that opens the pool at the service under <paramref name="poolId"/>, which returns no session holding locks: it closes<br/>
    /// each connection it opened, and has the server reset each session the driver keeps, before it returns a database.</summary>

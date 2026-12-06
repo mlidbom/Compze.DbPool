@@ -22,7 +22,6 @@ sealed class DatabaseLentByTheService<TConnection> : LentDatabase<TConnection> w
    {
       _connectionString = connectionString;
       _driverPools = driverPools;
-      _driverPools.Lent(connectionString);
    }
 
    internal override TConnection NewConnection(ConnectionSettings settings) => _driverPools.Driver.NewConnection(ConnectionStringWith(settings));

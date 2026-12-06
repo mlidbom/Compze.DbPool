@@ -43,8 +43,17 @@ sealed partial class DriverPoolsOfLentDatabases<TConnection> where TConnection :
    }
 
    ///<summary>A pool of the process was lent the database of <paramref name="databasesConnectionString"/>: the idle connections the process kept<br/>
-   /// to it, if any, are its borrower's to use now, and stay open.</summary>
-   internal void Lent(string databasesConnectionString) => _databases.Locked(it => it.Lent(databasesConnectionString));
+   /// to it, if any, are its borrower's to use now, and stay open, once the driver has checked them: the server may have ended a session<br/>
+   /// meanwhile, as an administrator, or another process's borrower of the database, may. See<br/>
+   /// <see cref="Driver{TConnection}.SessionsLeftOnceThoseKeptAreChecked"/>.</summary>
+   internal void Lent(string databasesConnectionString)
+   {
+      foreach(var (connectionString, kept) in _databases.Locked(it => it.Lent(databasesConnectionString)))
+      {
+         var left = Driver.SessionsLeftOnceThoseKeptAreChecked(connectionString, kept);
+         _databases.Locked(it => it.Of(databasesConnectionString).DriverPoolFor(connectionString).Reset(left));
+      }
+   }
 
    ///<summary><paramref name="connection"/> to the database of <paramref name="databasesConnectionString"/>, with the connection string<br/>
    /// <paramref name="connectionString"/>, has opened: its session, if pooled, is reset before the database is returned.</summary>
@@ -103,7 +112,7 @@ sealed partial class DriverPoolsOfLentDatabases<TConnection> where TConnection :
             var session = Driver.SessionOf(connection);
             held.Add((connection, session));
             mayBeInThePool.Add(session);
-            if(toReset.Remove(session) && !TryToResetTheSessionOf(connection)) mayBeInThePool.Remove(session);
+            if(toReset.Remove(session) && !Driver<TConnection>.TryToResetTheSessionOf(connection)) mayBeInThePool.Remove(session);
          }
 
          return toReset.Count == 0
@@ -113,24 +122,6 @@ sealed partial class DriverPoolsOfLentDatabases<TConnection> where TConnection :
       finally
       {
          held.ForEach(it => it.Connection.Dispose());
-      }
-   }
-
-   ///<summary>Runs a statement on <paramref name="connection"/>, which the driver sends the reset of its session with: false when the session had<br/>
-   /// ended, as one the server ended while it sat idle in the driver's pool, which Npgsql hands out as it is: the statement fails, and the<br/>
-   /// driver closes the connection.</summary>
-   static bool TryToResetTheSessionOf(TConnection connection)
-   {
-      using var command = connection.CreateCommand();
-      command.CommandText = "SELECT 1";
-      try
-      {
-         command.ExecuteScalar();
-         return true;
-      }
-      catch(DbException) when(connection.State != ConnectionState.Open)
-      {
-         return false;
       }
    }
 }

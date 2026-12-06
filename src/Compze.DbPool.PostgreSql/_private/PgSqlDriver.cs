@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Transactions;
 using Compze.DbPool.ServiceClient._internal;
 using Npgsql;
 
@@ -26,6 +27,35 @@ sealed class PgSqlDriver : Driver<NpgsqlConnection>
    internal override NpgsqlConnection NewConnection(string connectionString) => new(connectionString);
 
    internal override string SessionOf(NpgsqlConnection openConnection) => openConnection.ProcessID.ToString(CultureInfo.InvariantCulture);
+
+   ///<summary>Npgsql hands out a session the server ended as it is, whose first statement then fails: so each session kept is checked with a<br/>
+   /// statement, holding each connection, until each has been handed out. Npgsql hands out its idle sessions before it opens a new one, and<br/>
+   /// clears its pool as a statement fails for its session having ended: so the check stops at a new session, and at an ended one.</summary>
+   ///<remarks>Outside any ambient transaction, which would have Npgsql give it sessions of the transaction's own.</remarks>
+   internal override IReadOnlySet<string> SessionsLeftOnceThoseKeptAreChecked(string connectionString, IReadOnlySet<string> kept)
+   {
+      using var noAmbientTransaction = new TransactionScope(TransactionScopeOption.Suppress);
+      var toCheck = kept.ToHashSet();
+      var held = new List<(NpgsqlConnection Connection, string Session)>();
+      try
+      {
+         while(toCheck.Count > 0)
+         {
+            var connection = NewConnection(connectionString);
+            connection.Open();
+            var session = SessionOf(connection);
+            held.Add((connection, session));
+            if(!toCheck.Remove(session)) break; //A new session: Npgsql had no idle one left.
+            if(!TryToResetTheSessionOf(connection)) return new HashSet<string>(); //It had ended, and Npgsql cleared its pool.
+         }
+
+         return held.Select(it => it.Session).ToHashSet();
+      }
+      finally
+      {
+         held.ForEach(it => it.Connection.Dispose());
+      }
+   }
 
    internal override void ClearPool(string connectionString)
    {

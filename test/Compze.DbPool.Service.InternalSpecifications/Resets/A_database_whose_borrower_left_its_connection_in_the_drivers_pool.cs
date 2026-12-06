@@ -21,6 +21,9 @@ public class A_database_whose_borrower_left_its_connection_in_the_drivers_pool :
    ///<summary>What the first borrower runs on its connection besides creating <see cref="Table"/>.</summary>
    protected virtual IReadOnlyList<string> TheFirstBorrowersOtherStatements => [];
 
+   ///<summary>What happens once the first pool has returned the database, before the next pool reserves.</summary>
+   protected virtual Task OnceTheFirstPoolReturnedTheDatabaseAsync() => Task.CompletedTask;
+
    protected override async Task InitializeAsyncInternal()
    {
       await base.InitializeAsyncInternal();
@@ -28,6 +31,7 @@ public class A_database_whose_borrower_left_its_connection_in_the_drivers_pool :
       _returned = await ConnectionStringOfTheDatabaseLentAsync(first, "the first borrower's");
       _firstBorrowersSession = await Instance.SessionOfAConnectionFromTheDriversPoolAsync(first.DatabaseFor("the first borrower's"), [TheSqlInstance.StatementCreating(Table), ..TheFirstBorrowersOtherStatements]);
       await ReturnThePoolsAsync();
+      await OnceTheFirstPoolReturnedTheDatabaseAsync();
       var next = NewPool();
       _reservedNext = await ConnectionStringOfTheDatabaseLentAsync(next, "the next borrower's");
       _nextBorrowersSession = await Instance.SessionOfAConnectionFromTheDriversPoolAsync(next.DatabaseFor("the next borrower's"));
@@ -40,6 +44,27 @@ public class A_database_whose_borrower_left_its_connection_in_the_drivers_pool :
 
    [PCT] public void the_next_borrowers_connection_is_the_first_borrowers() =>
       new { First = _firstBorrowersSession.Identity, Next = _nextBorrowersSession.Identity }.Must().Satisfy(it => it.First == it.Next);
+
+   ///<summary>The server ends the first borrower's session, which the process keeps, before the next pool reserves, as an administrator may, or<br/>
+   /// another process's borrower of the database that ends every session in it: the process checks the sessions it kept as it is lent the<br/>
+   /// database again, as Npgsql would hand the ended one out as it is, and its first statement would fail.</summary>
+   public class whose_session_the_server_ended_before_the_next_pool_reserved : A_database_whose_borrower_left_its_connection_in_the_drivers_pool
+   {
+      bool _endedWithinTenSeconds;
+
+      protected override async Task OnceTheFirstPoolReturnedTheDatabaseAsync()
+      {
+         await Instance.EndAsync(_firstBorrowersSession);
+         _endedWithinTenSeconds = await Instance.HasEndedWithinAsync(_firstBorrowersSession, TimeSpan.FromSeconds(10));
+      }
+
+      [PCT] public void the_next_pool_that_reserves_is_lent_the_returned_database_too() =>
+         new { Next = Instance.DatabaseNamed(_reservedNext), Returned = Instance.DatabaseNamed(_returned), EndedWithinTenSeconds = _endedWithinTenSeconds }
+           .Must().Satisfy(it => it.Next == it.Returned && it.EndedWithinTenSeconds);
+
+      [PCT] public void the_next_borrowers_connection_is_a_new_one_that_runs_statements() =>
+         new { First = _firstBorrowersSession.Identity, Next = _nextBorrowersSession.Identity }.Must().Satisfy(it => it.First != it.Next);
+   }
 
    ///<summary>Turning read-committed snapshot isolation back on, as the service's reset of a SQL Server database does, needs the database to<br/>
    /// itself: it ends the first borrower's idle connection, which the process kept, and the driver gives the next borrower a new one.</summary>

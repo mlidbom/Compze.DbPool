@@ -18,10 +18,13 @@ partial class DriverPoolsOfLentDatabases<TConnection>
          return database;
       }
 
-      internal void Lent(string databasesConnectionString)
+      ///<summary>The database was lent to a pool of the process: returns the sessions the process kept of each of its driver pools, when it was<br/>
+      /// among the databases kept.</summary>
+      internal IReadOnlyList<(string ConnectionString, IReadOnlySet<string> Kept)> Lent(string databasesConnectionString)
       {
-         _keptConnectedTo.Remove(databasesConnectionString);
-         Of(databasesConnectionString);
+         var wasKept = _keptConnectedTo.Remove(databasesConnectionString);
+         var database = Of(databasesConnectionString);
+         return wasKept ? database.SessionsKept() : [];
       }
 
       ///<summary>Keeps the database returned last, pushing out those returned before the last <paramref name="kept"/>: returns the connection<br/>
