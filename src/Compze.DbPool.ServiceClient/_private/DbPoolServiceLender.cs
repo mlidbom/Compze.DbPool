@@ -19,15 +19,21 @@ sealed class DbPoolServiceLender : IDatabaseLender
    readonly DbPoolServiceClient _service;
    readonly SqlEngine _engine;
    readonly TimeSpan _reservationLength;
-   readonly Action<string> _clearDriverPools;
+   readonly DriverPoolsOfLentDatabases _driverPools;
+
+   ///<summary>The pool's creator's, which closes its own idle connections to a database the pool returned, if it has any.</summary>
+   readonly Action<string>? _closeIdleConnectionsOfThePoolsCreator;
+
    readonly IAwaitableThreadShared<PoolAtTheService> _pool = IAwaitableThreadShared.New(new PoolAtTheService());
 
-   internal DbPoolServiceLender(DbPoolServiceClient service, SqlEngine engine, TimeSpan reservationLength, Action<string> clearDriverPools)
+   internal DbPoolServiceLender(DbPoolServiceClient service, SqlEngine engine, TimeSpan reservationLength, DriverPoolsOfLentDatabases driverPools,
+                                Action<string>? closeIdleConnectionsOfThePoolsCreator)
    {
       _service = service;
       _engine = engine;
       _reservationLength = reservationLength;
-      _clearDriverPools = clearDriverPools;
+      _driverPools = driverPools;
+      _closeIdleConnectionsOfThePoolsCreator = closeIdleConnectionsOfThePoolsCreator;
    }
 
    ///<summary>Reserves a database for <paramref name="reservationName"/>, set up by the service with <paramref name="schema"/>.</summary>
@@ -46,8 +52,10 @@ sealed class DbPoolServiceLender : IDatabaseLender
 
    LentDatabase Lent(DatabaseReserved reserved, string reservationName)
    {
-      _pool.Update(it => it.Lent.Add(new DatabaseLent(reserved, reservationName)));
-      return new LentDatabase(reserved.DatabaseName, reserved.ConnectionString);
+      var lent = new DatabaseLent(reserved.DatabaseName, _driverPools.ConnectionStringOfABorrower(reserved.ConnectionString), reservationName);
+      _driverPools.Lent(lent.ConnectionString);
+      _pool.Update(it => it.Lent.Add(lent));
+      return new LentDatabase(reserved.DatabaseName, lent.ConnectionString);
    }
 
    ///<summary>The identity of this pool at the service, which the first call opens the pool under, while the others wait for it: a new one,<br/>
@@ -97,11 +105,7 @@ sealed class DbPoolServiceLender : IDatabaseLender
    {
       var (poolId, lent) = _pool.Read(it => (it.Id, it.Lent.ToList()));
       if(poolId is not {} id) return;
-      //todo: (compze-owner-rep, 2026-12-04) Keeping the process's connections to a returned database, for its next borrower in the
-      //   process to reuse (2bc7702a0 and 7e9c4ad16, reverted in f67b0d6b6), comes back as a change of its own: bounded so that database
-      //   servers at their default connection limits suffice, which CI's (100 on PostgreSQL, 151 on MySQL) did not, proven in CI first,
-      //   and with a specification that runs against a server at its default limit, or one set low on purpose, so it can't regress silently.
-      lent.ForEach(database => _clearDriverPools(database.ConnectionString));
+      lent.ForEach(database => _driverPools.Returning(database.ConnectionString, _closeIdleConnectionsOfThePoolsCreator));
       _service.Exchange(new ReturnPool(_engine, id), CancellationToken.None);
       var heldPastTheirReservations = lent.Where(database => database.HeldFor > _reservationLength).ToList();
       if(heldPastTheirReservations.Count != 0)
@@ -146,13 +150,14 @@ sealed class DbPoolServiceLender : IDatabaseLender
       readonly string _reservationName;
       readonly Stopwatch _heldFor = Stopwatch.StartNew();
 
-      internal DatabaseLent(DatabaseReserved reserved, string reservationName)
+      internal DatabaseLent(string databaseName, string connectionString, string reservationName)
       {
-         _databaseName = reserved.DatabaseName;
-         ConnectionString = reserved.ConnectionString;
+         _databaseName = databaseName;
+         ConnectionString = connectionString;
          _reservationName = reservationName;
       }
 
+      ///<summary>The connection string the pool's borrower got: <see cref="DriverPoolsOfLentDatabases.ConnectionStringOfABorrower"/>.</summary>
       internal string ConnectionString { get; }
       internal TimeSpan HeldFor => _heldFor.Elapsed;
       internal ReservationHeldPastItsEnd HeldPastItsEnd() => new(_databaseName, _reservationName, HeldFor);

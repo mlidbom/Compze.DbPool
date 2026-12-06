@@ -34,13 +34,16 @@ static class MsSqlDropAllObjects
 
                                           """;
 
+   ///<summary>Turns read-committed snapshot isolation on only when a borrower turned it off: the service creates each database with it on.<br/>
+   /// Changing it needs the database to itself, so the change ends every other session in it, such as the idle connections that a<br/>
+   /// process keeps to a database it returned: they would keep the change waiting. With it on already, nothing waits for them.</summary>
    const string SetReadCommittedSnapshotOnStatement = """
 
-                                                      declare @databaseName varchar(1000)
-                                                      select @databaseName = DB_NAME()
-                                                      declare @sql nvarchar(500)
-                                                      set @sql = 'ALTER DATABASE [' + @databaseName +  '] SET READ_COMMITTED_SNAPSHOT ON'
-                                                      exec sp_executesql @sql
+                                                      IF NOT EXISTS (SELECT 1 FROM sys.databases WHERE database_id = DB_ID() AND is_read_committed_snapshot_on = 1)
+                                                      BEGIN
+                                                         DECLARE @turnItOn nvarchar(max) = N'ALTER DATABASE ' + QUOTENAME(DB_NAME()) + N' SET READ_COMMITTED_SNAPSHOT ON WITH ROLLBACK IMMEDIATE';
+                                                         EXEC sp_executesql @turnItOn;
+                                                      END
                                                       """;
 
    internal const string AndSetReadCommittedSnapshotIsolationLevel = DropAllObjectsStatement + SetReadCommittedSnapshotOnStatement;

@@ -10,6 +10,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+- **Compze.DbPool.MicrosoftSql: a process keeps its idle connections to the 16 SQL Server databases it returned last,** so
+  that its next borrower of one reuses them rather than logging in anew: a password login to SQL Server 2025 costs the
+  server about 200 ms of processor time. A pool that returns a database no longer closes the process's connections to it;
+  the process closes them once it has returned 16 other databases since. SqlClient also closes a connection that has
+  been idle for 4 to 8 minutes. SQL Server's default limit of 32,767 connections leaves room for 16 databases' idle
+  connections in every process of a test run.
+- **Compze.DbPool.PostgreSql and Compze.DbPool.MySql: unchanged,** a pool that returns a database closes the process's
+  idle connections to it first: their servers' default limits of 100 and 151 connections leave no room for kept ones.
+- **Compze.DbPool.MicrosoftSql: the connection string a borrower gets never blocks its pool after a failed login**
+  (`Pool Blocking Period=Never Block`): SqlClient otherwise fails each opening of the pool, for 5 seconds up to a minute,
+  with the error of the login that failed, and the process's next borrower of the database would get it.
+- **Breaking: the parameter `beforeReturningEachDatabase` of `IDbPool.MsSql()`, `IDbPool.PgSql()` and `IDbPool.MySql()`
+  is `closeIdleConnectionsToEachDatabase`,** and runs when the process lets go of its idle connections to a database the
+  pool returned: as the pool returns it on PostgreSQL and MySQL, and once the process has returned 16 other databases
+  since on SQL Server. A caller that passes it by position compiles unchanged.
+- **Compze.DbPool.Service: resetting a SQL Server database turns read-committed snapshot isolation on only when a borrower
+  turned it off,** and then ends the other sessions in the database, whose idle connections would keep the change
+  waiting. With it on, as the service creates every database, no step of a reset waits for a borrower's idle connection.
+
 ## [0.20.0-alpha] - 2026-12-06
 
 - **Requires newer minor versions of other Compze packages:** Compze.Threading 0.20.0-alpha (was 0.17.0-alpha), and with it

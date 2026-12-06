@@ -331,7 +331,7 @@ public sealed class TheSqlInstance
       {
          SqlLayer.PgSql => $"SELECT count(*) FROM pg_stat_activity WHERE pid = {session.Id} AND CAST(backend_start AS text) = '{session.Began}'",
          SqlLayer.MySql => $"SELECT COUNT(*) FROM information_schema.PROCESSLIST WHERE ID = {session.Id}",
-         SqlLayer.MsSql => $"SELECT COUNT(*) FROM sys.dm_exec_sessions WHERE session_id = {session.Id} AND CONVERT(varchar(30), login_time, 126) = '{session.Began}'",
+         SqlLayer.MsSql => $"SELECT COUNT(*) FROM sys.dm_exec_connections WHERE session_id = {session.Id} AND parent_connection_id IS NULL AND CONVERT(varchar(30), connect_time, 126) = '{session.Began}'",
          _ => throw new ArgumentOutOfRangeException()
       };
       return Convert.ToInt64(await command.ExecuteScalarAsync(), System.Globalization.CultureInfo.InvariantCulture) > 0;
@@ -348,18 +348,49 @@ public sealed class TheSqlInstance
          _ => throw new ArgumentOutOfRangeException()
       };
       await connection.OpenAsync();
+      return (connection, await SessionOfAsync(connection));
+   }
+
+   ///<summary>The session of a connection from this process's driver pool for <paramref name="connectionString"/>, as a consumer of a pool<br/>
+   /// opens one, after it ran <paramref name="statements"/>: the connection goes back into the driver's pool as this returns.</summary>
+   internal async Task<SqlSession> SessionOfAConnectionFromTheDriversPoolAsync(string connectionString, params IReadOnlyList<string> statements)
+   {
+      await using var connection = ConnectionTo(connectionString);
+      await connection.OpenAsync();
+      foreach(var statement in statements)
+      {
+         await using var command = connection.CreateCommand();
+         command.CommandText = statement;
+         await command.ExecuteNonQueryAsync();
+      }
+
+      return await SessionOfAsync(connection);
+   }
+
+   async Task<SqlSession> SessionOfAsync(DbConnection connection)
+   {
       await using var command = connection.CreateCommand();
       command.CommandText = _layer switch
       {
          SqlLayer.PgSql => "SELECT pg_backend_pid(), CAST(backend_start AS text) FROM pg_stat_activity WHERE pid = pg_backend_pid()",
          SqlLayer.MySql => "SELECT CONNECTION_ID(), ''", //MySQL never gives a later connection the id of an earlier one.
-         SqlLayer.MsSql => "SELECT @@SPID, CONVERT(varchar(30), login_time, 126) FROM sys.dm_exec_sessions WHERE session_id = @@SPID",
+         SqlLayer.MsSql => "SELECT @@SPID, CONVERT(varchar(30), connect_time, 126) FROM sys.dm_exec_connections WHERE session_id = @@SPID AND parent_connection_id IS NULL", //A pooled session's login_time is that of its last reuse.
          _ => throw new ArgumentOutOfRangeException()
       };
       await using var reader = await command.ExecuteReaderAsync();
       await reader.ReadAsync();
-      var session = new SqlSession(Convert.ToInt64(reader.GetValue(0), System.Globalization.CultureInfo.InvariantCulture), reader.GetString(1));
-      return (connection, session);
+      return new SqlSession(Convert.ToInt64(reader.GetValue(0), System.Globalization.CultureInfo.InvariantCulture), reader.GetString(1));
+   }
+
+   ///<summary>Whether read-committed snapshot isolation is on in the SQL Server database <paramref name="connectionString"/> connects to.</summary>
+   internal async Task<bool> ReadCommittedSnapshotIsOnInAsync(string connectionString)
+   {
+      if(_layer != SqlLayer.MsSql) throw new InvalidOperationException($"Read-committed snapshot isolation is a setting of SQL Server's databases, not of {_layer}'s.");
+      await using var connection = ConnectionTo(connectionString);
+      await connection.OpenAsync();
+      await using var command = connection.CreateCommand();
+      command.CommandText = "SELECT is_read_committed_snapshot_on FROM sys.databases WHERE database_id = DB_ID()";
+      return (bool)(await command.ExecuteScalarAsync())!;
    }
 
    ///<summary>The session of the connection that holds the lock of the service with the pool name <paramref name="poolName"/> on the instance,<br/>
@@ -374,7 +405,7 @@ public sealed class TheSqlInstance
       {
          SqlLayer.PgSql => $"SELECT activity.pid, CAST(activity.backend_start AS text) FROM pg_stat_activity activity JOIN pg_locks locks ON locks.pid = activity.pid WHERE locks.locktype = 'advisory' AND locks.granted AND activity.application_name LIKE '{lockName} on %'",
          SqlLayer.MySql => $"SELECT IS_USED_LOCK('{lockName}'), ''", //MySQL never gives a later connection the id of an earlier one.
-         SqlLayer.MsSql => $"SELECT sessions.session_id, CONVERT(varchar(30), sessions.login_time, 126) FROM sys.dm_exec_sessions sessions WHERE sessions.program_name LIKE '{lockName} on %' AND EXISTS (SELECT 1 FROM sys.dm_tran_locks locks WHERE locks.request_session_id = sessions.session_id AND locks.resource_type = 'APPLICATION' AND locks.request_status = 'GRANT')",
+         SqlLayer.MsSql => $"SELECT sessions.session_id, CONVERT(varchar(30), connections.connect_time, 126) FROM sys.dm_exec_sessions sessions JOIN sys.dm_exec_connections connections ON connections.session_id = sessions.session_id AND connections.parent_connection_id IS NULL WHERE sessions.program_name LIKE '{lockName} on %' AND EXISTS (SELECT 1 FROM sys.dm_tran_locks locks WHERE locks.request_session_id = sessions.session_id AND locks.resource_type = 'APPLICATION' AND locks.request_status = 'GRANT')",
          _ => throw new ArgumentOutOfRangeException()
       };
       await using var reader = await command.ExecuteReaderAsync();

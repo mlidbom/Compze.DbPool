@@ -1,5 +1,58 @@
 # What DbPool's clearing of connection pools is for, and what it costs
 
+## Since 0.21.0-alpha: a process keeps its connections to the 16 SQL Server databases it returned last
+
+**A process keeps its idle connections to the 16 SQL Server databases it returned last, and to no PostgreSQL or MySQL
+database.** Its next borrower of one of those 16 reuses them instead of logging in anew. A password login to SQL Server 2025
+costs the server about 200 ms of processor time (PBKDF2), and the sa login is what the DbPool service lends. A Windows
+login from another machine to threadripper fails, as there is no domain, so the fix is to log in less, not more cheaply.
+`DriverPoolsOfLentDatabases` in Compze.DbPool.ServiceClient keeps the databases, each provider's subclass says how many,
+and a pool's return pushes the oldest out: their driver pools are cleared, after the pool creator's
+`closeIdleConnectionsToEachDatabase`.
+
+**The bound.** Per process, at most 16 returned SQL Server databases still have idle connections, each with what its last
+borrower left idle; SqlClient also closes a connection idle for 4 to 8 minutes. Across the processes of a run, that times
+the number of processes: NCrunch's 30 or so, with a few connections in each database, keep about 2,000, against SQL
+Server's default limit of 32,767. PostgreSQL's default limit of 100 and MySQL's 151 leave no room for any fixed number: a
+database one test returns may hold dozens of idle connections, and the next test may be lent another and open as many
+again. Compze's 2bc7702a0 kept them on all three for 10 seconds of idleness, and CI's PostgreSQL and MySQL refused
+connections (CI run 47356540473, reverted in f67b0d6b6). `After_a_process_returns_nineteen_server_databases_one_after_another`
+specifies the bound on each server, CI's at their default limits included: of the 19 databases a process returned, its
+borrowers' connections stay open to the last 16 on SQL Server, and to none on PostgreSQL and MySQL.
+
+**What each clearing below became:**
+
+| Clearing | Now | Why |
+|---|---|---|
+| Before a reset | Gone | The service resets the databases, on connections of its own, since the DbPool service. |
+| After a failed reset | Kept, in the service: `ServedMsSqlInstance.InTheDatabaseAsync` clears its pooled master connections when one fails | The service's own pool. A borrower's SQL Server connection string now says `Pool Blocking Period=Never Block`, so a pool the process kept never fails its next borrower with an earlier failed login. |
+| On return | When a database leaves the process's last 16 on SQL Server; as the pool returns it, before the service gets it back, on PostgreSQL and MySQL | What the clearing on return was for, bounding the connections a process keeps, `MinPoolSize = 1` having kept one to every database it borrowed, is now the bound of 16. |
+| On a container's disposal | Compze's: kept for an application's own databases, and left to the pool for a database a test database pool lent | So it was in variant (d) below. Compze's `ServerDatabaseOrigin` tells which. |
+
+**A previous borrower's idle connections don't hold up the service's reset of a returned database, nor its lending to
+another process.** Each step of a reset, on SQL Server, where the process keeps them:
+
+- **Ending the sessions that still hold locks in it** (`EndTheSessionsHoldingLocksInAsync`): an idle pooled connection holds
+  no lock but the shared lock on the database that every session in it holds, which the look leaves out, so it stays.
+- **Emptying a database lent with tables** (`EmptyAsync`): `DELETE` of each table's rows and `DBCC CHECKIDENT` take locks
+  on the tables, which an idle connection holds none of.
+- **Resetting one lent without tables** (`ResetDatabaseAsync`): dropping each object takes locks on the object alone. Turning
+  read-committed snapshot isolation on is the one step that needs the database to itself, and only when the setting
+  changes: the service creates every database with it on, so it changes only after a borrower turned it off. Then the
+  reset ends the other sessions in the database (`WITH ROLLBACK IMMEDIATE`), the kept connection among them, and the
+  driver gives the next borrower a new one. Before, the statement ran whether or not the setting was on, and with it off
+  it waited for the idle connection: the next pool was refused after 30 seconds.
+- **Dropping a database the service no longer needs** (`TryDropUnusedDatabaseAsync`) waits until no session is in it, and
+  tries again later.
+
+`A_database_whose_borrower_left_its_connection_in_the_drivers_pool` shows it on each server: the next pool is lent the
+returned database, emptied, and on SQL Server its borrower gets the first borrower's connection. Its
+`that_turned_read_committed_snapshot_isolation_off` shows the step that needs the database to itself, which failed with the
+statement as it was. `A_database_returned_while_leaked_connections_use_it` shows an idle connection of another process,
+one no driver pool keeps, left open through the reset and the next lending, on each server.
+
+## The investigation of 2026-12-03
+
 Measured 2026-12-03 on threadripper, on the in-process DbPool of main `01a7b4784`, before the DbPool service. Branch
 `dbpool-without-clearing-pools`; topic b3e212d79d1f48058cd44c9623f85b58.
 
@@ -16,7 +69,7 @@ instead of 55 on PostgreSQL, 101 instead of 61 on MySQL, 216 instead of 51 on SQ
 | On return (`IDbPoolSqlLayer.Dispose`; on main, `DbPoolServiceLender.TakeBackEverythingLent`) | Remove, with idle connections pruned instead | It is the clearing that throws away the connections a process would reuse. Its leak is better bounded by pruning: `MinPoolSize = 1` was the leak. |
 | On a container's disposal (`DatabaseServerConnectionPool.Dispose`) | Keep for an application's own databases, not for lent ones | It lets an application drop its own database once it has disposed what used it: removing it breaks `When_an_endpoint_releases_its_server_database` on all three servers. For a database the DbPool lent, the pool decides. |
 
-## Why each clearing is there
+### Why each clearing is there
 
 From git history, commit messages and the code. Nothing written gives a reason that still holds for the clearing before a
 reset.
@@ -50,7 +103,7 @@ reset.
   data in the servers cache, the disk cache etc and by minimizing the number of connection pools". The clearings take
   the connection pool out of that.
 
-## What a reset does to a warm connection
+### What a reset does to a warm connection
 
 Probed directly against threadripper's three servers, each on a database of its own,
 [what-a-dbpool-reset-does-to-a-warm-connection.cs](../../../dev_docs/Misc-Exploration/what-a-dbpool-reset-does-to-a-warm-connection.cs):
@@ -67,7 +120,7 @@ Probed directly against threadripper's three servers, each on a database of its 
 - **The drivers reset a pooled session's state** as they hand it out again: Npgsql, MySqlConnector's
   `COM_RESET_CONNECTION`, SqlClient's `sp_reset_connection`.
 
-## The experiments
+### The experiments
 
 Each a commit of its own, cumulative:
 
@@ -121,7 +174,7 @@ connection string. Summaries: [pool-clearing-measurements-2026-12-03](pool-clear
 - **The whole machine's processor time** varied from 3,724 to 4,579 processor-s between runs, with no order by variant:
   the test processes' work drowns the servers' differences in a Compze run.
 
-## What DbPool should do, and what it costs
+### What DbPool should do, and what it costs
 
 - **Remove the clearing before a reset,** on all three servers. Costs nothing.
 - **Keep the clearing after a failed reset on SQL Server.** On PostgreSQL and MySQL it runs only on that path and costs
@@ -147,7 +200,7 @@ connection string. Summaries: [pool-clearing-measurements-2026-12-03](pool-clear
   tooling's suites; and the DbPool service's own resets, which open an unpooled connection each
   (`ServedSqlInstance.NewUnpooledConnection`), so a login each.
 
-## Repeating it
+### Repeating it
 
 `C-Measure-DatabaseServerConnections -CountServerWork -Command "C-Test -All -NoBuild -Combinations 'PgSql:…','MySql:…','MsSql:…'"`
 on threadripper, through `~/.claude/src/run-on-threadripper.ps1 -Alone`, with each variant checked out and built first.

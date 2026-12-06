@@ -13,13 +13,15 @@ public static class MySqlDbPools
       /// such as <c>192.168.0.11:7531</c>, else the one on this machine, whose reservations last <paramref name="reservationLength"/>, else<br/>
       /// 65 seconds, or 10 minutes when a debugger is attached as the pool is created, so that a test stopped at a breakpoint keeps its databases.</summary>
       ///<param name="reservationLength">How long the pool reserves each database, from the first call for its reservation name.</param>
-      ///<param name="beforeReturningEachDatabase">Runs with the connection string of each database the pool was lent, as the pool is disposed,<br/>
-      /// before it returns the database: for a process that connects to it through connection strings of its own, derived from that one, to<br/>
-      /// close its idle connections in their pools, as the pool does in the driver's pool for the connection string itself.</param>
-      public static IDbPool MySql(TimeSpan? reservationLength = null, Action<string>? beforeReturningEachDatabase = null)
+      ///<param name="closeIdleConnectionsToEachDatabase">Runs with the connection string of each database the pool was lent, as the pool is disposed, before it<br/>
+      /// returns the database, when the process lets go of its idle connections to it: for a process that connects to it through connection<br/>
+      /// strings of its own, derived from that one, to close its idle connections in their pools, as DbPool does in the driver's pool for the<br/>
+      /// connection string itself.</param>
+      public static IDbPool MySql(TimeSpan? reservationLength = null, Action<string>? closeIdleConnectionsToEachDatabase = null)
       {
-         //review-naming: IDbPool.MySql and its beforeReturningEachDatabase, chosen by Claude, 2026-12-05, as DbPool becomes its own fproj.
-         return _internal.DbPool.ReservingFrom(length => DbPoolServiceLenders.For(SqlEngine.MySql, length, MySqlDriverPools.Clear, beforeReturningEachDatabase),
+         //review-naming: IDbPool.MySql, chosen by Claude, 2026-12-05, as DbPool becomes its own fproj, and its closeIdleConnectionsToEachDatabase,
+         //   chosen by Claude, 2026-12-06, as a process keeps its connections to the SQL Server databases it returned last.
+         return _internal.DbPool.ReservingFrom(length => DbPoolServiceLenders.For(SqlEngine.MySql, length, MySqlDriverPools.OfThisProcess, closeIdleConnectionsToEachDatabase),
                                                reservationLength);
       }
    }
