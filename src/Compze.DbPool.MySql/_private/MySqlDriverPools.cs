@@ -3,13 +3,11 @@ using MySqlConnector;
 
 namespace Compze.DbPool.MySql._private;
 
-///<summary>This process's driver pools of connections to the MySQL databases its pools were lent. The process keeps no idle connection to a<br/>
-/// database it returned: it clears the database's driver pool as its pool returns it.</summary>
-///<remarks>MySQL's default limit of 151 connections leaves no room for them. A database a test returns may hold dozens of idle connections, and<br/>
-/// the next test may be lent another database and open as many again: when Compze's processes kept their connections to every database<br/>
-/// they returned, for 10 seconds of idleness, CI's MySQL refused connections (Compze's 2bc7702a0, CI run 47356540473). And a connection<br/>
-/// costs MySQL too little to measure.</remarks>
+///<summary>This process's driver pools of connections to the MySQL databases its pools were lent. The process keeps its idle connections to<br/>
+/// the 16 databases it returned last.</summary>
+///<remarks>Keeping them needs the server's limit of connections raised from its default of 151, as the DbPool's servers have it: NCrunch's 30<br/>
+/// or so processes, a few connections in each database, keep about 2,000.</remarks>
 static class MySqlDriverPools
 {
-   internal static readonly DriverPoolsOfLentDatabases<MySqlConnection> OfThisProcess = new(MySqlDriver.Instance, returnedDatabasesKeptConnectedTo: 0);
+   internal static readonly DriverPoolsOfLentDatabases<MySqlConnection> OfThisProcess = new(MySqlDriver.Instance, returnedDatabasesKeptConnectedTo: 16);
 }

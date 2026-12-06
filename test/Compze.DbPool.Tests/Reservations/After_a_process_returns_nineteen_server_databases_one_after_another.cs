@@ -10,13 +10,12 @@ namespace Compze.DbPool.Tests.Reservations;
 
 ///<summary>Nineteen pools of the process are each lent a server database of their own, whose borrower opens two connections at once and closes<br/>
 /// them, back into the driver's pool. Then the pools return the databases one after another. A process keeps its idle connections to the 16<br/>
-/// SQL Server databases it returned last, for its next borrower of one to reuse, and to no PostgreSQL or MySQL database: their servers'<br/>
-/// default limits of connections, 100 and 151, leave no room for them.</summary>
+/// databases it returned last, for its next borrower of one to reuse, and closes those to the others.</summary>
 ///<remarks>Alone in the process, so that no other specification's return pushes a database out of the 16 it returned last.</remarks>
 [Collection(nameof(NonParallelCollection))]
 public class After_a_process_returns_nineteen_server_databases_one_after_another : DbPoolTestBase
 {
-   const int SqlServerDatabasesAProcessKeepsConnectedTo = 16;
+   const int DatabasesAProcessKeepsConnectedTo = 16;
    const int ConnectionsOfEachBorrower = 2;
 
    readonly List<DatabaseOfABorrower> _returned = [];
@@ -25,7 +24,7 @@ public class After_a_process_returns_nineteen_server_databases_one_after_another
    protected override async Task InitializeAsyncInternal()
    {
       _observer = await Pool.DatabaseFor("observes the server's connections").OpenConnectionAsync(TestContext.Current.CancellationToken);
-      var pools = Enumerable.Range(0, SqlServerDatabasesAProcessKeepsConnectedTo + 3).Select(_ => CreatePool()).ToList();
+      var pools = Enumerable.Range(0, DatabasesAProcessKeepsConnectedTo + 3).Select(_ => CreatePool()).ToList();
       foreach(var pool in pools) _returned.Add(await DatabaseOfABorrower.WhoOpenedConnectionsAndClosedThemAsync(pool.DatabaseFor("returned one after another")));
       pools.ForEach(it => it.Dispose());
    }
@@ -36,16 +35,14 @@ public class After_a_process_returns_nineteen_server_databases_one_after_another
       base.DisposeInternal();
    }
 
-   [PCT] public async Task its_idle_connections_stay_open_to_the_16_SQL_Server_databases_it_returned_last_and_to_no_PostgreSQL_or_MySQL_database() =>
+   [PCT] public async Task its_idle_connections_stay_open_to_the_16_databases_it_returned_last() =>
       (await TheBorrowersConnectionsStillOpenInEachDatabaseOnceTheServerHasSeenTheOthersCloseAsync()).Must().SequenceEqual(TheBorrowersConnectionsTheProcessKeepsOpenInEachDatabase);
 
    ///<summary>For each database, in the order the pools returned them: its name, and how many of its borrower's connections the process keeps open.</summary>
    IReadOnlyList<string> TheBorrowersConnectionsTheProcessKeepsOpenInEachDatabase =>
    [
       .._returned.Select((database, returnedAs) => database.WithConnectionsStillOpen(
-                                                      TestEnv.SqlLayer == SqlLayer.MsSql && returnedAs >= _returned.Count - SqlServerDatabasesAProcessKeepsConnectedTo
-                                                         ? ConnectionsOfEachBorrower
-                                                         : 0))
+                                                      returnedAs >= _returned.Count - DatabasesAProcessKeepsConnectedTo ? ConnectionsOfEachBorrower : 0))
    ];
 
    ///<summary>The driver closes the socket of a connection it closes: the server sees the connection end a little later.</summary>

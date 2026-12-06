@@ -6,9 +6,9 @@ using Xunit;
 namespace Compze.DbPool.Service.InternalSpecifications.Resets;
 
 ///<summary>A pool's borrower creates a table in its database on a connection from the process's driver pool, closes it, so that it goes back<br/>
-/// into the driver's pool, and the pool returns the database: on SQL Server the process keeps the idle connection open, for its next<br/>
-/// borrower of the database to reuse, while the service empties the database and lends it again; on PostgreSQL and MySQL it closes it. The<br/>
-/// service may create one database, so the next pool that reserves is lent the same one.</summary>
+/// into the driver's pool, and the pool returns the database: the process keeps the idle connection open, for its next borrower of the<br/>
+/// database to reuse, while the service empties the database and lends it again. The service may create one database, so the next pool that<br/>
+/// reserves is lent the same one.</summary>
 public class A_database_whose_borrower_left_its_connection_in_the_drivers_pool : DbPoolServiceSpecification
 {
    const string Table = "created_by_the_first_borrower";
@@ -38,9 +38,8 @@ public class A_database_whose_borrower_left_its_connection_in_the_drivers_pool :
 
    [PCT] public async Task the_service_emptied_the_database_before_lending_it_again() => (await Instance.HasTableAsync(_reservedNext, Table)).Must().BeFalse();
 
-   [PCT] public void the_next_borrowers_connection_is_the_first_borrowers_on_SQL_Server_and_a_new_one_on_PostgreSQL_and_MySQL() =>
-      new { Layer = Instance.Layer, First = _firstBorrowersSession.Identity, Next = _nextBorrowersSession.Identity }
-        .Must().Satisfy(it => (it.First == it.Next) == (it.Layer == SqlLayer.MsSql));
+   [PCT] public void the_next_borrowers_connection_is_the_first_borrowers() =>
+      new { First = _firstBorrowersSession.Identity, Next = _nextBorrowersSession.Identity }.Must().Satisfy(it => it.First == it.Next);
 
    ///<summary>Turning read-committed snapshot isolation back on, as the service's reset of a SQL Server database does, needs the database to<br/>
    /// itself: it ends the first borrower's idle connection, which the process kept, and the driver gives the next borrower a new one.</summary>

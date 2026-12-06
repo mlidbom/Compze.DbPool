@@ -13,7 +13,8 @@ abstract class Driver<TConnection> where TConnection : DbConnection
    internal virtual string ConnectionStringOfABorrower(string lentConnectionString) => lentConnectionString;
 
    ///<summary>The keywords of the driver's connection strings that the pool decides, as its connection string builder writes them: the server,<br/>
-   /// the database and the login, and whether an open connection tells its password. A consumer's settings can't change them.</summary>
+   /// the database and the login, whether an open connection tells its password, and whether the driver resets a pooled session as it hands<br/>
+   /// it out again, which the reset before a database's return relies on. A consumer's settings can't change them.</summary>
    protected abstract IReadOnlyList<string> KeywordsThePoolDecides { get; }
 
    ///<summary>The settings a consumer set on <paramref name="builder"/>, the driver's connection string builder, which was empty: see<br/>

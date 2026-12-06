@@ -3,12 +3,12 @@ using Npgsql;
 
 namespace Compze.DbPool.PostgreSql._private;
 
-///<summary>This process's driver pools of connections to the PostgreSQL databases its pools were lent. The process keeps no idle connection<br/>
-/// to a database it returned: it clears the database's driver pool as its pool returns it.</summary>
-///<remarks>PostgreSQL's default limit of 100 connections leaves no room for them. A database a test returns may hold dozens of idle connections,<br/>
-/// and the next test may be lent another database and open as many again: when Compze's processes kept their connections to every<br/>
-/// database they returned, for 10 seconds of idleness, CI's PostgreSQL refused connections (Compze's 2bc7702a0, CI run 47356540473).</remarks>
+///<summary>This process's driver pools of connections to the PostgreSQL databases its pools were lent. The process keeps its idle<br/>
+/// connections to the 16 databases it returned last.</summary>
+///<remarks>On Windows PostgreSQL serves each connection in a process of its own, which costs the server about 55 ms of processor time to start.<br/>
+/// Keeping them needs the server's limit of connections raised from its default of 100, as the DbPool's servers have it: NCrunch's 30 or so<br/>
+/// processes, a few connections in each database, keep about 2,000.</remarks>
 static class PgSqlDriverPools
 {
-   internal static readonly DriverPoolsOfLentDatabases<NpgsqlConnection> OfThisProcess = new(PgSqlDriver.Instance, returnedDatabasesKeptConnectedTo: 0);
+   internal static readonly DriverPoolsOfLentDatabases<NpgsqlConnection> OfThisProcess = new(PgSqlDriver.Instance, returnedDatabasesKeptConnectedTo: 16);
 }

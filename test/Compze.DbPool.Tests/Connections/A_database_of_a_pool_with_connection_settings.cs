@@ -1,5 +1,7 @@
 using Compze.Must;
+using Compze.DbPool.Tests.Infrastructure.Matrix;
 using Compze.DbPool.Tests.Infrastructure.XUnit;
+using Xunit;
 using static Compze.Must.MustActions;
 
 namespace Compze.DbPool.Tests.Connections;
@@ -31,4 +33,16 @@ public class A_database_of_a_pool_with_connection_settings : DbPoolTestBase
 
    [PCT] public void settings_that_have_an_open_connection_tell_its_password_throw() =>
       Invoking(() => WithConnectionSettings(Pool.DatabaseFor(ReservationName), it => it["Persist Security Info"] = true)).Must().Throw<ArgumentException>();
+
+   ///<summary>The process has the server reset each session the driver keeps before it returns a database, with the reset the driver sends as<br/>
+   /// it hands a pooled session out again. SqlClient always resets.</summary>
+   [PCT] public void settings_that_have_the_driver_hand_out_a_pooled_session_unreset_throw()
+   {
+      Assert.SkipWhen(TestEnv.SqlLayer == SqlLayer.MsSql, "SqlClient has no setting that turns its reset of a pooled session off.");
+      Invoking(() => WithConnectionSettings(Pool.DatabaseFor(ReservationName), it =>
+      {
+         if(TestEnv.SqlLayer == SqlLayer.PgSql) it["No Reset On Close"] = true;
+         else it["Connection Reset"] = false;
+      })).Must().Throw<ArgumentException>();
+   }
 }
