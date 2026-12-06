@@ -41,6 +41,11 @@ other run against its servers; the figures are their means.
 - **During a MySQL run,** the restarted service was still resetting its PostgreSQL databases: 350 to 560 PostgreSQL processes
   and 55 to 80 s of its processor time in each run, alike in every variant.
 
+**SQL Server keeps 16 databases' connections, as measured in the same way, `'MsSql:Microsoft:NamedPipes'`, with this change
+and the 1 s wait, against the same change packed with 64:** both started 2,643 logins a run, the mean of two rounds. 64 used
+160 s of the server's processor time against 16's 173 s, and ran in 88 s against 92 s, but it ran last in both rounds, after
+the same service restart, so that may be the order: with no fewer logins, there's nothing for 64 to have saved.
+
 ## Since 0.23.0-alpha: PostgreSQL and MySQL keep their connections too
 
 **A process keeps its idle connections to the 64 PostgreSQL and MySQL databases it returned last, as it keeps SQL Server's 16,
