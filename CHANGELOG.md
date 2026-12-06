@@ -10,6 +10,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.20.0-alpha] - 2026-12-06
+
+- **Requires newer minor versions of other Compze packages:** Compze.Threading 0.20.0-alpha (was 0.17.0-alpha), and with it
+  Compze.Contracts 0.7.3 (was 0.7.2) and Compze.Underscore 0.6.1-beta (was 0.6.0-beta). Compze.Threading is released from
+  [mlidbom/Compze.Utilities](https://github.com/mlidbom/Compze.Utilities) now, with Compze.Threading.Interprocess and
+  Compze.Threading.Testing, at the family's one version; nothing in its API changed. Every package of the DbPool family
+  takes it through Compze.DbPool. Upgrading to this version upgrades each package listed here too, so their changelogs
+  apply to this upgrade as well.
+- Nothing else changes, in the packages, the protocol or the service.
+
 ## [0.19.0-alpha] - 2026-12-05
 
 - **Compze.DbPool.Sqlite ended at 0.18.1-alpha.** For an upgrade, choose Compze.DbPool.MicrosoftSql,
