@@ -107,14 +107,16 @@ sealed partial class DriverPoolsOfLentDatabases<TConnection> where TConnection :
    /// sat idle in the pool, SqlClient and MySqlConnector replace with a new one as they come to it, before handing out the idle ones after it;<br/>
    /// Npgsql hands it out as it is, fails its first statement, and clears its pool. So the reset doesn't stop at a new session: it opens<br/>
    /// connections, holding each, until it has had back each session used since the last reset, or has opened one more than the sessions the<br/>
-   /// pool may keep. The driver has handed out every idle session by then, and those it never handed out had ended.</remarks>
+   /// pool may keep, or as many as the driver's pool holds at most (<see cref="Driver{TConnection}.MostSessionsInThePoolOf"/>). The driver has<br/>
+   /// handed out every idle session by then, and those it never handed out had ended, or the driver had discarded them, as one whose command<br/>
+   /// was cancelled. Opening one more than the pool holds would wait for it, and fail.</remarks>
    ///<remarks>Outside any ambient transaction, which would have the driver give it sessions of the transaction's own.</remarks>
    IReadOnlySet<string> ResetEachSessionUsedSinceTheLastReset(string connectionString, SessionsOfADriverPool sessions)
    {
       using var noAmbientTransaction = new TransactionScope(TransactionScopeOption.Suppress);
       var toReset = sessions.UsedSinceTheLastReset.ToHashSet();
       var mayBeInThePool = sessions.Known.ToHashSet();
-      var mostConnectionsToOpen = mayBeInThePool.Count + 1;
+      var mostConnectionsToOpen = Math.Min(mayBeInThePool.Count + 1, Driver.MostSessionsInThePoolOf(connectionString));
       var held = new List<(TConnection Connection, string Session)>();
       try
       {

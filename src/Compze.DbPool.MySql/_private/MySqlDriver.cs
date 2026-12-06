@@ -23,6 +23,8 @@ sealed class MySqlDriver : Driver<MySqlConnection>
 
    protected override MySqlConnectionStringBuilder BuilderOf(string connectionString) => new(connectionString);
 
+   internal override int MostSessionsInThePoolOf(string connectionString) => checked((int)BuilderOf(connectionString).MaximumPoolSize);
+
    internal override MySqlConnection NewConnection(string connectionString) => new(connectionString);
 
    internal override string SessionOf(MySqlConnection openConnection) => openConnection.ServerThread.ToString(CultureInfo.InvariantCulture);

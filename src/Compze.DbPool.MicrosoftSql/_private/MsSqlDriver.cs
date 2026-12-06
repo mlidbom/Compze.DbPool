@@ -19,6 +19,8 @@ sealed class MsSqlDriver : Driver<SqlConnection>
 
    protected override SqlConnectionStringBuilder BuilderOf(string connectionString) => new(connectionString);
 
+   internal override int MostSessionsInThePoolOf(string connectionString) => BuilderOf(connectionString).MaxPoolSize;
+
    internal override SqlConnection NewConnection(string connectionString) => new(connectionString);
 
    internal override string SessionOf(SqlConnection openConnection) => openConnection.ClientConnectionId.ToString();

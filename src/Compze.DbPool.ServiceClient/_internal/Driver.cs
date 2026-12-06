@@ -119,6 +119,10 @@ abstract class Driver<TConnection> where TConnection : DbConnection
    internal virtual Task<IReadOnlySet<string>> SessionsLeftOnceThoseKeptAreCheckedAsync(string connectionString, IReadOnlySet<string> kept, CancellationToken cancellationToken) =>
       Task.FromResult(kept);
 
+   ///<summary>The most sessions the driver's pool for <paramref name="connectionString"/> holds, open and idle together: its <c>Max Pool Size</c>.<br/>
+   /// Opening a connection while it holds that many in use waits for one, and fails once the connection string's timeout has passed.</summary>
+   internal abstract int MostSessionsInThePoolOf(string connectionString);
+
    ///<summary>Whether the connections of <paramref name="connectionString"/> come from a pool of the driver's: unless it turns <c>Pooling</c> off.</summary>
    internal bool IsPooled(string connectionString) =>
       !BuilderOf(connectionString).TryGetValue("Pooling", out var pooling) || Convert.ToBoolean(pooling, CultureInfo.InvariantCulture);

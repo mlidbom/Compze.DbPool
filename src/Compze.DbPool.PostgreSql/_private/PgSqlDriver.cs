@@ -89,6 +89,8 @@ sealed class PgSqlDriver : Driver<NpgsqlConnection>
       }
    }
 
+   internal override int MostSessionsInThePoolOf(string connectionString) => BuilderOf(connectionString).MaxPoolSize;
+
    internal override void ClearPool(string connectionString)
    {
       using var connection = new NpgsqlConnection(connectionString);
