@@ -1,5 +1,46 @@
 # What DbPool's clearing of connection pools is for, and what it costs
 
+## Since 0.24.0-alpha: the service lends a process the databases it keeps connections to
+
+**A pool's reservation names the databases whose idle connections its process keeps, and the service lends a ready one of
+those with the tables asked for first. When none is ready but one is on its way back to ready with them, the reservation
+waits for it, up to a second, before it is lent another.** In Compze's suite it saved little: 3% of PostgreSQL's sessions and
+5% of its server's processor time, 2% of MySQL's connections. Most of what is left isn't the test processes' pooled
+connections (topic 56a1d6d33f0c449fa92a9580d8a4fd27, Magnus: "The only connections a client can reuse are those it has").
+
+- **The preference works:** with the change, 86% to 92% of the reservations went to a process that kept connections to the
+  database, by the service's lending tally. How many did before can't be told: an older client names no database.
+- **Why it saved so little, as far as I can tell:** under `C-Test`, a few test processes make most of the reservations,
+  Compze.Tests.Integration the most by far, and the service's old choice, the ready database reserved last, was mostly the
+  process's own already. A run of many small processes, as NCrunch's, may gain more. Unmeasured.
+- **What starts the sessions left:** the service itself, about 2,200 of PostgreSQL's ~5,000 a run, an unpooled session to
+  check the tables of each returned database and another to empty it (topic fc52939e4eb94b79b2391f3f05627098). The rest
+  weren't broken down; Compze's session-scoped locks open an unpooled session each.
+- **The wait:** with a second, a quarter of PostgreSQL's reservations waited and an eighth of MySQL's, and 9 in 10 of those
+  were lent a database their process kept: a reset of a returned database mostly ends within the second. With 100 ms, about
+  a tenth waited, and 4 in 10 of those were lent another.
+
+**Measured, roughly, on 2026-12-06:** Compze's whole suite, `C-Test -All -NoBuild -Combinations 'PgSql:Microsoft:NamedPipes'`
+and `'MySql:Microsoft:NamedPipes'`, on threadripper, under `C-Measure-DatabaseServerConnections -CountServerWork`, through
+`C-Measure-CompzeOnThreadripper`. Every run reserved from one service built from this change, of a pool of its own
+(`C-Start-DbPoolService -PoolName -WaitForADatabaseItsProcessKeeps`), restarted with the wait of each run before it: "before"
+is Compze on DbPool 0.23.0-alpha, whose client names no database, which that service lends as 0.23.0-alpha's did. "After" is
+the same Compze commit on this change, packed. Two rounds, each in its own order, threadripper's turn held alone, and no
+other run against its servers; the figures are their means.
+
+| | PostgreSQL before | wait: none | 100 ms | 1 s | MySQL before | wait: none | 100 ms | 1 s |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| The run's tests, `Elapsed` | 147 s | 167 s | 144 s | 146 s | 114 s | 143 s | 119 s | 118 s |
+| Sessions started | 5,120 | 5,104 | 5,049 | 4,954, −3% | 5,065 | 5,043 | 5,007 | 4,945, −2% |
+| The server's processor time | 885 s | 882 s | 870 s | 838 s, −5% | 162 s | 167 s | 167 s | 164 s |
+
+- **How rough:** two rounds. On each server one of the two runs of "wait: none" took 45 to 60 s longer than the other, 196 s
+  against 137 s and 165 s against 121 s, while its sessions and processor time didn't move, so the run times tell nothing
+  at this size. The 1 s wait's 3% and 5% were
+  each round's too; the other differences are within what the same checkout varied from round to round.
+- **During a MySQL run,** the restarted service was still resetting its PostgreSQL databases: 350 to 560 PostgreSQL processes
+  and 55 to 80 s of its processor time in each run, alike in every variant.
+
 ## Since 0.23.0-alpha: PostgreSQL and MySQL keep their connections too
 
 **A process keeps its idle connections to the 64 PostgreSQL and MySQL databases it returned last, as it keeps SQL Server's 16,
