@@ -8,6 +8,27 @@ Each package's history before it moved here, from Compze's repository, is in its
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.23.0-alpha] - 2026-12-06
+
+- **Compze.DbPool.PostgreSql and Compze.DbPool.MySql: a process keeps its idle connections to the 16 databases it returned
+  last,** as it has kept SQL Server's since 0.21.0-alpha: its next borrower of one reuses them rather than starting new
+  sessions, each a process of its own for PostgreSQL on Windows. Before a pool returns a database, the process has the
+  server reset each session it keeps, as it has SQL Server's since 0.22.0-alpha.
+- **Their servers need their limit of connections raised:** PostgreSQL's default of 100 and MySQL's of 151 leave no room
+  for the connections every process of a test run keeps. DbPool's and Compze's CI, and Magnus's servers, allow 2,000:
+  see Compze.DbPool.Service's README.
+- **A borrower's PostgreSQL and MySQL connections prune as their drivers do by default:** Npgsql closes a connection idle
+  for 5 minutes, MySqlConnector one idle for 3, down to none. The connection strings the service lends keep one connection
+  to each database for good and close the others after 10 seconds, as older clients needed.
+- **Settings that would have the driver hand out a pooled session unreset throw:** Npgsql's `No Reset On Close` and
+  MySqlConnector's `Connection Reset`, through `WithConnectionSettings`. The reset before a return relies on the driver's.
+- **Fixed: the reset before a return reaches every session the pool used** on SQL Server, since 0.22.0-alpha, when the
+  server had ended one of them while it sat idle in the driver's pool. SqlClient replaces such a session with a new one
+  as it comes to it, and the reset stopped there, leaving the sessions after it with their transactions and locks.
+- **Compze.DbPool.PostgreSql: the sessions a process kept are checked as their database is lent to it again:** Npgsql
+  hands out a session the server ended as it is, as when another borrower of the database ended every session in it, and
+  the next borrower's first statement would fail. About a round trip for each session kept.
+
 ## [0.22.1-alpha] - 2026-12-06
 
 - **Compze.DbPool.Service serves clients of 0.21.0-alpha and earlier again.** 0.22.0-alpha refused every pool they opened: its

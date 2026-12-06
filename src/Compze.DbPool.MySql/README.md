@@ -30,4 +30,8 @@ database, it has the server reset each session the driver keeps of it, as closin
 with what it held, such as a transaction begun in SQL. For a process the test starts, `orders.SharedWithAnotherProcess()`
 shares the reservation, as text, which that process's own pool joins with `DatabaseFor(SharedReservation.Parse(text))`.
 
+A process keeps its idle connections to the 16 databases it returned last, for its next borrower of one: the server's limit
+of connections must leave room for those of every process of a test run. Raise MySQL's `max_connections` from its
+default of 151, as Compze.DbPool.Service's README says.
+
 For Compze's named domain databases, use [Compze.Sql.MySql.Testing](https://www.nuget.org/packages/Compze.Sql.MySql.Testing).

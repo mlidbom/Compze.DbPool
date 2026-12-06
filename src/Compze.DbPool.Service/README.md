@@ -56,6 +56,15 @@ ALTER SYSTEM SET lc_messages = 'C';
 SELECT pg_reload_conf();
 ```
 
+**PostgreSQL and MySQL want their limit of connections raised:** each process of a test run keeps its idle connections to
+the 16 databases it returned last, which the defaults, 100 connections and 151, leave no room for. Magnus's servers and
+DbPool's and Compze's CI allow 2,000. PostgreSQL takes it at its next restart, MySQL at once:
+
+```sql
+ALTER SYSTEM SET max_connections = 2000;   -- PostgreSQL, then restart it
+SET PERSIST max_connections = 2000;        -- MySQL
+```
+
 A test project names the service's machine and port, such as `192.168.0.11:7531`, in its build property
 `CompzeDbPoolService`: see Compze.DbPool.ServiceClient's README. A test on the service's own machine finds it at port 7531
 without it. The pools talk to the service over a TCP protocol of their own, which names its version in each request: a
