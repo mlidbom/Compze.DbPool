@@ -11,6 +11,9 @@ providers.
 - **Reservations in memory:** a restarted service knows nothing of the reservations made before. It empties each database
   of its pool that it finds and lends it again, even one a test still holds: restart it when no tests run.
 - **Ready databases:** a returned database is emptied in the background, so the next test is lent one already empty.
+- **A process's own databases first:** a reservation names the databases whose idle connections its process keeps, and
+  the service lends a ready one of those first, waiting up to a second for one being emptied, so that the process
+  reuses its connections rather than starting new sessions.
 - **Reservations end:** a database whose reservation ends before its pool returns it is never lent again, and is dropped
   once nothing is connected to it.
 

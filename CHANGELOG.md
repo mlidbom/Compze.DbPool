@@ -8,6 +8,22 @@ Each package's history before it moved here, from Compze's repository, is in its
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.24.0-alpha] - 2026-12-06
+
+- **Compze.DbPool.Service lends a process the databases it keeps connections to first.** A pool's reservation names the
+  databases whose idle connections its process keeps, and the service lends a ready one of those with the tables asked
+  for before any other. When none is ready but one is being emptied or reset, the reservation waits for it, up to
+  a second, before the service lends it another.
+- **Older clients and services keep working together.** The service reads a reservation of a client of 0.23.0-alpha and
+  earlier, which names no database, as it always did. A service of 0.23.0-alpha and earlier skips what this client's
+  reservation names, and lends as it always did: upgrade the clients and the services in either order.
+- **Fixed: Compze.DbPool.PostgreSql: a returned database kept its borrower's prepared statements** in the sessions the
+  process keeps, since 0.23.0-alpha: Npgsql keeps them through its reset, so a later borrower that prepared the same SQL
+  against tables created anew with other columns failed with 0A000, "cached plan must not change result type". The reset
+  before a return now unprepares them.
+- **Compze.DbPool.PostgreSql: an asynchronous reservation checks the sessions the process kept asynchronously,** rather
+  than blocking a thread for a round trip each.
+
 ## [0.23.0-alpha] - 2026-12-06
 
 - **Compze.DbPool.PostgreSql and Compze.DbPool.MySql: a process keeps its idle connections to the 64 databases it returned

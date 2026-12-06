@@ -27,11 +27,13 @@ var sessionsOfTheirOwn = orders.WithConnectionSettings(it => { it.Pooling = fals
 
 Disposing the pool closes any connection it opened that is still open, and then throws, naming it. Before it returns a
 database, it has the server reset each session the driver keeps of it, as closing a pooled connection leaves its session
-with what it held, such as a transaction begun in SQL. For a process the test starts, `orders.SharedWithAnotherProcess()`
-shares the reservation, as text, which that process's own pool joins with `DatabaseFor(SharedReservation.Parse(text))`.
+with what it held, such as a transaction begun in SQL, and the statements prepared on it, which Npgsql keeps through its
+own reset. For a process the test starts, `orders.SharedWithAnotherProcess()` shares the reservation, as text, which
+that process's own pool joins with `DatabaseFor(SharedReservation.Parse(text))`.
 
-A process keeps its idle connections to the 64 databases it returned last, for its next borrower of one: the server's limit
-of connections must leave room for those of every process of a test run. Raise PostgreSQL's `max_connections` from its
-default of 100, as Compze.DbPool.Service's README says.
+A process keeps its idle connections to the 64 databases it returned last, for its next borrower of one, and its pools'
+reservations name them, so that the DbPool service lends it one of those first: the server's limit of connections must
+leave room for those of every process of a test run. Raise PostgreSQL's `max_connections` from its default of 100, as
+Compze.DbPool.Service's README says.
 
 For Compze's named domain databases, use [Compze.Sql.PostgreSql.Testing](https://www.nuget.org/packages/Compze.Sql.PostgreSql.Testing).
