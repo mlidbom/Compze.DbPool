@@ -23,6 +23,8 @@ dotnet test Compze.DbPool.slnx --no-build
 - `C-Measure-SqlServerCost { <command> } -Session <session>`: what a command, such as a test run, costs a SQL Server
   instance: its run time, the instance's logins, `sqlservr`'s processor time on the session's machine, and the service's
   looks for sessions holding locks.
+- `C-Measure-CompzeOnThreadripper -Checkouts <Compze worktrees>`: Compze's suite on PostgreSQL and MySQL in each checkout,
+  interleaved, on threadripper alone: each run's time, its server's sessions and processor time, as for a DbPool change.
 - `C-Update-InstalledDbPoolService -Version <version>`: upgrades the installed service of a machine to a released version.
   `-Session` upgrades another machine's, through a remoting session the caller opens: threadripper's as
   `-Session (New-SessionOnThreadripper)`, from `~/.claude/src/Threadripper.psm1`.
