@@ -36,6 +36,11 @@ function C-Start-DbPoolService {
     underscores, starting with a letter. The service then runs through the program of its specifications' child processes,
     which names its pool.
 
+    .PARAMETER WaitForADatabaseItsProcessKeeps
+    With -PoolName: how many milliseconds a reservation waits for a database its process keeps connections to, while one is
+    on its way back to ready, before the service lends it another, rather than the default every installed service waits: for
+    a measurement of that wait.
+
     .EXAMPLE
     C-Start-DbPoolService; $env:CompzeDbPoolService = '127.0.0.1:7531'; dotnet test Compze.DbPool.slnx; C-Stop-DbPoolService
 
@@ -48,7 +53,8 @@ function C-Start-DbPoolService {
     param(
         [int]$Port = 7531,
         [string]$ListenOn = '127.0.0.1',
-        [string]$PoolName
+        [string]$PoolName,
+        [Nullable[int]]$WaitForADatabaseItsProcessKeeps
     )
 
     $service = Get-DbPoolServiceOfThisCheckout
@@ -56,6 +62,7 @@ function C-Start-DbPoolService {
         $running = Get-Process -Id (Get-Content $service.ProcessIdFile) -ErrorAction SilentlyContinue
         if ($running) { throw "This checkout's DbPool service already runs, as process $($running.Id). C-Stop-DbPoolService stops it." }
     }
+    if ($null -ne $WaitForADatabaseItsProcessKeeps -and -not $PoolName) { throw "-WaitForADatabaseItsProcessKeeps needs -PoolName: only the program that names a pool sets the wait." }
     $program = if ($PoolName) { $service.ProgramNamingItsPool } else { $service.Program }
     if (-not (Test-Path $program)) { throw "There is no build of the DbPool service at $($program): run dotnet build Compze.DbPool.slnx first." }
 
@@ -68,6 +75,7 @@ function C-Start-DbPoolService {
     $startInfo.UseShellExecute = $false
     $startInfo.CreateNoWindow = $true
     $itsPool = if ($PoolName) { "'$PoolName' " } else { '' }
+    if ($null -ne $WaitForADatabaseItsProcessKeeps) { $itsPool += "--wait-for-a-database-its-process-keeps $WaitForADatabaseItsProcessKeeps " }
     $runTheService = "& dotnet '$program' $($itsPool)run --configuration '$($service.ConfigurationFile)' *> '$($service.LogFile)'"
     foreach ($argument in @('-NoProfile', '-NonInteractive', '-Command', $runTheService)) { $startInfo.ArgumentList.Add($argument) }
     $process = [Diagnostics.Process]::Start($startInfo)
