@@ -51,6 +51,30 @@ returned database, emptied, and on SQL Server its borrower gets the first borrow
 statement as it was. `A_database_returned_while_leaked_connections_use_it` shows an idle connection of another process,
 one no driver pool keeps, left open through the reset and the next lending, on each server.
 
+**Measured, roughly, on 2026-12-06:** one Compze run on SQL Server each way, `C-Test -All -NoBuild -Combinations
+'MsSql:Microsoft:NamedPipes'` on Magnus's workstation, against threadripper's DbPool service 0.20.0-alpha and its SQL
+Server 2025. Before: Compze's main, `577bf7237`, on DbPool 0.20.0-alpha. After: Compze's branch
+`dbpool-keeps-connections-compze`, `b04edd431`, whose containers leave a lent database's pools to the DbPool, on this
+change packed as 0.21.0-alpha.keep1. Each passed its 3,271 tests.
+
+| | Before | After |
+|---|---:|---:|
+| The run | 171 s | 128 s |
+| SQL Server's logins, by its `Logins/sec` counter | 4,733 | 2,960, 37% fewer |
+| SQL Server's processor time, `sqlservr` in the machine stall recorder's samples | 1,600 s | 1,060 s, 34% less |
+| The service's looks for sessions holding locks in a returned database, by `sys.dm_exec_query_stats` | 1,103, 1.9 ms each | 3,137, 26.5 ms each: 83 s |
+
+- **How rough:** one run each way. The counters are the whole server's, and anything else threadripper's SQL Server did
+  meanwhile counts too. The processor time is the mean of samples five seconds apart. The 43 s the run took less may be partly noise.
+- **The logins fell by a third, not more.** Which logins remain wasn't measured. A process reuses a kept database's
+  connections only when the service lends that process the same database again. And some connections are never pooled,
+  such as those Compze's session-scoped locks open, each a login.
+- **The looks cost 83 s of the server's processor time, about a sixth of what the logins saved.** A returned database
+  now has its borrower's idle sessions in it, so the service lists every lock of the instance, `sys.dm_tran_locks`, to
+  tell whether one of them holds a lock, at each check of a returned database and each reset. Before, the database was
+  empty of sessions and the look stopped there. A return of a database lent with tables waits for its look, about 27 ms
+  under this run.
+
 ## The investigation of 2026-12-03
 
 Measured 2026-12-03 on threadripper, on the in-process DbPool of main `01a7b4784`, before the DbPool service. Branch
