@@ -8,6 +8,12 @@ Each package's history before it moved here, from Compze's repository, is in its
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.22.1-alpha] - 2026-12-06
+
+- **Compze.DbPool.Service serves clients of 0.21.0-alpha and earlier again.** 0.22.0-alpha refused every pool they opened: its
+  request to open a pool required `ReturnsNoSessionHoldingLocks`, which they don't send. Its absence now reads as false, so the
+  service looks for sessions holding locks in the databases such a pool returns, as it did before 0.22.0-alpha.
+
 ## [0.22.0-alpha] - 2026-12-06
 
 - **Breaking: a pool hands out connections, never a connection string.** `IDbPool.ConnectionStringFor` and

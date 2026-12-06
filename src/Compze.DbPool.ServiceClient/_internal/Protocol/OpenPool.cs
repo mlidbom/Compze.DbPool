@@ -13,8 +13,10 @@ namespace Compze.DbPool.ServiceClient._internal.Protocol;
 /// held open by that one from then on.</remarks>
 sealed class OpenPool : RequestAnsweredWith<PoolOpened>
 {
+   ///<remarks><paramref name="returnsNoSessionHoldingLocks"/> has a default, so that the request of a client of 0.21.0-alpha and earlier, which<br/>
+   /// hasn't the property, is read, as false: the wire refuses a request that lacks a parameter with none.</remarks>
    [JsonConstructor]
-   internal OpenPool(SqlEngine engine, Guid poolId, TimeSpan reservationLength, bool returnsNoSessionHoldingLocks)
+   internal OpenPool(SqlEngine engine, Guid poolId, TimeSpan reservationLength, bool returnsNoSessionHoldingLocks = false)
       : base(engine, poolId)
    {
       ReservationLength = reservationLength;
@@ -26,6 +28,7 @@ sealed class OpenPool : RequestAnsweredWith<PoolOpened>
 
    ///<summary>Whether the pool's client closes each connection it opened to a database, and has the server reset each session the driver<br/>
    /// keeps, before it returns the database: then no session of its holds a lock there, and the service doesn't look for one. A client of<br/>
-   /// DbPool 0.21.0-alpha and earlier says nothing of it, which reads as false: it handed out connection strings, so its users' sessions may.</summary>
+   /// DbPool 0.21.0-alpha and earlier writes no such property, which reads as false: it handed out connection strings, so its users' sessions<br/>
+   /// may.</summary>
    public bool ReturnsNoSessionHoldingLocks { get; }
 }
