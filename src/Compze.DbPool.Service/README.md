@@ -57,8 +57,9 @@ SELECT pg_reload_conf();
 ```
 
 **PostgreSQL and MySQL want their limit of connections raised:** each process of a test run keeps its idle connections to
-the 64 databases it returned last, which the defaults, 100 connections and 151, leave no room for. Magnus's servers and
-DbPool's and Compze's CI allow 2,000. PostgreSQL takes it at its next restart, MySQL at once:
+the 64 databases it returned last, which the defaults, 100 connections and 151, leave no room for. DbPool's and Compze's CI
+allow 2,000, which Compze's suite, eight test processes at once, keeps a sixth of. PostgreSQL takes it at its next restart,
+MySQL at once:
 
 ```sql
 ALTER SYSTEM SET max_connections = 2000;   -- PostgreSQL, then restart it

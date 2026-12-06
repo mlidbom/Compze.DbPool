@@ -15,8 +15,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   sessions, each a process of its own for PostgreSQL on Windows. Before a pool returns a database, the process has the
   server reset each session it keeps, as it has SQL Server's since 0.22.0-alpha.
 - **Their servers need their limit of connections raised:** PostgreSQL's default of 100 and MySQL's of 151 leave no room
-  for the connections every process of a test run keeps. DbPool's and Compze's CI, and Magnus's servers, allow 2,000:
-  see Compze.DbPool.Service's README.
+  for the connections every process of a test run keeps. DbPool's and Compze's CI allow 2,000: see Compze.DbPool.Service's
+  README.
 - **A borrower's PostgreSQL and MySQL connections prune as their drivers do by default:** Npgsql closes a connection idle
   for 5 minutes, MySqlConnector one idle for 3, down to none. The connection strings the service lends keep one connection
   to each database for good and close the others after 10 seconds, as older clients needed.
