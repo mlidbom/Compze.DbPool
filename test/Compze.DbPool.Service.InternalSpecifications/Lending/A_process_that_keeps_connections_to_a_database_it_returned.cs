@@ -9,8 +9,9 @@ namespace Compze.DbPool.Service.InternalSpecifications.Lending;
 /// process keeps connections to none of the ready ones.</summary>
 public class A_process_that_keeps_connections_to_a_database_it_returned : DbPoolServiceSpecification
 {
-   ///<summary>Long enough for the service to reset the returned databases, which takes it some tens of milliseconds a database.</summary>
-   static readonly TimeSpan TimeForTheResets = TimeSpan.FromSeconds(1);
+   ///<summary>Long enough for the service to reset the returned databases, which takes it some tens of milliseconds a database alone, and<br/>
+   /// MySQL some tenths of a second on a busy server, as in CI.</summary>
+   static readonly TimeSpan TimeForTheResets = TimeSpan.FromSeconds(2);
 
    string _kept = "", _reservedLastByAnOlderClient = "";
 
