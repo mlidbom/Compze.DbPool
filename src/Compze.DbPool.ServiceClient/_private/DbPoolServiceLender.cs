@@ -32,19 +32,25 @@ sealed class DbPoolServiceLender<TConnection> : IDatabaseLender<TConnection> whe
       _driverPools = driverPools;
    }
 
-   ///<summary>Reserves a database for <paramref name="reservationName"/>, set up by the service with <paramref name="schema"/>.</summary>
+   ///<summary>Reserves a database for <paramref name="reservationName"/>, set up by the service with <paramref name="schema"/>: one the process<br/>
+   /// keeps idle connections to, when the service has one ready.</summary>
    public LentDatabase<TConnection> Lend(string reservationName, DatabaseSchema schema, CancellationToken cancellationToken)
    {
       var poolId = OpenedPoolId(cancellationToken);
-      return Lent(_service.Exchange(new ReserveDatabase(_engine, poolId, reservationName, schema.Statements), cancellationToken), reservationName);
+      return Lent(_service.Exchange(RequestToReserve(poolId, reservationName, schema), cancellationToken), reservationName);
    }
 
    ///<summary><see cref="Lend"/>, for a caller that awaits it.</summary>
    public async Task<LentDatabase<TConnection>> LendAsync(string reservationName, DatabaseSchema schema, CancellationToken cancellationToken)
    {
       var poolId = await OpenedPoolIdAsync(cancellationToken).caf();
-      return Lent(await _service.ExchangeAsync(new ReserveDatabase(_engine, poolId, reservationName, schema.Statements), cancellationToken).caf(), reservationName);
+      return Lent(await _service.ExchangeAsync(RequestToReserve(poolId, reservationName, schema), cancellationToken).caf(), reservationName);
    }
+
+   ///<summary>The request that reserves a database for <paramref name="reservationName"/>, naming the databases whose idle connections the<br/>
+   /// process keeps, for the service to lend one of them first.</summary>
+   ReserveDatabase RequestToReserve(Guid poolId, string reservationName, DatabaseSchema schema) =>
+      new(_engine, poolId, reservationName, schema.Statements, _driverPools.NamesOfTheDatabasesKept);
 
    ///<summary>Joins the reservation another process's pool shares: the service lends this pool its database too.</summary>
    public LentDatabase<TConnection> Join(SharedReservation sharedReservation, CancellationToken cancellationToken)

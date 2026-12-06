@@ -42,12 +42,13 @@ public sealed class TheSqlInstance
       _ => throw new ArgumentOutOfRangeException()
    };
 
-   ///<summary>A configuration of a service whose only instance is this one.</summary>
-   internal DbPoolServiceConfiguration ConfigurationOwningOnlyThis(string poolName, int port, int maximumNumberOfDatabases, TimeSpan howLongAPoolWaits) => new()
+   ///<summary>A configuration of a service whose only instance is this one, with <paramref name="builtInSettings"/>.</summary>
+   internal DbPoolServiceConfiguration ConfigurationOwningOnlyThis(DbPoolServiceBuiltInSettings builtInSettings, int port, int maximumNumberOfDatabases, TimeSpan howLongAPoolWaits) => new()
    {
       ListenOn = IPAddress.Loopback,
       Port = port,
-      PoolName = poolName,
+      PoolName = builtInSettings.PoolName,
+      HowLongAReservationWaitsForADatabaseItsProcessKeeps = builtInSettings.HowLongAReservationWaitsForADatabaseItsProcessKeeps,
       PostgreSql = _layer == SqlLayer.PgSql ? MasterConnectionString : null,
       MySql = _layer == SqlLayer.MySql ? MasterConnectionString : null,
       MicrosoftSql = _layer == SqlLayer.MsSql ? MasterConnectionString : null,

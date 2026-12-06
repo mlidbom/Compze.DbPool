@@ -29,7 +29,7 @@ static class DroppingThePoolsDatabases
       }
 
       var allDropped = true;
-      foreach(var instance in ServedSqlInstance.EachConfiguredIn(DbPoolServiceConfiguration.FromFile(new FileInfo(configurationFile), poolName)))
+      foreach(var instance in ServedSqlInstance.EachConfiguredIn(DbPoolServiceConfiguration.FromFile(new FileInfo(configurationFile), DbPoolServiceBuiltInSettings.Default.WithThePoolName(poolName))))
          allDropped &= await DropTheDatabasesOfThePoolAsync(instance, poolName);
       return allDropped ? 0 : 1;
    }

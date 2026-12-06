@@ -43,13 +43,13 @@ static class AsALogonTask
       return await TheTask.DeleteAsync().caf();
    }
 
-   ///<summary>What the task runs: the service of the pool <paramref name="poolName"/>, until the console host it runs in ends. What it writes<br/>
+   ///<summary>What the task runs: the service with <paramref name="builtInSettings"/>, until the console host it runs in ends. What it writes<br/>
    /// goes to <c>service.log</c> beside <paramref name="configurationFile"/>.</summary>
-   internal static async Task<int> RunAsync(FileInfo configurationFile, string configurationToFillIn, string poolName)
+   internal static async Task<int> RunAsync(FileInfo configurationFile, string configurationToFillIn, DbPoolServiceBuiltInSettings builtInSettings)
    {
       using var log = new StreamWriter(Path.Combine(configurationFile.DirectoryName ?? throw new ArgumentException($"{configurationFile.FullName} is in no folder.", nameof(configurationFile)), "service.log"), append: true) { AutoFlush = true };
       Console.SetOut(log);
       Console.SetError(log);
-      return await RunCommand.UntilTheStandardInputEnds(configurationFile).RunAsync(configurationToFillIn, poolName).caf();
+      return await RunCommand.UntilTheStandardInputEnds(configurationFile).RunAsync(configurationToFillIn, builtInSettings).caf();
    }
 }

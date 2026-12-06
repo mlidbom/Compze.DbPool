@@ -87,19 +87,40 @@ sealed class PoolDatabase
       return new PoolDatabase(Id, Name, state, SetUp, poolId: null, reservationName: null, ReservedAt, reservedUntil: null, ReturnedBy, MayHaveSessionsHoldingLocks);
    }
 
-   ///<summary>Being reset or emptied, as it needs, or set up for a reservation, as a <see cref="PoolDatabaseState.Ready"/> database is.</summary>
-   internal PoolDatabase BeingPrepared()
+   ///<summary>Being set up for a reservation that waits, as a <see cref="PoolDatabaseState.Ready"/> database is, perhaps reset from other<br/>
+   /// tables first.</summary>
+   internal PoolDatabase BeingPrepared() => Becoming(PoolDatabaseState.Preparing, from: PoolDatabaseState.Ready);
+
+   ///<summary>Being reset to no tables, as it needs.</summary>
+   internal PoolDatabase BeingReset() => Becoming(PoolDatabaseState.BeingReset, from: PoolDatabaseState.NeedsReset);
+
+   ///<summary>Being emptied of its rows, keeping its tables, as it needs.</summary>
+   internal PoolDatabase BeingEmptied() => Becoming(PoolDatabaseState.BeingEmptied, from: PoolDatabaseState.NeedsEmptying);
+
+   PoolDatabase Becoming(PoolDatabaseState state, PoolDatabaseState from)
    {
-      AssertIsIn(PoolDatabaseState.NeedsReset, PoolDatabaseState.NeedsEmptying, PoolDatabaseState.Ready);
-      return new PoolDatabase(Id, Name, PoolDatabaseState.Preparing, SetUp, poolId: null, reservationName: null, ReservedAt, reservedUntil: null, ReturnedBy, MayHaveSessionsHoldingLocks);
+      AssertIsIn(from);
+      return new PoolDatabase(Id, Name, state, SetUp, poolId: null, reservationName: null, ReservedAt, reservedUntil: null, ReturnedBy, MayHaveSessionsHoldingLocks);
    }
 
-   ///<summary>Ready to lend, with the tables of <paramref name="setUp"/>, empty.</summary>
+   ///<summary>Ready to lend, with the tables of <paramref name="setUp"/>, empty: once it is reset, emptied, or prepared for a reservation that was<br/>
+   /// lent another meanwhile.</summary>
    internal PoolDatabase MadeReady(DatabaseSetUp setUp)
    {
-      AssertIsIn(PoolDatabaseState.Preparing);
+      AssertIsIn(PoolDatabaseState.Preparing, PoolDatabaseState.BeingReset, PoolDatabaseState.BeingEmptied);
       return new PoolDatabase(Id, Name, PoolDatabaseState.Ready, setUp, poolId: null, reservationName: null, ReservedAt, reservedUntil: null);
    }
+
+   ///<summary>Whether it is on its way back to <see cref="PoolDatabaseState.Ready"/> with the tables of <paramref name="schema"/>, as it comes<br/>
+   /// back from a reservation, with no reservation waiting for it: one with tables, while they are checked and it is emptied; an empty one,<br/>
+   /// or one whose tables changed, while it is reset to none. Assuming the check finds its tables as they were set up, as it does unless a<br/>
+   /// test broke its pool's schema.</summary>
+   internal bool WillBeReadyWith(Schema schema) => State switch
+   {
+      PoolDatabaseState.BeingChecked or PoolDatabaseState.NeedsEmptying or PoolDatabaseState.BeingEmptied => SetUp.Schema.IsTheSameAs(schema),
+      PoolDatabaseState.NeedsReset or PoolDatabaseState.BeingReset                                        => schema.IsNone,
+      _                                                                                                    => false
+   };
 
    ///<summary>Never lent again. It keeps its pool and reservation name, which the log tells.</summary>
    internal PoolDatabase Retired() => new(Id, Name, PoolDatabaseState.Retired, SetUp, PoolId, ReservationName, ReservedAt, ReservedUntil);

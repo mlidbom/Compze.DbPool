@@ -142,6 +142,15 @@ sealed partial class OwnedSqlInstance
       internal ConnectionOfARequest Connection { get; }
    }
 
+   ///<summary><see cref="Request"/> has waited <see cref="_patienceForADatabaseItsProcessKeeps"/> for a database its process keeps<br/>
+   /// connections to: unless it was lent one meanwhile, it is lent another.</summary>
+   sealed class TheWaitForADatabaseItsProcessKeepsEnded : Work
+   {
+      internal TheWaitForADatabaseItsProcessKeepsEnded(ReserveRequest request) => Request = request;
+
+      internal ReserveRequest Request { get; }
+   }
+
    ///<summary>A request of a pool, which waits until the service has served it or refused it, or until its <see cref="Deadline"/>.</summary>
    abstract class Request : Work
    {
@@ -211,21 +220,27 @@ sealed partial class OwnedSqlInstance
    }
 
    ///<summary>A pool's request for a database for a reservation name, set up with <see cref="Schema"/>: the database already reserved for the pool<br/>
-   /// under the name, else a ready one set up with the schema, else one the service prepares for it, else it waits for one.</summary>
+   /// under the name, else a ready one set up with the schema that its process keeps connections to, else, after a short wait for one of those<br/>
+   /// on its way back to ready, any ready one set up with the schema, else one the service prepares for it, else it waits for one.</summary>
    sealed class ReserveRequest : Request<DatabaseReserved>
    {
       readonly Guid _poolId;
       readonly string _reservationName;
+      WaitForADatabaseItsProcessKeeps _waitForADatabaseItsProcessKeeps = WaitForADatabaseItsProcessKeeps.NotBegun;
 
-      internal ReserveRequest(Guid poolId, string reservationName, Schema schema, DateTime deadline) : base(deadline)
+      internal ReserveRequest(Guid poolId, string reservationName, Schema schema, IReadOnlySet<string> databasesItsProcessKeepsConnectionsTo, DateTime deadline) : base(deadline)
       {
          _poolId = poolId;
          _reservationName = reservationName;
          Schema = schema;
+         DatabasesItsProcessKeepsConnectionsTo = databasesItsProcessKeepsConnectionsTo;
       }
 
       ///<summary>The tables the pool asks for in the database.</summary>
       internal Schema Schema { get; }
+
+      ///<summary>The names of the databases whose idle connections the pool's process keeps: none from a client of 0.23.0-alpha and earlier.</summary>
+      internal IReadOnlySet<string> DatabasesItsProcessKeepsConnectionsTo { get; }
 
       ///<summary>Whether the service is preparing a database for this request: it prepares no other for it meanwhile.</summary>
       internal bool IsPreparingADatabase { get; set; }
@@ -234,14 +249,39 @@ sealed partial class OwnedSqlInstance
       {
          if(ownership.PoolWithId(_poolId) == null) return Answered(DatabaseReserved.Refused($"No pool with the id {_poolId} is open: it was returned, the connection that held it open ended, or this service never opened it."));
          if(ownership.DatabaseReservedFor(_poolId, _reservationName) is {} reserved) return Answered(DatabaseReserved.Reserved(reserved.Name, instance._instance.ConnectionStringFor(reserved.Name)));
-         if(ownership.ReadyDatabaseSetUpWith(Schema) is {} ready)
-         {
-            var lent = TryReserve(instance, ready, ownership);
-            if(lent) instance._lendingTally.LentReady(Schema);
-            return lent;
-         }
+         if(ownership.ReadyDatabaseSetUpWith(Schema, DatabasesItsProcessKeepsConnectionsTo) is {} readyAndKept) return TryReserveReady(instance, readyAndKept, ownership);
+         if(WaitsForADatabaseItsProcessKeeps(instance, ownership)) return false;
+         if(ownership.ReadyDatabaseSetUpWith(Schema) is {} ready) return TryReserveReady(instance, ready, ownership);
          if(!IsPreparingADatabase) IsPreparingADatabase = instance.TryToStartPreparingADatabaseFor(this, ownership);
          return false;
+      }
+
+      ///<summary>Whether the request waits for a database its process keeps connections to, as one is on its way back to ready with its<br/>
+      /// <see cref="Schema"/>: it begins to as it first finds one, and waits no longer than<br/>
+      /// <see cref="_patienceForADatabaseItsProcessKeeps"/>, after which it is lent another.</summary>
+      bool WaitsForADatabaseItsProcessKeeps(OwnedSqlInstance instance, Ownership ownership)
+      {
+         if(!MayWaitForADatabaseItsProcessKeeps(instance) || !ownership.AnyWillBeReadyWith(Schema, DatabasesItsProcessKeepsConnectionsTo)) return false;
+         if(_waitForADatabaseItsProcessKeeps == WaitForADatabaseItsProcessKeeps.NotBegun)
+         {
+            _waitForADatabaseItsProcessKeeps = WaitForADatabaseItsProcessKeeps.UnderWay;
+            instance.EndTheWaitForADatabaseItsProcessKeepsInAWhile(this);
+         }
+         return true;
+      }
+
+      ///<summary>Unless its wait has ended, or the service waits for no database a process keeps.</summary>
+      bool MayWaitForADatabaseItsProcessKeeps(OwnedSqlInstance instance) =>
+         _waitForADatabaseItsProcessKeeps != WaitForADatabaseItsProcessKeeps.Ended && instance._patienceForADatabaseItsProcessKeeps != TimeSpan.Zero;
+
+      ///<summary>Its wait for a database its process keeps connections to has lasted as long as it may: unless it was lent one, it is lent another.</summary>
+      internal void EndTheWaitForADatabaseItsProcessKeeps() => _waitForADatabaseItsProcessKeeps = WaitForADatabaseItsProcessKeeps.Ended;
+
+      bool TryReserveReady(OwnedSqlInstance instance, PoolDatabase ready, Ownership ownership)
+      {
+         var lent = TryReserve(instance, ready, ownership);
+         if(lent) instance._lendingTally.LentReady(Schema);
+         return lent;
       }
 
       ///<summary>Reserves <paramref name="database"/>, ready with the request's <see cref="Schema"/>, for the pool, unless the pool was returned<br/>
@@ -253,7 +293,18 @@ sealed partial class OwnedSqlInstance
          var reserved = database.ReservedFor(pool, _reservationName, DateTime.UtcNow);
          ownership.Update(reserved);
          instance._lendingTally.Lent(Schema);
+         var itsProcessKeepsConnectionsToIt = DatabasesItsProcessKeepsConnectionsTo.Contains(reserved.Name);
+         if(itsProcessKeepsConnectionsToIt) instance._lendingTally.LentADatabaseItsProcessKeeps();
+         if(_waitForADatabaseItsProcessKeeps != WaitForADatabaseItsProcessKeeps.NotBegun) instance._lendingTally.WaitedForADatabaseItsProcessKeeps(andWasLentOne: itsProcessKeepsConnectionsToIt);
          return Answered(DatabaseReserved.Reserved(reserved.Name, instance._instance.ConnectionStringFor(reserved.Name)));
+      }
+
+      ///<summary>Where a reservation is in its one wait for a database its process keeps connections to.</summary>
+      enum WaitForADatabaseItsProcessKeeps
+      {
+         NotBegun,
+         UnderWay,
+         Ended
       }
 
       protected override DatabaseReserved RefusalSaying(string why) => DatabaseReserved.Refused(why);

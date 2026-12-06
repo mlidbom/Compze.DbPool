@@ -62,8 +62,20 @@ sealed class Ownership : IAsyncDisposable
    /// warm.</summary>
    internal PoolDatabase? ReadyDatabaseSetUpWith(Schema schema) => ReadyDatabaseReservedLast(Databases.Where(it => it.SetUp.Schema.IsTheSameAs(schema)));
 
+   ///<summary>A ready database set up with <paramref name="schema"/> among those named <paramref name="namedAnyOf"/>, the one reserved last.</summary>
+   internal PoolDatabase? ReadyDatabaseSetUpWith(Schema schema, IReadOnlySet<string> namedAnyOf) =>
+      ReadyDatabaseReservedLast(Databases.Where(it => namedAnyOf.Contains(it.Name) && it.SetUp.Schema.IsTheSameAs(schema)));
+
+   ///<summary>Whether any of the databases named <paramref name="namedAnyOf"/> is on its way back to ready with <paramref name="schema"/>: see<br/>
+   /// <see cref="PoolDatabase.WillBeReadyWith"/>.</summary>
+   internal bool AnyWillBeReadyWith(Schema schema, IReadOnlySet<string> namedAnyOf) =>
+      namedAnyOf.Count != 0 && Databases.Any(it => namedAnyOf.Contains(it.Name) && it.WillBeReadyWith(schema));
+
    ///<summary>A ready database, the one reserved last.</summary>
    internal PoolDatabase? ReadyDatabaseReservedLast() => ReadyDatabaseReservedLast(Databases);
+
+   ///<summary>A ready database among those named <paramref name="namedAnyOf"/>, the one reserved last.</summary>
+   internal PoolDatabase? ReadyDatabaseReservedLast(IReadOnlySet<string> namedAnyOf) => ReadyDatabaseReservedLast(Databases.Where(it => namedAnyOf.Contains(it.Name)));
 
    static PoolDatabase? ReadyDatabaseReservedLast(IEnumerable<PoolDatabase> databases) =>
       databases.Where(it => it.State == PoolDatabaseState.Ready).MaxBy(it => it.ReservedAt ?? DateTime.MinValue);

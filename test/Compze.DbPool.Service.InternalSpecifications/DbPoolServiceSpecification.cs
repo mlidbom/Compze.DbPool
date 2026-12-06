@@ -33,6 +33,13 @@ public abstract class DbPoolServiceSpecification : UniversalTestBase
 
    protected virtual TimeSpan HowLongAPoolWaits => TimeSpan.FromSeconds(30);
 
+   ///<summary>How long a reservation waits for a database its process keeps connections to: the default every service a consumer starts has,<br/>
+   /// unless the specification needs another.</summary>
+   protected virtual TimeSpan HowLongAReservationWaitsForADatabaseItsProcessKeeps => DbPoolServiceBuiltInSettings.Default.HowLongAReservationWaitsForADatabaseItsProcessKeeps;
+
+   ///<summary>The specification's service's settings that no configuration file holds: its pool name, and its wait for a database a process keeps.</summary>
+   DbPoolServiceBuiltInSettings BuiltInSettings => new(PoolName, HowLongAReservationWaitsForADatabaseItsProcessKeeps);
+
    protected override async Task InitializeAsyncInternal()
    {
       if(PoolsOfKilledRunsDroppedOn.Locked(it => it.Add(Instance.Layer))) await Instance.DropThePoolsOfKilledRunsAsync();
@@ -42,7 +49,7 @@ public abstract class DbPoolServiceSpecification : UniversalTestBase
    ///<summary>Starts the specification's service, at the port it had before when it is restarted, and points the pools of this process at it.</summary>
    protected async Task StartTheServiceAsync()
    {
-      _service = await DbPoolService.StartAsync(Instance.ConfigurationOwningOnlyThis(PoolName, _port, MaximumNumberOfDatabases, HowLongAPoolWaits));
+      _service = await DbPoolService.StartAsync(Instance.ConfigurationOwningOnlyThis(BuiltInSettings, _port, MaximumNumberOfDatabases, HowLongAPoolWaits));
       _port = _service.Address.Port;
       PointThePoolsAt(_service.Address);
    }
@@ -75,7 +82,7 @@ public abstract class DbPoolServiceSpecification : UniversalTestBase
 
    ///<summary>Starts another service with the same pool name on the same instance.</summary>
    protected async Task StartAnotherServiceOfThePoolAsync() =>
-      _otherServices.Add(await DbPoolService.StartAsync(Instance.ConfigurationOwningOnlyThis(PoolName, port: 0, MaximumNumberOfDatabases, HowLongAPoolWaits)));
+      _otherServices.Add(await DbPoolService.StartAsync(Instance.ConfigurationOwningOnlyThis(BuiltInSettings, port: 0, MaximumNumberOfDatabases, HowLongAPoolWaits)));
 
    ///<summary>Points the pools of this process at the service at <paramref name="serviceAddress"/>.</summary>
    protected static void PointThePoolsAt(IPEndPoint serviceAddress) => TheProjectsDbPoolServiceSetting.PointThePoolsAt(serviceAddress.ToString());

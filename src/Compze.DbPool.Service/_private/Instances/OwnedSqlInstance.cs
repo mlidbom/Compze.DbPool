@@ -12,7 +12,8 @@ namespace Compze.DbPool.Service._private.Instances;
 /// the lock again, and the requests waiting meanwhile wait for that. Each time it takes the lock, it knows nothing of the reservations made<br/>
 /// before: it resets each database of the pool it finds, and lends it again once empty.</summary>
 ///<remarks>Everything it does with what it keeps of the pools and databases, it does one piece of work at a time, on one task: what the<br/>
-/// pools ask, the outcome of each creation, check, reset and drop, and a tick each second. Creating, checking, emptying and dropping databases runs on tasks<br/>
+/// pools ask, the outcome of each creation, check, reset and drop, the end of a reservation's wait for a database its process keeps<br/>
+/// connections to, and a tick each second. Creating, checking, emptying and dropping databases runs on tasks<br/>
 /// of its own, beside it, so that no pool waits for a reset to reserve a database that is ready.</remarks>
 sealed partial class OwnedSqlInstance : IAsyncDisposable
 {
@@ -33,6 +34,10 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
    ///<summary>How long a request waits for the service to own the instance, and a reservation for a database to be ready, before the service<br/>
    /// refuses it: <see cref="DbPoolServiceConfiguration.HowLongAPoolWaits"/>.</summary>
    readonly TimeSpan _patienceOfARequest;
+
+   ///<summary>How long a reservation waits for a database its process keeps connections to:<br/>
+   /// <see cref="DbPoolServiceConfiguration.HowLongAReservationWaitsForADatabaseItsProcessKeeps"/>.</summary>
+   readonly TimeSpan _patienceForADatabaseItsProcessKeeps;
    readonly Channel<Work> _work = Channel.CreateUnbounded<Work>(new UnboundedChannelOptions { SingleReader = true });
    readonly CancellationTokenSource _stopping = new();
    readonly Task _doingTheWork;
@@ -56,6 +61,7 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
       _poolName = configuration.PoolName;
       _maximumNumberOfDatabases = configuration.MaximumNumberOfDatabases;
       _patienceOfARequest = configuration.HowLongAPoolWaits;
+      _patienceForADatabaseItsProcessKeeps = configuration.HowLongAReservationWaitsForADatabaseItsProcessKeeps;
       _work.Writer.TryWrite(Tick.Instance);
       _doingTheWork = Task.Run(DoTheWorkUntilStoppedAsync);
       _ticking = Task.Run(TickUntilStoppedAsync);
@@ -76,7 +82,10 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
    internal Task<PoolOpened> OpenPoolAsync(Guid poolId, TimeSpan reservationLength, bool returnsNoSessionHoldingLocks, ConnectionOfARequest heldOpenBy) =>
       AskAsync(new OpenPoolRequest(poolId, reservationLength, returnsNoSessionHoldingLocks, heldOpenBy, DeadlineOfARequest()));
 
-   internal Task<DatabaseReserved> ReserveAsync(Guid poolId, string reservationName, Schema schema) => AskAsync(new ReserveRequest(poolId, reservationName, schema, DeadlineOfARequest()));
+   ///<summary>Reserves a database for the pool <paramref name="poolId"/> under <paramref name="reservationName"/>, set up with <paramref name="schema"/>:<br/>
+   /// one of <paramref name="databasesItsProcessKeepsConnectionsTo"/> first.</summary>
+   internal Task<DatabaseReserved> ReserveAsync(Guid poolId, string reservationName, Schema schema, IReadOnlySet<string> databasesItsProcessKeepsConnectionsTo) =>
+      AskAsync(new ReserveRequest(poolId, reservationName, schema, databasesItsProcessKeepsConnectionsTo, DeadlineOfARequest()));
 
    ///<summary>Has the pool <paramref name="poolId"/> join the database the pool <paramref name="sharingPoolId"/> holds for <paramref name="reservationName"/>.</summary>
    internal Task<DatabaseReserved> JoinAsync(Guid poolId, Guid sharingPoolId, string reservationName) => AskAsync(new JoinRequest(poolId, sharingPoolId, reservationName, DeadlineOfARequest()));
@@ -153,6 +162,9 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
             break;
          case TheConnectionHoldingAPoolOpenEnded ended:
             TakeIn(ended);
+            break;
+         case TheWaitForADatabaseItsProcessKeepsEnded waitEnded:
+            waitEnded.Request.EndTheWaitForADatabaseItsProcessKeeps();
             break;
       }
 
@@ -310,11 +322,21 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
       return setUpWithTables;
    }
 
+   ///<summary>Has <paramref name="request"/>'s wait for a database its process keeps end after <see cref="_patienceForADatabaseItsProcessKeeps"/>:<br/>
+   /// unless it was lent one by then, it is lent another.</summary>
+   void EndTheWaitForADatabaseItsProcessKeepsInAWhile(ReserveRequest request) =>
+      InTheBackground(async () =>
+      {
+         await Task.Delay(_patienceForADatabaseItsProcessKeeps, _stopping.Token).caf();
+         return new TheWaitForADatabaseItsProcessKeepsEnded(request);
+      }, _ => new TheWaitForADatabaseItsProcessKeepsEnded(request));
+
    ///<summary>Starts preparing a database for <paramref name="request"/>, when none set up with its schema is ready: an empty one it sets up,<br/>
-   /// else a new one it creates and sets up, while fewer exist than it may create, else one set up otherwise, which it empties and sets up.</summary>
+   /// else a new one it creates and sets up, while fewer exist than it may create, else one set up otherwise, which it empties and sets up.<br/>
+   /// Of the empty ones, and of those set up otherwise, it takes one the request's process keeps connections to first.</summary>
    bool TryToStartPreparingADatabaseFor(ReserveRequest request, Ownership ownership)
    {
-      if(ownership.ReadyDatabaseSetUpWith(Schema.None) is {} empty)
+      if((ownership.ReadyDatabaseSetUpWith(Schema.None, request.DatabasesItsProcessKeepsConnectionsTo) ?? ownership.ReadyDatabaseSetUpWith(Schema.None)) is {} empty)
       {
          _lendingTally.SetUpOnAnEmptyDatabase();
          StartPreparing(empty.BeingPrepared(), request, ownership, makingItEmpty: null);
@@ -322,7 +344,7 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
       {
          _lendingTally.Created();
          StartPreparing(ownership.BeingCreated(), request, ownership, makingItEmpty: _instance.CreateEmptyDatabaseAsync);
-      } else if(ownership.ReadyDatabaseReservedLast() is {} setUpOtherwise)
+      } else if((ownership.ReadyDatabaseReservedLast(request.DatabasesItsProcessKeepsConnectionsTo) ?? ownership.ReadyDatabaseReservedLast()) is {} setUpOtherwise)
       {
          _lendingTally.ResetFromOtherTables();
          StartPreparing(setUpOtherwise.BeingPrepared(), request, ownership, makingItEmpty: _instance.ResetDatabaseAsync);
@@ -373,14 +395,14 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
       if(_ownership is not {} ownership) return;
       foreach(var needsEmptying in ownership.Databases.Where(it => it.State == PoolDatabaseState.NeedsEmptying).ToList())
       {
-         var beingPrepared = needsEmptying.BeingPrepared();
-         ownership.Update(beingPrepared);
+         var beingEmptied = needsEmptying.BeingEmptied();
+         ownership.Update(beingEmptied);
          var epoch = ownership.Epoch;
          InTheBackground(async () =>
          {
-            await _instance.EmptyAsync(beingPrepared.Name, _stopping.Token).caf();
-            return new DatabaseEmptied(beingPrepared.Id, epoch);
-         }, failure => new DatabaseEmptied(beingPrepared.Id, epoch, failure));
+            await _instance.EmptyAsync(beingEmptied.Name, _stopping.Token).caf();
+            return new DatabaseEmptied(beingEmptied.Id, epoch);
+         }, failure => new DatabaseEmptied(beingEmptied.Id, epoch, failure));
       }
    }
 
@@ -389,15 +411,15 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
       if(_ownership is not {} ownership) return;
       foreach(var needsReset in ownership.Databases.Where(it => it.State == PoolDatabaseState.NeedsReset).ToList())
       {
-         var beingPrepared = needsReset.BeingPrepared();
-         ownership.Update(beingPrepared);
+         var beingReset = needsReset.BeingReset();
+         ownership.Update(beingReset);
          var epoch = ownership.Epoch;
          InTheBackground(async () =>
          {
-            if(beingPrepared.MayHaveSessionsHoldingLocks) await EndTheSessionsStillHoldingLocksInAsync(beingPrepared.Name, beingPrepared.ReturnedBy).caf();
-            await _instance.ResetDatabaseAsync(beingPrepared.Name, _stopping.Token).caf();
-            return new DatabaseReset(beingPrepared.Id, epoch);
-         }, failure => new DatabaseReset(beingPrepared.Id, epoch, failure));
+            if(beingReset.MayHaveSessionsHoldingLocks) await EndTheSessionsStillHoldingLocksInAsync(beingReset.Name, beingReset.ReturnedBy).caf();
+            await _instance.ResetDatabaseAsync(beingReset.Name, _stopping.Token).caf();
+            return new DatabaseReset(beingReset.Id, epoch);
+         }, failure => new DatabaseReset(beingReset.Id, epoch, failure));
       }
    }
 
@@ -461,7 +483,7 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
    void TakeIn(DatabaseReset reset)
    {
       if(_ownership is not {} ownership || ownership.Epoch != reset.Epoch) return;
-      if(ownership.DatabaseWithId(reset.DatabaseId) is not { State: PoolDatabaseState.Preparing } database) return;
+      if(ownership.DatabaseWithId(reset.DatabaseId) is not { State: PoolDatabaseState.BeingReset } database) return;
       if(reset.Failure is {} failure)
       {
          ServiceLog.Error(failure, $"Resetting {database} failed: it is retired.");
@@ -475,7 +497,7 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
    void TakeIn(DatabaseEmptied emptied)
    {
       if(_ownership is not {} ownership || ownership.Epoch != emptied.Epoch) return;
-      if(ownership.DatabaseWithId(emptied.DatabaseId) is not { State: PoolDatabaseState.Preparing } database) return;
+      if(ownership.DatabaseWithId(emptied.DatabaseId) is not { State: PoolDatabaseState.BeingEmptied } database) return;
       if(emptied.Failure is {} failure)
       {
          ServiceLog.Error(failure, $"Emptying {database} failed: it is retired.");
@@ -538,7 +560,7 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
          {
             outcome = await work().caf();
          }
-#pragma warning disable CA1031 // The guard around one creation, reset or drop: its failure is its outcome, which the work of the instance logs and acts on.
+#pragma warning disable CA1031 // The guard around one creation, reset, drop or wait: its failure is its outcome, which the work of the instance logs and acts on.
          catch(Exception failure)
 #pragma warning restore CA1031
          {

@@ -67,10 +67,10 @@ sealed class RunCommand
    ///<summary>The command <c>run --configuration &lt;<paramref name="configurationFile"/>&gt; --stop-when-stdin-closes</c>.</summary>
    internal static RunCommand UntilTheStandardInputEnds(FileInfo configurationFile) => new(configurationFile, addressFile: null, stopsWhenStandardInputCloses: true);
 
-   ///<summary>Runs the service of the pool <paramref name="poolName"/> until it is told to stop, or stops on a failure: returns the exit code of<br/>
-   /// the program, 0 when it was told to. The pool is the <see cref="DbPoolServiceConfiguration.DefaultPoolName"/>, but for a service the<br/>
-   /// specifications run as a child process.</summary>
-   internal async Task<int> RunAsync(string configurationToFillIn, string poolName)
+   ///<summary>Runs the service with <paramref name="builtInSettings"/> until it is told to stop, or stops on a failure: returns the exit code of<br/>
+   /// the program, 0 when it was told to. They are the <see cref="DbPoolServiceBuiltInSettings.Default"/>, but for a service the specifications<br/>
+   /// run as a child process.</summary>
+   internal async Task<int> RunAsync(string configurationToFillIn, DbPoolServiceBuiltInSettings builtInSettings)
    {
       if(!_configurationFile.Exists)
       {
@@ -85,7 +85,7 @@ sealed class RunCommand
       try
       {
 #pragma warning disable CA2000 // Disposed through what caf() wraps it in, as the awaits of this program are made.
-         service = await DbPoolService.StartAsync(DbPoolServiceConfiguration.FromFile(_configurationFile, poolName)).caf();
+         service = await DbPoolService.StartAsync(DbPoolServiceConfiguration.FromFile(_configurationFile, builtInSettings)).caf();
 #pragma warning restore CA2000
       }
       catch(AnotherServiceOwnsTheInstanceException refused)

@@ -50,17 +50,18 @@ static class Program
                                         }
                                         """;
 
-   public static Task<int> Main(string[] args) => RunAsync(args, DbPoolServiceConfiguration.DefaultPoolName);
+   public static Task<int> Main(string[] args) => RunAsync(args, DbPoolServiceBuiltInSettings.Default);
 
-   ///<summary>Runs the command <paramref name="args"/> name, as <see cref="Main"/> does, for the pool <paramref name="poolName"/>: the<br/>
-   /// <see cref="DbPoolServiceConfiguration.DefaultPoolName"/>, but for a service the specifications run as a child process, through a program<br/>
-   /// of their own, so that it runs beside the service that owns the SQL instances. No configuration file or command line names a pool.</summary>
-   internal static async Task<int> RunAsync(string[] args, string poolName)
+   ///<summary>Runs the command <paramref name="args"/> name, as <see cref="Main"/> does, with <paramref name="builtInSettings"/>: the<br/>
+   /// <see cref="DbPoolServiceBuiltInSettings.Default"/>, but for a service the specifications run as a child process, through a program of their<br/>
+   /// own, so that it runs beside the service that owns the SQL instances, under a pool name of its own. No configuration file or command line<br/>
+   /// holds them.</summary>
+   internal static async Task<int> RunAsync(string[] args, DbPoolServiceBuiltInSettings builtInSettings)
    {
       switch(args)
       {
          case ["run", .. var options] when RunCommand.Parse(options, DefaultConfigurationFile) is {} run:
-            return await run.RunAsync(ConfigurationToFillIn, poolName).caf();
+            return await run.RunAsync(ConfigurationToFillIn, builtInSettings).caf();
          case ["install-windows-service"]:
             return await AsAWindowsService.InstallAsync(DefaultConfigurationFile).caf();
          case ["install-windows-service", "--configuration", var configurationFile]:
@@ -76,7 +77,7 @@ static class Program
          case ["uninstall-logon-task"]:
             return await AsALogonTask.UninstallAsync().caf();
          case ["logon-task", "--configuration", var configurationFile]:
-            return await AsALogonTask.RunAsync(new FileInfo(configurationFile), ConfigurationToFillIn, poolName).caf();
+            return await AsALogonTask.RunAsync(new FileInfo(configurationFile), ConfigurationToFillIn, builtInSettings).caf();
          default:
             await Console.Error.WriteLineAsync(Usage).caf();
             return 1;

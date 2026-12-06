@@ -64,14 +64,18 @@ sealed partial class DriverPoolsOfLentDatabases<TConnection> where TConnection :
       _databases.Locked(it => it.Of(databasesConnectionString).DriverPoolFor(connectionString).Used(session));
    }
 
-   ///<summary>A pool of the process returns the database of <paramref name="databasesConnectionString"/>: the process keeps its idle connections<br/>
-   /// to it, reset, and closes those to each database the return pushes out of the last <see cref="_returnedDatabasesKeptConnectedTo"/> it<br/>
-   /// returned, clearing the database's driver pools.</summary>
+   ///<summary>The names of the databases the process returned whose idle connections it keeps, the one it returned last at the end: a<br/>
+   /// reservation names them to the DbPool service, which lends one of them first (<see cref="Protocol.ReserveDatabase"/>).</summary>
+   internal IReadOnlyList<string> NamesOfTheDatabasesKept => _databases.Locked(it => it.NamesOfTheDatabasesKept());
+
+   ///<summary>A pool of the process returns the database <paramref name="databaseName"/>, of <paramref name="databasesConnectionString"/>: the<br/>
+   /// process keeps its idle connections to it, reset, and closes those to each database the return pushes out of the last<br/>
+   /// <see cref="_returnedDatabasesKeptConnectedTo"/> it returned, clearing the database's driver pools.</summary>
    ///<remarks>A database returned again, before any pool of the process was lent it since, becomes the one returned last: so it is when a<br/>
    /// restarted service, which knows nothing of the reservations made before it, lends another pool of the process a database one held.</remarks>
-   internal void Returning(string databasesConnectionString)
+   internal void Returning(string databaseName, string databasesConnectionString)
    {
-      var (driverPoolsToClear, toReset) = _databases.Locked(it => it.Returning(databasesConnectionString, _returnedDatabasesKeptConnectedTo));
+      var (driverPoolsToClear, toReset) = _databases.Locked(it => it.Returning(databaseName, databasesConnectionString, _returnedDatabasesKeptConnectedTo));
       foreach(var connectionString in driverPoolsToClear) Driver.ClearPool(connectionString);
       foreach(var (connectionString, sessions) in toReset)
       {

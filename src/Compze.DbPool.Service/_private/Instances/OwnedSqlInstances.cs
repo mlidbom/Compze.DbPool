@@ -39,7 +39,7 @@ sealed class OwnedSqlInstances : IAsyncDisposable
 
    Task<DatabaseReserved> ReserveAsync(ReserveDatabase request) =>
       _byEngine.TryGetValue(request.Engine, out var instance)
-         ? instance.ReserveAsync(request.PoolId, request.ReservationName, Schema.Of(request.SchemaStatements))
+         ? instance.ReserveAsync(request.PoolId, request.ReservationName, Schema.Of(request.SchemaStatements), request.DatabasesItsProcessKeepsConnectionsTo.ToHashSet())
          : Task.FromResult(DatabaseReserved.Refused(NoInstanceOf(request.Engine)));
 
    Task<DatabaseReserved> JoinAsync(JoinReservation request) =>

@@ -42,6 +42,13 @@ sealed partial class DbPoolServiceConfiguration
    /// databases.</remarks>
    internal string PoolName { get; init; } = DefaultPoolName;
 
+   ///<summary>How long a reservation waits for a database its process keeps idle connections to, while none of them is ready with the tables<br/>
+   /// it asks for and one is on its way back to ready with them, before the service lends it another: the time a reset or an emptying may<br/>
+   /// take, against the new sessions another database costs the process. Zero lends another at once.</summary>
+   ///<remarks>A configuration file can't set it: every service a consumer starts waits the measured default,<br/>
+   /// <see cref="DbPoolServiceBuiltInSettings.Default"/>. The service's own specifications, and the measurements that chose the default, set others.</remarks>
+   internal TimeSpan HowLongAReservationWaitsForADatabaseItsProcessKeeps { get; init; } = DbPoolServiceBuiltInSettings.Default.HowLongAReservationWaitsForADatabaseItsProcessKeeps;
+
    ///<summary>The master connection string of the PostgreSQL instance the service owns, or null for none: a login that may create and drop<br/>
    /// databases, to the <c>postgres</c> database. The pools connect to their databases with it too, so its host must be one they can reach.</summary>
    internal string? PostgreSql { get; init; }
@@ -66,9 +73,9 @@ sealed partial class DbPoolServiceConfiguration
    /// 45 seconds, for the answer; a request that waited longer would have no time left to be answered.</summary>
    static readonly TimeSpan LongestAPoolMayWait = DbPoolServiceWire.PatienceForAnAnswer - TimeSpan.FromSeconds(10);
 
-   ///<summary>The configuration in the JSON file <paramref name="file"/>, whose properties are named as this class's are, for a service of the<br/>
-   /// pool <paramref name="poolName"/>: the <see cref="DefaultPoolName"/>, but for a service the specifications start.</summary>
-   internal static DbPoolServiceConfiguration FromFile(FileInfo file, string poolName)
+   ///<summary>The configuration in the JSON file <paramref name="file"/>, whose properties are named as this class's are, for a service with<br/>
+   /// <paramref name="builtInSettings"/>: the <see cref="DbPoolServiceBuiltInSettings.Default"/>, but for a service the specifications start.</summary>
+   internal static DbPoolServiceConfiguration FromFile(FileInfo file, DbPoolServiceBuiltInSettings builtInSettings)
    {
       using var stream = file.OpenRead();
       var read = JsonSerializer.Deserialize<ConfigurationFile>(stream, HowTheFileIsRead) ?? throw new InvalidOperationException($"{file.FullName} holds no configuration: it is null.");
@@ -76,7 +83,8 @@ sealed partial class DbPoolServiceConfiguration
              {
                 ListenOn = IPAddress.Parse(read.ListenOn ?? throw new InvalidOperationException($"{file.FullName} names no {nameof(ListenOn)} address.")),
                 Port = read.Port ?? DbPoolServiceProjectSetting.DefaultPort,
-                PoolName = poolName,
+                PoolName = builtInSettings.PoolName,
+                HowLongAReservationWaitsForADatabaseItsProcessKeeps = builtInSettings.HowLongAReservationWaitsForADatabaseItsProcessKeeps,
                 PostgreSql = read.PostgreSql,
                 MySql = read.MySql,
                 MicrosoftSql = read.MicrosoftSql,
@@ -103,6 +111,8 @@ sealed partial class DbPoolServiceConfiguration
       if(MaximumNumberOfDatabases <= 0) throw new ArgumentException($"{nameof(MaximumNumberOfDatabases)} is {MaximumNumberOfDatabases}: a service lends at least one database.");
       if(HowLongAPoolWaits <= TimeSpan.Zero || HowLongAPoolWaits > LongestAPoolMayWait)
          throw new ArgumentException($"A pool may wait at most {LongestAPoolMayWait.TotalSeconds} seconds at the service, not {HowLongAPoolWaits.TotalSeconds}: a pool waits {DbPoolServiceWire.PatienceForAnAnswer.TotalSeconds} seconds for an answer.");
+      if(HowLongAReservationWaitsForADatabaseItsProcessKeeps < TimeSpan.Zero || HowLongAReservationWaitsForADatabaseItsProcessKeeps >= HowLongAPoolWaits)
+         throw new ArgumentException($"A reservation waits from 0 seconds to less than {HowLongAPoolWaits.TotalSeconds} for a database its process keeps, not {HowLongAReservationWaitsForADatabaseItsProcessKeeps.TotalSeconds}: the service would refuse it first.");
       if(Port is < 0 or > 65535) throw new ArgumentException($"{nameof(Port)} is {Port}: a port is from 0 to 65535, 0 for one the system chooses.");
       return this;
    }

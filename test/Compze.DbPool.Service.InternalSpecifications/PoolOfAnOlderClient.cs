@@ -10,9 +10,11 @@ namespace Compze.DbPool.Service.InternalSpecifications;
 
 ///<summary>A pool of a DbPool client of 0.21.0-alpha or earlier, which handed out connection strings: it opens its pool at the service with the<br/>
 /// request such a client wrote, which says nothing of its users' sessions. The service reads that as one may still hold locks in a database the<br/>
-/// pool returns, and so looks for such sessions, and ends them. It reserves where the pools of this process do.</summary>
-///<remarks>Its request to open the pool is written here as such a client wrote it, not made of this version's <see cref="OpenPool"/>: so that<br/>
-/// the service is seen to serve what older clients send, whatever this version's request has since gained.</remarks>
+/// pool returns, and so looks for such sessions, and ends them. Its reservations name no database its process keeps connections to, as no<br/>
+/// client of 0.23.0-alpha and earlier did. It reserves where the pools of this process do.</summary>
+///<remarks>Its requests to open the pool and to reserve a database are written here as such a client wrote them, not made of this version's<br/>
+/// <see cref="OpenPool"/> and <see cref="ReserveDatabase"/>: so that the service is seen to serve what older clients send, whatever this<br/>
+/// version's requests have since gained.</remarks>
 sealed class PoolOfAnOlderClient : IAsyncDisposable
 {
    readonly ConfiguredDbPoolService _configuredService = ConfiguredDbPoolService.OfThisProcess;
@@ -34,7 +36,16 @@ sealed class PoolOfAnOlderClient : IAsyncDisposable
    internal async Task<string> ConnectionStringForAsync(string reservationName, params IReadOnlyList<string> schemaStatements)
    {
       _holdingItOpen ??= await OpenedAsAnOlderClientOpenedItAsync();
-      return (await Service.ExchangeAsync(new ReserveDatabase(_engine, _id, reservationName, schemaStatements), CancellationToken.None)).ConnectionString;
+      await using var connection = Connected();
+      await connection.Stream.WriteAsync(WithItsLength(TheRequestOfAnOlderClient(new JsonObject
+      {
+         ["Operation"] = "ReserveDatabase",
+         ["ReservationName"] = reservationName,
+         ["SchemaStatements"] = new JsonArray([..schemaStatements.Select(it => JsonValue.Create(it))])
+      })));
+      var reserved = await new DbPoolServiceWire(connection.Stream).ReadAnswerAsync<DatabaseReserved>(CancellationToken.None);
+      reserved.AssertNotRefused();
+      return reserved.ConnectionString;
    }
 
    ///<summary>Returns the pool's databases: throws when the service refuses.</summary>
@@ -50,7 +61,11 @@ sealed class PoolOfAnOlderClient : IAsyncDisposable
       var connection = Connected();
       try
       {
-         await connection.Stream.WriteAsync(WithItsLength(TheRequestOfAnOlderClient()));
+         await connection.Stream.WriteAsync(WithItsLength(TheRequestOfAnOlderClient(new JsonObject
+         {
+            ["Operation"] = "OpenPool",
+            ["ReservationLength"] = _reservationLength.ToString("c", CultureInfo.InvariantCulture)
+         })));
          (await new DbPoolServiceWire(connection.Stream).ReadAnswerAsync<PoolOpened>(CancellationToken.None)).AssertNotRefused();
          return connection;
       }
@@ -59,25 +74,25 @@ sealed class PoolOfAnOlderClient : IAsyncDisposable
          await connection.DisposeAsync();
          throw;
       }
+   }
 
-      ConnectionToTheService Connected() => new(BlockingConnect.To(_configuredService.Address.EndPoint, DbPoolServiceWire.PatienceForAnAnswer, CancellationToken.None));
+   ConnectionToTheService Connected() => new(BlockingConnect.To(_configuredService.Address.EndPoint, DbPoolServiceWire.PatienceForAnAnswer, CancellationToken.None));
 
-      byte[] TheRequestOfAnOlderClient() => Encoding.UTF8.GetBytes(new JsonObject
-      {
-         ["Operation"] = "OpenPool",
-         ["ReservationLength"] = _reservationLength.ToString("c", CultureInfo.InvariantCulture),
-         ["Engine"] = _engine.ToString(),
-         ["PoolId"] = _id,
-         ["ProtocolVersion"] = DbPoolServiceWire.ProtocolVersion
-      }.ToJsonString());
+   ///<summary>The request whose own properties are <paramref name="ofTheOperation"/>, as an older client wrote it: with what every request has.</summary>
+   byte[] TheRequestOfAnOlderClient(JsonObject ofTheOperation)
+   {
+      ofTheOperation["Engine"] = _engine.ToString();
+      ofTheOperation["PoolId"] = _id;
+      ofTheOperation["ProtocolVersion"] = DbPoolServiceWire.ProtocolVersion;
+      return Encoding.UTF8.GetBytes(ofTheOperation.ToJsonString());
+   }
 
-      static byte[] WithItsLength(byte[] message)
-      {
-         var written = new byte[sizeof(int) + message.Length];
-         BinaryPrimitives.WriteInt32BigEndian(written, message.Length);
-         message.CopyTo(written, sizeof(int));
-         return written;
-      }
+   static byte[] WithItsLength(byte[] message)
+   {
+      var written = new byte[sizeof(int) + message.Length];
+      BinaryPrimitives.WriteInt32BigEndian(written, message.Length);
+      message.CopyTo(written, sizeof(int));
+      return written;
    }
 
    public async ValueTask DisposeAsync()
