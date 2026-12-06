@@ -8,14 +8,15 @@ using Xunit;
 
 namespace Compze.DbPool.Tests.Reservations;
 
-///<summary>Nineteen pools of the process are each lent a server database of their own, whose borrower opens two connections at once and closes<br/>
-/// them, back into the driver's pool. Then the pools return the databases one after another. A process keeps its idle connections to the 16<br/>
-/// databases it returned last, for its next borrower of one to reuse, and closes those to the others.</summary>
-///<remarks>Alone in the process, so that no other specification's return pushes a database out of the 16 it returned last.</remarks>
+///<summary>Three more pools of the process than the databases it keeps connections to are each lent a server database of their own, whose<br/>
+/// borrower opens two connections at once and closes them, back into the driver's pool. Then the pools return the databases one after<br/>
+/// another. A process keeps its idle connections to the databases it returned last, 16 on SQL Server and 64 on PostgreSQL and MySQL, for<br/>
+/// its next borrower of one to reuse, and closes those to the others.</summary>
+///<remarks>Alone in the process, so that no other specification's return pushes a database out of those it returned last.</remarks>
 [Collection(nameof(NonParallelCollection))]
-public class After_a_process_returns_nineteen_server_databases_one_after_another : DbPoolTestBase
+public class After_a_process_returns_three_more_server_databases_than_it_keeps_connections_to : DbPoolTestBase
 {
-   const int DatabasesAProcessKeepsConnectedTo = 16;
+   static int DatabasesAProcessKeepsConnectedTo => TestEnv.SqlLayer == SqlLayer.MsSql ? 16 : 64;
    const int ConnectionsOfEachBorrower = 2;
 
    readonly List<DatabaseOfABorrower> _returned = [];
@@ -35,7 +36,7 @@ public class After_a_process_returns_nineteen_server_databases_one_after_another
       base.DisposeInternal();
    }
 
-   [PCT] public async Task its_idle_connections_stay_open_to_the_16_databases_it_returned_last() =>
+   [PCT] public async Task its_idle_connections_stay_open_to_the_16_SQL_Server_or_64_PostgreSQL_or_MySQL_databases_it_returned_last() =>
       (await TheBorrowersConnectionsStillOpenInEachDatabaseOnceTheServerHasSeenTheOthersCloseAsync()).Must().SequenceEqual(TheBorrowersConnectionsTheProcessKeepsOpenInEachDatabase);
 
    ///<summary>For each database, in the order the pools returned them: its name, and how many of its borrower's connections the process keeps open.</summary>

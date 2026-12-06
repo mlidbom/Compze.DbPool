@@ -1,5 +1,68 @@
 # What DbPool's clearing of connection pools is for, and what it costs
 
+## Since 0.23.0-alpha: PostgreSQL and MySQL keep their connections too
+
+**A process keeps its idle connections to the 64 PostgreSQL and MySQL databases it returned last, as it keeps SQL Server's 16,
+reset before each return.** Their servers' limits of connections are raised to 2,000, on Magnus's servers and in DbPool's and
+Compze's CI (topic e652076f08d64d188fd6c5162b238b05: "raise the limits rather than design around the defaults").
+
+- **The reset at return now reaches every session the pool used.** It stopped at the first session it had never seen, taking
+  it for "the driver has no idle session left". That isn't so when the server ended an idle session: SqlClient and
+  MySqlConnector replace it with a new session as they come to it, before handing out the idle sessions after it, and Npgsql
+  hands it out as it is, failing its first statement and clearing its pool
+  ([what-a-driver-does-with-a-pooled-session-the-server-ended.cs](../../../dev_docs/Misc-Exploration/what-a-driver-does-with-a-pooled-session-the-server-ended.cs),
+  [what-sqlclient-does-with-a-pooled-session-the-server-ended.cs](../../../dev_docs/Misc-Exploration/what-sqlclient-does-with-a-pooled-session-the-server-ended.cs)).
+  So it goes on until it has had back each session used since the last reset, or has opened one more connection than the
+  sessions the pool may keep. A statement that fails as its session had ended counts as that session gone.
+  `Sessions_left_holding_locks_in_the_drivers_pool_one_of_which_the_server_ended` failed on all three servers before.
+- **Npgsql's kept sessions are checked as their database is lent to the process again.** In Compze's suite, a borrower that
+  ends every session in its database (`ServerDatabaseSessions.EndEverySessionOn`) also ended other processes' kept sessions,
+  and Npgsql handed the dead ones to their next borrower: two specifications failed with "An existing connection was
+  forcibly closed by the remote host". `Driver.SessionsLeftOnceThoseKeptAreChecked` runs a statement on each kept session
+  for Npgsql, about a round trip each; SqlClient checks a pooled connection as it hands it out, and MySqlConnector resets it.
+- **A borrower's connections prune as the drivers do by default:** Npgsql after 5 minutes idle, MySqlConnector after 3, down to
+  none, instead of what the service lends, one connection kept for good and the rest closed after 10 seconds (on MySQL, any
+  connection older than 10 seconds, as it was closed). A consumer can't turn off the driver's reset of a pooled session
+  (`No Reset On Close`, `Connection Reset`), which the reset at return relies on.
+
+**Measured, roughly, on 2026-12-06:** Compze's whole suite on one combination each, `C-Test -All -NoBuild -Combinations
+'PgSql:Microsoft:NamedPipes'` and `'MySql:Microsoft:NamedPipes'`, run on threadripper with
+`C-Measure-DatabaseServerConnections -CountServerWork`, against its DbPool service 0.22.1-alpha and its PostgreSQL 18.7 and
+MySQL 9.7 at 2,000 connections. Before: Compze's main, `8f0a954be`, on DbPool 0.22.1-alpha. After: the same, on this change
+packed with each bound. The checkouts ran one after another, interleaved, each round in a different order, threadripper's
+turn held alone, and no other run against its servers meanwhile. Two rounds each; the figures are their means.
+
+Run 1, before and two bounds, 2026-12-06 18:07–18:32:
+
+| | PostgreSQL before | kept: 16 | kept: 64 | MySQL before | kept: 16 | kept: 64 |
+|---|---:|---:|---:|---:|---:|---:|
+| The run's tests, `Elapsed` | 148 s | 133 s, −10% | 126 s, −15% | 107 s | 106 s, −1% | 98 s, −8% |
+| Sessions started: PostgreSQL's in `pg_stat_database`, MySQL's `Connections` | 6,559 | 5,221, −20% | 4,917, −25% | 6,517 | 4,947, −24% | 4,820, −26% |
+| The server's processor time | 963 s | 824 s, −14% | 832 s, −14% | 154 s | 145 s, −6% | 141 s, −8% |
+| Of it, PostgreSQL's client backends | 843 s | 706 s, −16% | 700 s, −17% | | | |
+| Most clients at once | 89 | 251 | 347 | 99 | 223 | 338 |
+
+Run 2, the next step, 2026-12-06 18:36–19:02. The bound of 256 starts no fewer sessions than 64, as few processes return more
+than 64 databases in a run, and its PostgreSQL runs were slower, so the steps stop at 64:
+
+| | PostgreSQL, kept: 64 | kept: 256 | MySQL, kept: 64 | kept: 256 |
+|---|---:|---:|---:|---:|
+| The run's tests, `Elapsed` | 125 s | 130 s | 106 s | 103 s |
+| Sessions started | 4,906 | 4,888 | 4,841 | 4,804 |
+| The server's processor time | 837 s | 814 s | 138 s | 147 s |
+| Most clients at once | 349 | 330 | 336 | 306 |
+
+- **What a kept PostgreSQL session costs on Windows:** about 7 MB of the server's memory, by the private bytes of 202
+  `postgres` processes on threadripper during a run: the 350 a run keeps at most are about 2.5 GB.
+
+- **How rough:** two rounds of each. The same checkout's run time varied by up to 25% between rounds an hour apart (148 s and
+  201 s for the same PostgreSQL run), so only differences within one interleaved round count, and the run times of the
+  bounds tell apart by a few percent at best. Sessions started and processor time varied by 1 to 5%.
+- **What keeping saved is limited by which database the service lends a process,** not by the bound: from 16 to 64 the
+  sessions started fell by 6% more, and from 64 to 256 by none. The service lends the ready database reserved last, whichever process kept connections to
+  it, and a process reuses its kept connections only when it is lent one of the databases it returned. What the sessions
+  left were started for wasn't measured. Compze's process locks open unpooled connections, each a session of its own.
+
 ## Since 0.22.0-alpha: the client resets the sessions it keeps, and the service no longer looks for sessions holding locks
 
 **A pool hands out connections, never a connection string, so every session in a database it returns is its own: before it
@@ -15,8 +78,9 @@ processor time a look once kept sessions were in it: 82 s a Compze SQL Server ru
   there as a connection opens, without a round trip
   ([how-to-tell-a-kept-sql-server-session-from-a-new-one.cs](../../../dev_docs/Misc-Exploration/how-to-tell-a-kept-sql-server-session-from-a-new-one.cs)).
   `DriverPoolsOfLentDatabases` notes the sessions each driver pool hands out. Before a return, it opens connections from the
-  pool, holding each, until it has had back each session used since the last reset, and runs `SELECT 1` on those. It stops
-  early at a session it never saw: the driver had no idle one left. A session left clean costs no round trip.
+  pool, holding each, until it has had back each session used since the last reset, and runs `SELECT 1` on those. It stopped
+  early at a session it never saw, taking it for "the driver has no idle one left", until 0.23.0-alpha, which goes on past it:
+  see above. A session left clean costs no round trip.
 - **What a reset costs:** about one round trip, 120 µs here against 118 µs for a statement with no reset, 471 µs against
   443 µs against threadripper
   ([what-resetting-a-kept-sql-server-session-costs.cs](../../../dev_docs/Misc-Exploration/what-resetting-a-kept-sql-server-session-costs.cs)).
@@ -62,8 +126,9 @@ Server's default limit of 32,767. PostgreSQL's default limit of 100 and MySQL's 
 database one test returns may hold dozens of idle connections, and the next test may be lent another and open as many
 again. Compze's 2bc7702a0 kept them on all three for 10 seconds of idleness, and CI's PostgreSQL and MySQL refused
 connections (CI run 47356540473, reverted in f67b0d6b6). `After_a_process_returns_nineteen_server_databases_one_after_another`
-specifies the bound on each server, CI's at their default limits included: of the 19 databases a process returned, its
-borrowers' connections stay open to the last 16 on SQL Server, and to none on PostgreSQL and MySQL.
+specified the bound on each server, CI's at their default limits included: of the 19 databases a process returned, its
+borrowers' connections stayed open to the last 16 on SQL Server, and to none on PostgreSQL and MySQL. Since 0.23.0-alpha,
+`After_a_process_returns_three_more_server_databases_than_it_keeps_connections_to` specifies 16 and 64.
 
 **What each clearing below became:**
 

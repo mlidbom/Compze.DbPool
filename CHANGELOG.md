@@ -10,7 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [0.23.0-alpha] - 2026-12-06
 
-- **Compze.DbPool.PostgreSql and Compze.DbPool.MySql: a process keeps its idle connections to the 16 databases it returned
+- **Compze.DbPool.PostgreSql and Compze.DbPool.MySql: a process keeps its idle connections to the 64 databases it returned
   last,** as it has kept SQL Server's since 0.21.0-alpha: its next borrower of one reuses them rather than starting new
   sessions, each a process of its own for PostgreSQL on Windows. Before a pool returns a database, the process has the
   server reset each session it keeps, as it has SQL Server's since 0.22.0-alpha.

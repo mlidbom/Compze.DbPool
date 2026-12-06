@@ -30,7 +30,7 @@ database, it has the server reset each session the driver keeps of it, as closin
 with what it held, such as a transaction begun in SQL. For a process the test starts, `orders.SharedWithAnotherProcess()`
 shares the reservation, as text, which that process's own pool joins with `DatabaseFor(SharedReservation.Parse(text))`.
 
-A process keeps its idle connections to the 16 databases it returned last, for its next borrower of one: the server's limit
+A process keeps its idle connections to the 64 databases it returned last, for its next borrower of one: the server's limit
 of connections must leave room for those of every process of a test run. Raise PostgreSQL's `max_connections` from its
 default of 100, as Compze.DbPool.Service's README says.
 
