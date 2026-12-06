@@ -8,6 +8,13 @@ Each package's history before it moved here, from Compze's repository, is in its
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.24.1-alpha] - 2026-12-06
+
+- **Fixed: disposing a pool could fail after the driver's timeout, "The connection pool has been exhausted",** since
+  0.23.0-alpha, when a consumer's connection settings limit the driver's pool, as `Max Pool Size` does, and the driver had
+  discarded a session the pool used, as one whose command was cancelled. The reset before a return waited for a session
+  more than the driver's pool may hold. It now stops once it holds as many as the pool may: it has had every session by then.
+
 ## [0.24.0-alpha] - 2026-12-06
 
 - **Compze.DbPool.Service lends a process the databases it keeps connections to first.** A pool's reservation names the
