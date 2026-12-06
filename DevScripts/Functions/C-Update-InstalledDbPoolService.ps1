@@ -2,7 +2,8 @@
 function C-Update-InstalledDbPoolService {
     <#
     .SYNOPSIS
-    Updates the DbPool service installed on this machine to a version, at a moment no test is connected to it
+    Updates the DbPool service installed on this machine, or on the machine of a remoting session, to a version, at a moment
+    no test is connected to it
 
     .DESCRIPTION
     Finds the service compze-dbpool-service installed, as the Windows service Compze.DbPool.Service or as the scheduled task
@@ -11,8 +12,7 @@ function C-Update-InstalledDbPoolService {
     where it is installed, starts the service again, and waits until it listens.
 
     A client is a connection to a port the service listens on from anywhere but the service itself: tests of this machine
-    and of others. Updating the Windows service needs an elevated prompt. To update the service on another machine, run this
-    file there, as through Invoke-Command -FilePath, and call the function in the same script block.
+    and of others. Updating the Windows service needs an elevated prompt, or an elevated remoting session.
 
     .PARAMETER Version
     The version of the NuGet package Compze.DbPool.Service to update to, such as 0.3.4-alpha: a later one, or an earlier one, to
@@ -21,17 +21,36 @@ function C-Update-InstalledDbPoolService {
     .PARAMETER PatienceWithClients
     How long to wait for the last client to go before giving up, changing nothing.
 
+    .PARAMETER Session
+    An open PowerShell remoting session on another machine, to update the service installed there instead of this machine's.
+    The caller opens it, and removes it. On Magnus's machines, New-SessionOnThreadripper, in ~/.claude/src/Threadripper.psm1,
+    opens the one to threadripper: remoting there by its name is refused.
+
     .EXAMPLE
     C-Update-InstalledDbPoolService -Version 0.3.4-alpha
+
+    .EXAMPLE
+    C-Update-InstalledDbPoolService -Version 0.3.4-alpha -Session (New-SessionOnThreadripper)
     #>
     [CmdletBinding()]
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseApprovedVerbs', '')]
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'A development command whose whole purpose is the update it is asked for')]
     param(
         [Parameter(Mandatory)] [string] $Version,
-        [TimeSpan] $PatienceWithClients = [TimeSpan]::FromMinutes(90)
+        [TimeSpan] $PatienceWithClients = [TimeSpan]::FromMinutes(90),
+        [System.Management.Automation.Runspaces.PSSession] $Session
     )
     $ErrorActionPreference = 'Stop'
+
+    if ($Session) {
+        # The machine there has none of this file's functions, so it gets the whole file and calls this function without a session.
+        Invoke-Command -Session $Session -ArgumentList (Get-Content -Raw $PSCommandPath), $Version, $PatienceWithClients -ScriptBlock {
+            param([string] $ThisFile, [string] $Version, [TimeSpan] $PatienceWithClients)
+            . ([scriptblock]::Create($ThisFile))
+            C-Update-InstalledDbPoolService -Version $Version -PatienceWithClients $PatienceWithClients
+        }
+        return
+    }
 
     $installed = Get-InstalledDbPoolService
     $deadline = [DateTime]::UtcNow + $PatienceWithClients

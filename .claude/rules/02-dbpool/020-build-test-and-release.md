@@ -21,6 +21,8 @@ dotnet test Compze.DbPool.slnx --no-build
 - `C-Remove-DbPoolDatabases -PoolName <pool>`, or `C-Stop-DbPoolService -DropItsDatabases`: drops the databases a service
   of a pool of its own, as for a measurement, leaves on the SQL instances.
 - `C-Update-InstalledDbPoolService -Version <version>`: upgrades the installed service of a machine to a released version.
+  `-Session` upgrades another machine's, through a remoting session the caller opens: threadripper's as
+  `-Session (New-SessionOnThreadripper)`, from `~/.claude/src/Threadripper.psm1`.
   Magnus's standing approval covers keeping the services of his machines, this one and threadripper, at the latest
   release, without asking.
 
