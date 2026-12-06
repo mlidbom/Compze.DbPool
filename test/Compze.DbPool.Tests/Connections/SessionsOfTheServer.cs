@@ -31,24 +31,50 @@ static class SessionsOfTheServer
       }), CultureInfo.InvariantCulture)!;
 
    ///<summary>Has the session of <paramref name="connection"/> take a lock it holds until it ends, as Compze's process locks are taken, and<br/>
-   /// begin a transaction in SQL that holds a lock on a table it creates: what closing a pooled connection leaves to the driver's pool as it is.</summary>
-   internal static void TakeLocksThatOutliveTheConnection(DbConnection connection)
+   /// begin a transaction in SQL that holds a lock on a table it creates: what closing a pooled connection leaves to the driver's pool as it is.<br/>
+   /// Each of several sessions in one database takes locks of its own, numbered by <paramref name="locksNumber"/>.</summary>
+   internal static void TakeLocksThatOutliveTheConnection(DbConnection connection, int locksNumber = 0)
    {
+      var table = $"locked_by_a_closed_connection_{locksNumber}";
       foreach(var statement in TestEnv.SqlLayer switch
               {
-                 SqlLayer.MsSql => (IReadOnlyList<string>)["CREATE TABLE locked_by_a_closed_connection (id int)",
-                                    "DECLARE @result int; EXEC @result = sp_getapplock @Resource = 'taken by a closed connection', @LockMode = 'Exclusive', @LockOwner = 'Session', @LockTimeout = 0",
-                                    "BEGIN TRANSACTION; INSERT INTO locked_by_a_closed_connection (id) VALUES (1)"],
-                 SqlLayer.PgSql => ["CREATE TABLE locked_by_a_closed_connection (id int)",
-                                    "SELECT pg_advisory_lock(4711)",
-                                    "BEGIN; INSERT INTO locked_by_a_closed_connection (id) VALUES (1)"],
-                 SqlLayer.MySql => ["CREATE TABLE locked_by_a_closed_connection (id int)",
-                                    "SELECT GET_LOCK('taken by a closed connection', 0)",
-                                    "BEGIN; INSERT INTO locked_by_a_closed_connection (id) VALUES (1)"],
+                 SqlLayer.MsSql => (IReadOnlyList<string>)[$"CREATE TABLE {table} (id int)",
+                                    $"DECLARE @result int; EXEC @result = sp_getapplock @Resource = 'taken by closed connection {locksNumber}', @LockMode = 'Exclusive', @LockOwner = 'Session', @LockTimeout = 0",
+                                    $"BEGIN TRANSACTION; INSERT INTO {table} (id) VALUES (1)"],
+                 SqlLayer.PgSql => [$"CREATE TABLE {table} (id int)",
+                                    $"SELECT pg_advisory_lock({4711 + locksNumber})",
+                                    $"BEGIN; INSERT INTO {table} (id) VALUES (1)"],
+                 SqlLayer.MySql => [$"CREATE TABLE {table} (id int)",
+                                    $"SELECT GET_LOCK('taken by closed connection {locksNumber}', 0)",
+                                    $"BEGIN; INSERT INTO {table} (id) VALUES (1)"],
                  _ => throw new ArgumentOutOfRangeException()
               })
          Scalar(connection, statement);
    }
+
+   ///<summary>Has the server end the session <paramref name="session"/>, as <paramref name="observer"/>, a connection of another session, and waits<br/>
+   /// until it has ended, at most 10 seconds.</summary>
+   internal static void EndTheSession(long session, DbConnection observer)
+   {
+      Scalar(observer, TestEnv.SqlLayer switch
+      {
+         SqlLayer.MsSql => $"KILL {session}",
+         SqlLayer.PgSql => $"SELECT pg_terminate_backend({session})",
+         SqlLayer.MySql => $"KILL {session}",
+         _ => throw new ArgumentOutOfRangeException()
+      });
+      var patience = Stopwatch.StartNew();
+      while(IsRunning(session, observer) && patience.Elapsed < TimeSpan.FromSeconds(10)) Thread.Sleep(20);
+   }
+
+   static bool IsRunning(long session, DbConnection observer) =>
+      Convert.ToInt64(Scalar(observer, TestEnv.SqlLayer switch
+      {
+         SqlLayer.MsSql => $"SELECT COUNT(*) FROM sys.dm_exec_sessions WHERE session_id = {session}",
+         SqlLayer.PgSql => $"SELECT COUNT(*) FROM pg_stat_activity WHERE pid = {session}",
+         SqlLayer.MySql => $"SELECT COUNT(*) FROM information_schema.PROCESSLIST WHERE ID = {session}",
+         _ => throw new ArgumentOutOfRangeException()
+      }), CultureInfo.InvariantCulture) != 0;
 
    ///<summary>The locks the session <paramref name="session"/> holds, as <paramref name="observer"/>, a connection of another session, sees them,<br/>
    /// once they are none, or once 10 seconds have passed: the server ends a session, and releases its locks, a moment after its client closes<br/>

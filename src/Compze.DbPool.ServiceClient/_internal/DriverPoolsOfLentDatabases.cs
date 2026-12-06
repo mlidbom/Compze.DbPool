@@ -1,3 +1,4 @@
+using System.Data;
 using System.Data.Common;
 using System.Transactions;
 using Compze.DbPool._internal;
@@ -10,9 +11,10 @@ namespace Compze.DbPool.ServiceClient._internal;
 /// Each provider has one of these, which every pool of the provider in the process shares.</summary>
 ///<remarks>Before a pool returns a database, the process has the server reset each session of the driver's pools on it that a connection opened<br/>
 /// since the last reset: closing a pooled connection leaves its session to the driver as it was, with a transaction begun in SQL, and a lock<br/>
-/// the session took, such as an application lock. The driver resets a session as it hands it out again, with its first command. So the process<br/>
-/// opens connections from the pool, holding each, until it has had back each such session, and runs a statement on each: about a round trip<br/>
-/// each. It stops early at a session it never saw: the driver had no idle one left, having closed the rest, as it does with one idle for minutes.</remarks>
+/// the session took, such as an application lock or an advisory lock. The driver resets a session as it hands it out again, with its first<br/>
+/// command. So the process opens connections from the pool, holding each, until it has had back each such session, and runs a statement on<br/>
+/// each: about a round trip each. A session the driver no longer has, as one the server ended, it gives up on once the driver has handed out<br/>
+/// every idle session: see <see cref="ResetEachSessionUsedSinceTheLastReset"/>.</remarks>
 ///<remarks>Once a pool returns a database, the process keeps the idle connections of the database's driver pools open while the database is<br/>
 /// among the last <see cref="_returnedDatabasesKeptConnectedTo"/> it returned: so that its next borrower of the database reuses them rather<br/>
 /// than logging in anew. The DbPool service empties a returned database, and lends it again, whatever idle connections stay in it. The<br/>
@@ -77,28 +79,36 @@ sealed partial class DriverPoolsOfLentDatabases<TConnection> where TConnection :
       foreach(var connectionString in _databases.Locked(it => it.Retired(databasesConnectionString))) Driver.ClearPool(connectionString);
    }
 
-   ///<summary>Has the server reset each session of <paramref name="sessions"/> used since the last reset, which the driver keeps in its pool for<br/>
-   /// <paramref name="connectionString"/>: returns the sessions known to be in the pool afterwards.</summary>
+   ///<summary>Has the server reset each session of <paramref name="sessions"/> used since the last reset that the driver still keeps in its pool<br/>
+   /// for <paramref name="connectionString"/>: returns the sessions the pool may keep afterwards.</summary>
+   ///<remarks>A driver hands out its idle sessions before it opens new ones, but not always all of them first. A session the server ended while it<br/>
+   /// sat idle in the pool, SqlClient and MySqlConnector replace with a new one as they come to it, before handing out the idle ones after it;<br/>
+   /// Npgsql hands it out as it is, fails its first statement, and clears its pool. So the reset doesn't stop at a new session: it opens<br/>
+   /// connections, holding each, until it has had back each session used since the last reset, or has opened one more than the sessions the<br/>
+   /// pool may keep. The driver has handed out every idle session by then, and those it never handed out had ended.</remarks>
    ///<remarks>Outside any ambient transaction, which would have the driver give it sessions of the transaction's own.</remarks>
    IReadOnlySet<string> ResetEachSessionUsedSinceTheLastReset(string connectionString, SessionsOfADriverPool sessions)
    {
       using var noAmbientTransaction = new TransactionScope(TransactionScopeOption.Suppress);
       var toReset = sessions.UsedSinceTheLastReset.ToHashSet();
-      var known = sessions.Known.ToHashSet();
+      var mayBeInThePool = sessions.Known.ToHashSet();
+      var mostConnectionsToOpen = mayBeInThePool.Count + 1;
       var held = new List<(TConnection Connection, string Session)>();
       try
       {
-         while(toReset.Count > 0 && held.Count <= known.Count)
+         while(toReset.Count > 0 && held.Count < mostConnectionsToOpen)
          {
             var connection = Driver.NewConnection(connectionString);
             connection.Open();
             var session = Driver.SessionOf(connection);
             held.Add((connection, session));
-            if(toReset.Remove(session)) RunAStatementOn(connection);
-            else if(known.Add(session)) return held.Select(it => it.Session).ToHashSet(); //The driver had no idle session left, and opened this one.
+            mayBeInThePool.Add(session);
+            if(toReset.Remove(session) && !TryToResetTheSessionOf(connection)) mayBeInThePool.Remove(session);
          }
 
-         return known;
+         return toReset.Count == 0
+                   ? mayBeInThePool
+                   : held.Where(it => it.Connection.State == ConnectionState.Open).Select(it => it.Session).ToHashSet(); //The driver has no other session left.
       }
       finally
       {
@@ -106,11 +116,21 @@ sealed partial class DriverPoolsOfLentDatabases<TConnection> where TConnection :
       }
    }
 
-   ///<summary>Runs a statement on <paramref name="connection"/>: the driver sends the reset of its session with it.</summary>
-   static void RunAStatementOn(TConnection connection)
+   ///<summary>Runs a statement on <paramref name="connection"/>, which the driver sends the reset of its session with: false when the session had<br/>
+   /// ended, as one the server ended while it sat idle in the driver's pool, which Npgsql hands out as it is: the statement fails, and the<br/>
+   /// driver closes the connection.</summary>
+   static bool TryToResetTheSessionOf(TConnection connection)
    {
       using var command = connection.CreateCommand();
       command.CommandText = "SELECT 1";
-      command.ExecuteScalar();
+      try
+      {
+         command.ExecuteScalar();
+         return true;
+      }
+      catch(DbException) when(connection.State != ConnectionState.Open)
+      {
+         return false;
+      }
    }
 }
