@@ -5,7 +5,7 @@
 **A pool hands out connections, never a connection string, so every session in a database it returns is its own: before it
 returns the database, it closes each connection still open, and has the server reset each SQL Server session it keeps.**
 The DbPool service then needn't look for sessions holding locks in the database, which cost SQL Server about 26 ms of
-processor time a look once kept sessions were in it: 83 s a Compze SQL Server run, in the measurement below.
+processor time a look once kept sessions were in it: 82 s a Compze SQL Server run, in the measurement below.
 
 - **Why the reset is needed:** closing a pooled SqlClient connection leaves its session to the driver as it was. A transaction
   begun in SQL stays open with its locks, and so does an application lock the session owns, until the driver hands the
@@ -25,6 +25,25 @@ processor time a look once kept sessions were in it: 83 s a Compze SQL Server ru
 - **When the service still looks:** for a pool of an older client, which handed out connection strings and so says nothing
   of its sessions (`OpenPool.ReturnsNoSessionHoldingLocks` false); for a pool taken back as the connection holding it open
   ended, as its process may still use the database; and for a database an earlier ownership left.
+
+**Measured, roughly, on 2026-12-06:** one Compze run on SQL Server each way, `C-Test -All -NoBuild -Combinations
+'MsSql:Microsoft:NamedPipes'` on Magnus's workstation, against threadripper's SQL Server 2025, with
+`C-Measure-SqlServerCost`. Before: Compze's main, `43754ba8b`, on DbPool 0.21.0-alpha, against threadripper's service
+0.21.0-alpha. After: Compze's branch `dbpool-hands-out-connections`, `7bb929ac8`, on this change packed as
+0.22.0-alpha.dev1, against a service of this checkout on the workstation, `C-Start-DbPoolService -Port 7541`, which owns the
+same SQL Server. Each passed its 3,344 tests.
+
+| | Before | After |
+|---|---:|---:|
+| The run | 128 s | 121 s |
+| SQL Server's logins, by its `Logins/sec` counter | 2,989 | 2,914 |
+| SQL Server's processor time, `sqlservr`'s on threadripper | 1,111 s | 1,041 s, 70 s less |
+| The service's looks for sessions holding locks, by `sys.dm_exec_query_stats` | 3,123, costing 82 s | none |
+
+- **How rough:** one run each way. The counters are the whole server's: in a minute just before the second run, with no test
+  running, `sqlservr` took 5 s of processor time on its own.
+- **The processor time fell by about what the looks cost,** 70 s against 82 s; the resets cost too little to tell apart.
+- **The logins stayed as they were:** a reset reuses a kept session, and logs in to none.
 
 ## Since 0.21.0-alpha: a process keeps its connections to the 16 SQL Server databases it returned last
 

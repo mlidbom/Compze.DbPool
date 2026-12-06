@@ -8,7 +8,7 @@ Each package's history before it moved here, from Compze's repository, is in its
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
-## [Unreleased]
+## [0.22.0-alpha] - 2026-12-06
 
 - **Breaking: a pool hands out connections, never a connection string.** `IDbPool.ConnectionStringFor` and
   `ConnectionStringForAsync` are gone. `IDbPool.DatabaseFor(reservationName)` returns the `IReservedDatabase` of the name,
@@ -33,7 +33,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   The pool that joined must be disposed first: the sharing pool's disposal throws while one is open.
 - **Compze.DbPool.Service: no look for sessions holding locks in a database a pool of this version returns.** That look
   listed every lock of the instance, `sys.dm_tran_locks` on SQL Server, about 26 ms of SQL Server's processor time each
-  once the client keeps idle sessions in the database: 83 s in a Compze SQL Server run. The service still looks in a
+  once the client keeps idle sessions in the database: 82 s in a Compze SQL Server run. The service still looks in a
   database returned by an older client, which handed out connection strings, in one taken back as the connection holding its
   pool open ended, and in one an earlier ownership left.
 
