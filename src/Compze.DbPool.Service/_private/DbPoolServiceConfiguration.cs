@@ -49,6 +49,14 @@ sealed partial class DbPoolServiceConfiguration
    /// <see cref="DbPoolServiceBuiltInSettings.Default"/>. The service's own specifications, and the measurements that chose the default, set others.</remarks>
    internal TimeSpan HowLongAReservationWaitsForADatabaseItsProcessKeeps { get; init; } = DbPoolServiceBuiltInSettings.Default.HowLongAReservationWaitsForADatabaseItsProcessKeeps;
 
+   ///<summary>How long the service keeps a session of its own idle in a PostgreSQL database it worked in, for its next work there, such as<br/>
+   /// checking and emptying the database once its borrower returns it: the sessions it starts anew, against the sessions it holds idle, each<br/>
+   /// a process of the server's on Windows. Whole seconds, at least one: the driver closes an idle session by the second. A PostgreSQL<br/>
+   /// session can't switch databases, as SQL Server's and MySQL's do, which the service works in a database on and keeps no idle session there.</summary>
+   ///<remarks>A configuration file can't set it: every service a consumer starts keeps one the measured default,<br/>
+   /// <see cref="DbPoolServiceBuiltInSettings.Default"/>. The service's own specifications, and the measurements that chose the default, set others.</remarks>
+   internal TimeSpan HowLongTheServiceKeepsAnIdleSessionInADatabase { get; init; } = DbPoolServiceBuiltInSettings.Default.HowLongTheServiceKeepsAnIdleSessionInADatabase;
+
    ///<summary>The master connection string of the PostgreSQL instance the service owns, or null for none: a login that may create and drop<br/>
    /// databases, to the <c>postgres</c> database. The pools connect to their databases with it too, so its host must be one they can reach.</summary>
    internal string? PostgreSql { get; init; }
@@ -85,6 +93,7 @@ sealed partial class DbPoolServiceConfiguration
                 Port = read.Port ?? DbPoolServiceProjectSetting.DefaultPort,
                 PoolName = builtInSettings.PoolName,
                 HowLongAReservationWaitsForADatabaseItsProcessKeeps = builtInSettings.HowLongAReservationWaitsForADatabaseItsProcessKeeps,
+                HowLongTheServiceKeepsAnIdleSessionInADatabase = builtInSettings.HowLongTheServiceKeepsAnIdleSessionInADatabase,
                 PostgreSql = read.PostgreSql,
                 MySql = read.MySql,
                 MicrosoftSql = read.MicrosoftSql,
@@ -113,6 +122,8 @@ sealed partial class DbPoolServiceConfiguration
          throw new ArgumentException($"A pool may wait at most {LongestAPoolMayWait.TotalSeconds} seconds at the service, not {HowLongAPoolWaits.TotalSeconds}: a pool waits {DbPoolServiceWire.PatienceForAnAnswer.TotalSeconds} seconds for an answer.");
       if(HowLongAReservationWaitsForADatabaseItsProcessKeeps < TimeSpan.Zero || HowLongAReservationWaitsForADatabaseItsProcessKeeps >= HowLongAPoolWaits)
          throw new ArgumentException($"A reservation waits from 0 seconds to less than {HowLongAPoolWaits.TotalSeconds} for a database its process keeps, not {HowLongAReservationWaitsForADatabaseItsProcessKeeps.TotalSeconds}: the service would refuse it first.");
+      if(HowLongTheServiceKeepsAnIdleSessionInADatabase < TimeSpan.FromSeconds(1) || HowLongTheServiceKeepsAnIdleSessionInADatabase.Ticks % TimeSpan.TicksPerSecond != 0)
+         throw new ArgumentException($"The service keeps an idle session in a database for whole seconds, at least one, not {HowLongTheServiceKeepsAnIdleSessionInADatabase.TotalSeconds}: the driver closes an idle session by the second.");
       if(Port is < 0 or > 65535) throw new ArgumentException($"{nameof(Port)} is {Port}: a port is from 0 to 65535, 0 for one the system chooses.");
       return this;
    }

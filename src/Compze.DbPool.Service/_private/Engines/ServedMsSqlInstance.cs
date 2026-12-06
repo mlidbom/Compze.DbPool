@@ -6,7 +6,7 @@ using Microsoft.Data.SqlClient;
 namespace Compze.DbPool.Service._private.Engines;
 
 ///<summary>A SQL Server instance the service lends databases on. Its lock is an application lock in <c>master</c>, owned by the session.</summary>
-sealed class ServedMsSqlInstance : ServedSqlInstance
+sealed class ServedMsSqlInstance : ServedSqlInstanceWhoseSessionsSwitchDatabases
 {
    internal ServedMsSqlInstance(string masterConnectionString) : base(masterConnectionString) {}
 
@@ -18,7 +18,7 @@ sealed class ServedMsSqlInstance : ServedSqlInstance
       new SqlConnection(new SqlConnectionStringBuilder(MasterConnectionString) { Pooling = false, InitialCatalog = "master", ApplicationName = NameOfTheOwnershipConnection(lockName) }.ConnectionString);
 
    protected override DbConnection NewConnectionToTheMasterDatabase() =>
-      new SqlConnection(new SqlConnectionStringBuilder(MasterConnectionString) { Pooling = true, InitialCatalog = "master", ApplicationName = ApplicationNameOfTheServicesConnections }.ConnectionString);
+      new SqlConnection(new SqlConnectionStringBuilder(MasterConnectionString) { Pooling = true, InitialCatalog = MasterDatabase, ApplicationName = ApplicationNameOfTheServicesConnections }.ConnectionString);
 
    protected override string SqlThatTriesToTakeTheLock(string lockName) => $"""
                                                                 DECLARE @result int;
@@ -102,32 +102,15 @@ sealed class ServedMsSqlInstance : ServedSqlInstance
                                    """, cancellationToken).caf();
    }
 
-   ///<summary>Drops every object of the database: see <see cref="InTheDatabaseAsync"/>.</summary>
+   ///<summary>Drops every object of the database: see <see cref="ServedSqlInstanceWhoseSessionsSwitchDatabases.InTheDatabaseAsync"/>.</summary>
    internal override Task ResetDatabaseAsync(string databaseName, CancellationToken cancellationToken) =>
       InTheDatabaseAsync(databaseName, connection => ExecuteEachAsync(connection, [MsSqlDropAllObjects.AndSetReadCommittedSnapshotIsolationLevel], cancellationToken), cancellationToken);
 
-   ///<summary>On a connection to the master database, which goes into the database and back out, so that the pooled session leaves it as it<br/>
-   /// goes back to the pool: a login costs SQL Server about 200 ms of processor time. One that fails on the way leaves the pool, with every<br/>
-   /// idle session of the pool.</summary>
-   protected override async Task InTheDatabaseAsync(string databaseName, Func<DbConnection, Task> work, CancellationToken cancellationToken)
-   {
-      var connection = (SqlConnection)NewConnectionToTheMasterDatabase();
-      await using(connection.caf())
-      {
-         try
-         {
-            await connection.OpenAsync(cancellationToken).caf();
-            await ExecuteEachAsync(connection, [$"USE [{databaseName}];"], cancellationToken).caf();
-            await work(connection).caf();
-            await ExecuteEachAsync(connection, ["USE master;"], cancellationToken).caf();
-         }
-         catch
-         {
-            SqlConnection.ClearPool(connection);
-            throw;
-         }
-      }
-   }
+   protected override string StatementSwitchingInto(string databaseName) => $"USE [{databaseName}];";
+
+   protected override string MasterDatabase => "master";
+
+   protected override void ClearThePoolOf(DbConnection connection) => SqlConnection.ClearPool((SqlConnection)connection);
 
    protected override IReadOnlyList<string> QueriesSelectingTheCatalog { get; } =
    [

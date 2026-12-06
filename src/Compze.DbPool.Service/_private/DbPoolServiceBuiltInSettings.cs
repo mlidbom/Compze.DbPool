@@ -15,17 +15,22 @@ sealed class DbPoolServiceBuiltInSettings
    /// (src/Compze.DbPool/dev_docs/what-clearing-the-connection-pools-is-for.md).</remarks>
    static readonly TimeSpan DefaultWaitForADatabaseItsProcessKeeps = TimeSpan.FromSeconds(1);
 
-   ///<summary>The settings of every service a consumer starts.</summary>
-   internal static readonly DbPoolServiceBuiltInSettings Default = new(DbPoolServiceConfiguration.DefaultPoolName, DefaultWaitForADatabaseItsProcessKeeps);
+   ///<summary>How long the service keeps an idle session of its own in a PostgreSQL database by default. See<br/>
+   /// <see cref="HowLongTheServiceKeepsAnIdleSessionInADatabase"/>.</summary>
+   static readonly TimeSpan DefaultIdleSessionInADatabase = TimeSpan.FromMinutes(5);
 
-   internal DbPoolServiceBuiltInSettings(string poolName, TimeSpan howLongAReservationWaitsForADatabaseItsProcessKeeps)
+   ///<summary>The settings of every service a consumer starts.</summary>
+   internal static readonly DbPoolServiceBuiltInSettings Default = new(DbPoolServiceConfiguration.DefaultPoolName, DefaultWaitForADatabaseItsProcessKeeps, DefaultIdleSessionInADatabase);
+
+   internal DbPoolServiceBuiltInSettings(string poolName, TimeSpan howLongAReservationWaitsForADatabaseItsProcessKeeps, TimeSpan howLongTheServiceKeepsAnIdleSessionInADatabase)
    {
       PoolName = poolName;
       HowLongAReservationWaitsForADatabaseItsProcessKeeps = howLongAReservationWaitsForADatabaseItsProcessKeeps;
+      HowLongTheServiceKeepsAnIdleSessionInADatabase = howLongTheServiceKeepsAnIdleSessionInADatabase;
    }
 
    ///<summary>These settings, for a service of the pool <paramref name="poolName"/>.</summary>
-   internal DbPoolServiceBuiltInSettings WithThePoolName(string poolName) => new(poolName, HowLongAReservationWaitsForADatabaseItsProcessKeeps);
+   internal DbPoolServiceBuiltInSettings WithThePoolName(string poolName) => new(poolName, HowLongAReservationWaitsForADatabaseItsProcessKeeps, HowLongTheServiceKeepsAnIdleSessionInADatabase);
 
    ///<summary>The name of the service's pool of databases: see <see cref="DbPoolServiceConfiguration.PoolName"/>.</summary>
    internal string PoolName { get; }
@@ -33,4 +38,8 @@ sealed class DbPoolServiceBuiltInSettings
    ///<summary>How long a reservation waits for a database its process keeps connections to: see<br/>
    /// <see cref="DbPoolServiceConfiguration.HowLongAReservationWaitsForADatabaseItsProcessKeeps"/>.</summary>
    internal TimeSpan HowLongAReservationWaitsForADatabaseItsProcessKeeps { get; }
+
+   ///<summary>How long the service keeps an idle session of its own in a PostgreSQL database: see<br/>
+   /// <see cref="DbPoolServiceConfiguration.HowLongTheServiceKeepsAnIdleSessionInADatabase"/>.</summary>
+   internal TimeSpan HowLongTheServiceKeepsAnIdleSessionInADatabase { get; }
 }

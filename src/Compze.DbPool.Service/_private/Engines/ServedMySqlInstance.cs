@@ -6,7 +6,7 @@ using MySqlConnector;
 namespace Compze.DbPool.Service._private.Engines;
 
 ///<summary>A MySQL instance the service lends databases on. Its lock is a named lock, <c>GET_LOCK</c>.</summary>
-sealed class ServedMySqlInstance : ServedSqlInstance
+sealed class ServedMySqlInstance : ServedSqlInstanceWhoseSessionsSwitchDatabases
 {
    internal ServedMySqlInstance(string masterConnectionString) : base(masterConnectionString) {}
 
@@ -20,7 +20,15 @@ sealed class ServedMySqlInstance : ServedSqlInstance
    ///<summary>The driver resets a pooled session as it is taken from the pool again: session variables, such as the lock wait timeout a drop<br/>
    /// sets, last no longer than the statements that set them.</summary>
    protected override DbConnection NewConnectionToTheMasterDatabase() =>
-      new MySqlConnection(new MySqlConnectionStringBuilder(MasterConnectionString) { Pooling = true, ConnectionReset = true, ApplicationName = ApplicationNameOfTheServicesConnections }.ConnectionString);
+      new MySqlConnection(new MySqlConnectionStringBuilder(MasterConnectionString) { Pooling = true, ConnectionReset = true, Database = MasterDatabase, ApplicationName = ApplicationNameOfTheServicesConnections }.ConnectionString);
+
+   ///<summary>The database the master connection string names, as the <c>mysql</c> database: or, when it names none, <c>information_schema</c>,<br/>
+   /// which every login may use, and which the service lends nothing of.</summary>
+   protected override string MasterDatabase => new MySqlConnectionStringBuilder(MasterConnectionString).Database is { Length: > 0 } named ? named : "information_schema";
+
+   protected override string StatementSwitchingInto(string databaseName) => $"USE `{databaseName}`";
+
+   protected override void ClearThePoolOf(DbConnection connection) => MySqlConnection.ClearPool((MySqlConnection)connection);
 
    protected override string SqlThatTriesToTakeTheLock(string lockName) => $"SELECT COALESCE(GET_LOCK('{lockName}', 0), 0)";
 
@@ -87,19 +95,6 @@ sealed class ServedMySqlInstance : ServedSqlInstance
                                 CREATE DATABASE {databaseName};
                                 """, cancellationToken).caf();
 
-   ///<summary>On a connection to the database of its own.</summary>
-   protected override async Task InTheDatabaseAsync(string databaseName, Func<DbConnection, Task> work, CancellationToken cancellationToken)
-   {
-#pragma warning disable CA2000 // Disposed through what caf() wraps it in, as the awaits of this program are made.
-      var connection = NewUnpooledConnectionTo(databaseName);
-#pragma warning restore CA2000
-      await using(connection.caf())
-      {
-         await connection.OpenAsync(cancellationToken).caf();
-         await work(connection).caf();
-      }
-   }
-
    protected override IReadOnlyList<string> QueriesSelectingTheCatalog { get; } =
    [
       "SELECT 'table', TABLE_NAME, TABLE_TYPE FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()",
@@ -124,11 +119,6 @@ sealed class ServedMySqlInstance : ServedSqlInstance
    /// cost 17 more disk syncs for each use of a database of four counters, most of what emptying saves: measured in<br/>
    /// src/Compze.DbPool/dev_docs/TODO/lending-databases-with-their-schemas.md.</summary>
    protected override IReadOnlyList<string> StatementsRestartingTheRowNumbers => [];
-
-   ///<summary>A new connection to <paramref name="databaseName"/> that no driver pool shares: a pooled one would stay in the database idle,<br/>
-   /// which keeps the service from dropping it once it is retired.</summary>
-   DbConnection NewUnpooledConnectionTo(string databaseName) =>
-      new MySqlConnection(new MySqlConnectionStringBuilder(MasterConnectionString) { Pooling = false, Database = databaseName, ApplicationName = ApplicationNameOfTheServicesConnections }.ConnectionString);
 
    ///<summary>Drops the database unless a connection to it is open. The drop waits for no lock longer than a few seconds: a connection opened<br/>
    /// since the count may hold one, and the drop is tried again later.</summary>

@@ -11,7 +11,11 @@ namespace Compze.DbPool.Service._private.Engines;
 /// PostgreSQL folds the unquoted names the service uses to lower case, and the service's names are lower case already.</summary>
 sealed class ServedPgSqlInstance : ServedSqlInstance
 {
-   internal ServedPgSqlInstance(string masterConnectionString) : base(masterConnectionString) {}
+   ///<summary>See <see cref="DbPoolServiceConfiguration.HowLongTheServiceKeepsAnIdleSessionInADatabase"/>.</summary>
+   readonly TimeSpan _howLongItKeepsAnIdleSessionInADatabase;
+
+   internal ServedPgSqlInstance(string masterConnectionString, TimeSpan howLongItKeepsAnIdleSessionInADatabase) : base(masterConnectionString) =>
+      _howLongItKeepsAnIdleSessionInADatabase = howLongItKeepsAnIdleSessionInADatabase;
 
    internal override SqlEngine Engine => SqlEngine.PostgreSql;
 
@@ -23,10 +27,34 @@ sealed class ServedPgSqlInstance : ServedSqlInstance
    protected override DbConnection NewConnectionToTheMasterDatabase() =>
       new NpgsqlConnection(new NpgsqlConnectionStringBuilder(MasterConnectionString) { Pooling = true, ApplicationName = ApplicationNameOfTheServicesConnections }.ConnectionString);
 
-   ///<summary>A new connection to <paramref name="databaseName"/> that no driver pool shares: a PostgreSQL connection stays in the database it<br/>
-   /// connected to, and a pooled one would stay there idle, where a test may need to be the only one connected, as to drop it.</summary>
-   DbConnection NewUnpooledConnectionTo(string databaseName) =>
-      new NpgsqlConnection(new NpgsqlConnectionStringBuilder(MasterConnectionString) { Pooling = false, ApplicationName = ApplicationNameOfTheServicesConnections, Database = databaseName }.ConnectionString);
+   ///<summary>A new connection to <paramref name="databaseName"/> from the service's own driver pool of the database, which closes a session<br/>
+   /// once it has been idle for <see cref="_howLongItKeepsAnIdleSessionInADatabase"/>, down to none. A PostgreSQL session stays in the<br/>
+   /// database it connected to: see <see cref="InTheDatabaseAsync"/>.</summary>
+   NpgsqlConnection NewConnectionOfTheServiceTo(string databaseName)
+   {
+      var idleLifetime = (int)_howLongItKeepsAnIdleSessionInADatabase.TotalSeconds;
+      return new NpgsqlConnection(new NpgsqlConnectionStringBuilder(MasterConnectionString)
+                                  {
+                                     Pooling = true,
+                                     Database = databaseName,
+                                     ApplicationName = ApplicationNameOfTheServicesConnections,
+                                     MinPoolSize = 0,
+                                     ConnectionIdleLifetime = idleLifetime,
+                                     ConnectionPruningInterval = Math.Min(idleLifetime, DriversDefaultPruningInterval)
+                                  }.ConnectionString);
+   }
+
+   ///<summary>How many seconds apart Npgsql looks for idle sessions to close by default: it closes a session once those looks found it idle<br/>
+   /// for the idle lifetime, which is at least this long.</summary>
+   const int DriversDefaultPruningInterval = 10;
+
+   ///<summary>Closes the idle sessions of the service's own driver pool of the database <paramref name="databaseName"/>, and a session of it<br/>
+   /// in use once its work is done: see <see cref="InTheDatabaseAsync"/>.</summary>
+   void CloseTheServicesIdleSessionsIn(string databaseName)
+   {
+      using var connection = NewConnectionOfTheServiceTo(databaseName);
+      NpgsqlConnection.ClearPool(connection);
+   }
 
    protected override string SqlThatTriesToTakeTheLock(string lockName) => $"SELECT CASE WHEN pg_try_advisory_lock({AdvisoryLockKeyOf(lockName)}) THEN 1 ELSE 0 END";
 
@@ -78,44 +106,68 @@ sealed class ServedPgSqlInstance : ServedSqlInstance
       else await ExecuteOnMasterAsync($"CREATE DATABASE {databaseName}", cancellationToken).caf();
    }
 
-   ///<summary>Drops every schema of the database and creates <c>public</c> anew, on a connection to the database of its own.</summary>
-   internal override async Task ResetDatabaseAsync(string databaseName, CancellationToken cancellationToken)
-   {
-#pragma warning disable CA2000 // Disposed through what caf() wraps it in, as the awaits of this program are made.
-      var connection = NewUnpooledConnectionTo(databaseName);
-#pragma warning restore CA2000
-      await using(connection.caf())
-         await ExecuteAsync(connection, """
-                            DO $$
-                            DECLARE
-                               dbRecord RECORD;
-                            BEGIN
-                               FOR dbRecord IN (SELECT nspname
-                                                FROM pg_catalog.pg_namespace
-                                                WHERE nspname NOT IN ('information_schema', 'pg_catalog', 'pg_toast'))
-                               LOOP
-                                  EXECUTE format('DROP SCHEMA %I CASCADE;', dbRecord.nspname);
-                               END LOOP;
+   ///<summary>Drops every schema of the database and creates <c>public</c> anew: see <see cref="InTheDatabaseAsync"/>.</summary>
+   internal override Task ResetDatabaseAsync(string databaseName, CancellationToken cancellationToken) =>
+      InTheDatabaseAsync(databaseName, connection => ExecuteEachAsync(connection, [DropEverySchemaAndCreatePublicAnew], cancellationToken), cancellationToken);
 
-                               CREATE SCHEMA public AUTHORIZATION postgres;
-                               COMMENT ON SCHEMA public IS 'standard public schema';
-                               GRANT ALL ON SCHEMA public TO PUBLIC;
-                               GRANT ALL ON SCHEMA public TO postgres;
-                            END; $$;
-                            """, cancellationToken).caf();
-   }
+   const string DropEverySchemaAndCreatePublicAnew = """
+                                                     DO $$
+                                                     DECLARE
+                                                        dbRecord RECORD;
+                                                     BEGIN
+                                                        FOR dbRecord IN (SELECT nspname
+                                                                         FROM pg_catalog.pg_namespace
+                                                                         WHERE nspname NOT IN ('information_schema', 'pg_catalog', 'pg_toast'))
+                                                        LOOP
+                                                           EXECUTE format('DROP SCHEMA %I CASCADE;', dbRecord.nspname);
+                                                        END LOOP;
 
-   ///<summary>On a connection to the database of its own, as it resets one.</summary>
+                                                        CREATE SCHEMA public AUTHORIZATION postgres;
+                                                        COMMENT ON SCHEMA public IS 'standard public schema';
+                                                        GRANT ALL ON SCHEMA public TO PUBLIC;
+                                                        GRANT ALL ON SCHEMA public TO postgres;
+                                                     END; $$;
+                                                     """;
+
+   ///<summary>On a connection from the service's own driver pool of the database. A PostgreSQL session can't switch databases, as SQL Server's<br/>
+   /// and MySQL's do, so the service keeps a session of its own idle in each database it works in, for<br/>
+   /// <see cref="_howLongItKeepsAnIdleSessionInADatabase"/>: checking and emptying a database its borrower returned, and setting it up for the<br/>
+   /// next, then start no session each. On Windows, each session the server starts is a process of its own, which cost it about 55 ms of<br/>
+   /// processor time on threadripper. The service closes its idle sessions in a database before it drops it, which needs the database to<br/>
+   /// itself (<see cref="TryDropUnusedDatabaseAsync"/>).</summary>
+   ///<remarks>A borrower may end every session in its database, the service's idle one included, as Compze's tests of a lost session do:<br/>
+   /// Npgsql hands an ended session out as it is, so the service checks the session it gets with a statement, about a round trip, and opens<br/>
+   /// another when it had ended. A session whose work fails leaves the pool, with any idle session of the pool, as on SQL Server.</remarks>
    protected override async Task InTheDatabaseAsync(string databaseName, Func<DbConnection, Task> work, CancellationToken cancellationToken)
    {
-#pragma warning disable CA2000 // Disposed through what caf() wraps it in, as the awaits of this program are made.
-      var connection = NewUnpooledConnectionTo(databaseName);
-#pragma warning restore CA2000
+      var connection = await OpenAndCheckedSessionOfTheServiceInAsync(databaseName, cancellationToken).caf();
       await using(connection.caf())
       {
-         await connection.OpenAsync(cancellationToken).caf();
-         await work(connection).caf();
+         try
+         {
+            await work(connection).caf();
+         }
+         catch
+         {
+            NpgsqlConnection.ClearPool(connection);
+            throw;
+         }
       }
+   }
+
+   ///<summary>An open connection to <paramref name="databaseName"/> from the service's own driver pool of the database, whose session runs<br/>
+   /// statements: an idle one the server ended meanwhile is replaced by a new one. Npgsql clears its pool as a statement fails for its<br/>
+   /// session having ended.</summary>
+   async Task<NpgsqlConnection> OpenAndCheckedSessionOfTheServiceInAsync(string databaseName, CancellationToken cancellationToken)
+   {
+      var connection = NewConnectionOfTheServiceTo(databaseName);
+      await connection.OpenAsync(cancellationToken).caf();
+      if(await Driver<NpgsqlConnection>.TryToRunAStatementOnAsync(connection, cancellationToken).caf()) return connection;
+
+      await connection.DisposeAsync().caf();
+      var replacement = NewConnectionOfTheServiceTo(databaseName);
+      await replacement.OpenAsync(cancellationToken).caf();
+      return replacement;
    }
 
    ///<summary>SQL that is true where the schema named in <paramref name="column"/> is a user's, not PostgreSQL's own.</summary>
@@ -162,8 +214,11 @@ sealed class ServedPgSqlInstance : ServedSqlInstance
    protected override IReadOnlyList<string> StatementsRestartingTheRowNumbers { get; } =
       [$"SELECT setval(format('%I.%I', schemaname, sequencename)::regclass, start_value, false) FROM pg_sequences WHERE {IsAUsersSchema("schemaname")}"];
 
+   ///<summary>Drops the database unless a connection to it is open, once it has closed the service's own idle sessions in it: see<br/>
+   /// <see cref="InTheDatabaseAsync"/>. The server may show a closed session a moment longer: the drop is tried again later.</summary>
    internal override async Task<bool> TryDropUnusedDatabaseAsync(string databaseName, CancellationToken cancellationToken)
    {
+      CloseTheServicesIdleSessionsIn(databaseName);
       if(await ScalarOnMasterAsync($"SELECT count(*) FROM pg_stat_activity WHERE datname = '{databaseName}'", cancellationToken).caf() != 0) return false;
       await ExecuteOnMasterAsync($"DROP DATABASE IF EXISTS {databaseName}", cancellationToken).caf();
       return true;

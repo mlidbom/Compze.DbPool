@@ -49,6 +49,7 @@ public sealed class TheSqlInstance
       Port = port,
       PoolName = builtInSettings.PoolName,
       HowLongAReservationWaitsForADatabaseItsProcessKeeps = builtInSettings.HowLongAReservationWaitsForADatabaseItsProcessKeeps,
+      HowLongTheServiceKeepsAnIdleSessionInADatabase = builtInSettings.HowLongTheServiceKeepsAnIdleSessionInADatabase,
       PostgreSql = _layer == SqlLayer.PgSql ? MasterConnectionString : null,
       MySql = _layer == SqlLayer.MySql ? MasterConnectionString : null,
       MicrosoftSql = _layer == SqlLayer.MsSql ? MasterConnectionString : null,
@@ -74,7 +75,7 @@ public sealed class TheSqlInstance
    ///<summary>The instance as the service serves it, through its master connection string.</summary>
    internal ServedSqlInstance Served() => _layer switch
    {
-      SqlLayer.PgSql => new ServedPgSqlInstance(MasterConnectionString),
+      SqlLayer.PgSql => new ServedPgSqlInstance(MasterConnectionString, DbPoolServiceBuiltInSettings.Default.HowLongTheServiceKeepsAnIdleSessionInADatabase),
       SqlLayer.MySql => new ServedMySqlInstance(MasterConnectionString),
       SqlLayer.MsSql => new ServedMsSqlInstance(MasterConnectionString),
       _ => throw new ArgumentOutOfRangeException()
@@ -422,25 +423,47 @@ public sealed class TheSqlInstance
       return new SqlSession(Convert.ToInt64(reader.GetValue(0), System.Globalization.CultureInfo.InvariantCulture), reader.GetString(1));
    }
 
-   ///<summary>How many sessions of the DbPool service, those of its connections but the ownership connection, are connected to<br/>
+   ///<summary>The sessions of the DbPool service, those of its connections but the ownership connection, that are connected to<br/>
    /// <paramref name="databaseName"/>.</summary>
-   internal async Task<long> NumberOfTheServicesSessionsConnectedToAsync(string databaseName)
+   internal async Task<IReadOnlyList<SqlSession>> SessionsOfTheServiceConnectedToAsync(string databaseName)
    {
       await using var connection = ConnectionToTheMasterDatabase();
       await connection.OpenAsync();
       await using var command = connection.CreateCommand();
       command.CommandText = _layer switch
       {
-         SqlLayer.PgSql => $"SELECT count(*) FROM pg_stat_activity WHERE datname = '{databaseName}' AND application_name = 'Compze.DbPool.Service'",
+         SqlLayer.PgSql => $"SELECT pid, CAST(backend_start AS text) FROM pg_stat_activity WHERE datname = '{databaseName}' AND application_name = 'Compze.DbPool.Service'",
          SqlLayer.MySql => $"""
-                            SELECT COUNT(*) FROM information_schema.PROCESSLIST processes
+                            SELECT processes.ID, '' FROM information_schema.PROCESSLIST processes
                             JOIN performance_schema.session_connect_attrs attributes ON attributes.PROCESSLIST_ID = processes.ID AND attributes.ATTR_NAME = 'program_name'
                             WHERE processes.DB = '{databaseName}' AND attributes.ATTR_VALUE = 'Compze.DbPool.Service'
                             """,
-         SqlLayer.MsSql => $"SELECT COUNT(*) FROM sys.dm_exec_sessions WHERE database_id = DB_ID('{databaseName}') AND program_name = 'Compze.DbPool.Service'",
+         SqlLayer.MsSql => $"""
+                            SELECT sessions.session_id, CONVERT(varchar(30), connections.connect_time, 126)
+                            FROM sys.dm_exec_sessions sessions JOIN sys.dm_exec_connections connections ON connections.session_id = sessions.session_id AND connections.parent_connection_id IS NULL
+                            WHERE sessions.database_id = DB_ID('{databaseName}') AND sessions.program_name = 'Compze.DbPool.Service'
+                            """,
          _ => throw new ArgumentOutOfRangeException()
       };
-      return Convert.ToInt64(await command.ExecuteScalarAsync(), System.Globalization.CultureInfo.InvariantCulture);
+      await using var reader = await command.ExecuteReaderAsync();
+      var sessions = new List<SqlSession>();
+      while(await reader.ReadAsync()) sessions.Add(new SqlSession(Convert.ToInt64(reader.GetValue(0), CultureInfo.InvariantCulture), reader.GetString(1)));
+      return sessions;
+   }
+
+   ///<summary>The sessions of the DbPool service connected to <paramref name="databaseName"/> once none is, or once <paramref name="patience"/><br/>
+   /// has passed: the sessions the service keeps open that long.</summary>
+   internal async Task<IReadOnlyList<SqlSession>> SessionsOfTheServiceLeftConnectedToAsync(string databaseName, TimeSpan patience)
+   {
+      var deadline = DateTime.UtcNow + patience;
+      var connected = await SessionsOfTheServiceConnectedToAsync(databaseName);
+      while(connected.Count != 0 && DateTime.UtcNow < deadline)
+      {
+         await Task.Delay(TimeSpan.FromMilliseconds(100));
+         connected = await SessionsOfTheServiceConnectedToAsync(databaseName);
+      }
+
+      return connected;
    }
 
    ///<summary>Has the SQL server end <paramref name="session"/>, and with it the connection whose session it is.</summary>

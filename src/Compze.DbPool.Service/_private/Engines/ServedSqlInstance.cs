@@ -6,10 +6,10 @@ using Compze.Threading.Tasks;
 namespace Compze.DbPool.Service._private.Engines;
 
 ///<summary>A SQL instance the service may own and lend databases on, as its engine has it done: the lock that makes the service its only<br/>
-/// owner, and creating, emptying and dropping the databases it lends. The service's own connections, but for the ownership connection, are<br/>
-/// to the master database, from a driver pool, so that they leave no connection open to a database it lends: but on PostgreSQL, which<br/>
-/// empties a database on a connection to it, of its own. Its SQL runs asynchronously, so that a statement the server takes long over holds no<br/>
-/// thread of the service's.</summary>
+/// owner, and creating, emptying and dropping the databases it lends. The service's own connections, but for the ownership connection, come<br/>
+/// from driver pools, so that it starts few sessions: those to the master database, and on PostgreSQL, whose sessions can't switch<br/>
+/// databases, one pool for each database it works in (<see cref="InTheDatabaseAsync"/>). Its SQL runs asynchronously, so that a statement<br/>
+/// the server takes long over holds no thread of the service's.</summary>
 abstract class ServedSqlInstance
 {
    ///<summary>How long a statement that creates, empties or drops a database may run: long enough for a server a test suite keeps busy,<br/>
@@ -22,7 +22,7 @@ abstract class ServedSqlInstance
    internal static IReadOnlyList<ServedSqlInstance> EachConfiguredIn(DbPoolServiceConfiguration configuration)
    {
       var served = new List<ServedSqlInstance>();
-      if(configuration.PostgreSql is {} postgreSql) served.Add(new ServedPgSqlInstance(postgreSql));
+      if(configuration.PostgreSql is {} postgreSql) served.Add(new ServedPgSqlInstance(postgreSql, configuration.HowLongTheServiceKeepsAnIdleSessionInADatabase));
       if(configuration.MySql is {} mySql) served.Add(new ServedMySqlInstance(mySql));
       if(configuration.MicrosoftSql is {} microsoftSql) served.Add(new ServedMsSqlInstance(microsoftSql));
       return served;
@@ -111,7 +111,8 @@ abstract class ServedSqlInstance
       }, cancellationToken);
 
    ///<summary>Runs <paramref name="work"/> on an open connection whose current database is <paramref name="databaseName"/>, which no other work<br/>
-   /// of the service shares meanwhile.</summary>
+   /// of the service shares meanwhile, from a driver pool of the service's: so that the service's work in a database, such as checking and<br/>
+   /// emptying it once its borrower returns it, starts no session of its own for each step.</summary>
    protected abstract Task InTheDatabaseAsync(string databaseName, Func<DbConnection, Task> work, CancellationToken cancellationToken);
 
    ///<summary>Queries that select a row for each object of the database they run in, and for each column, index and constraint of its tables,<br/>

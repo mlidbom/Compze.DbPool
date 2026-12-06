@@ -37,8 +37,13 @@ public abstract class DbPoolServiceSpecification : UniversalTestBase
    /// unless the specification needs another.</summary>
    protected virtual TimeSpan HowLongAReservationWaitsForADatabaseItsProcessKeeps => DbPoolServiceBuiltInSettings.Default.HowLongAReservationWaitsForADatabaseItsProcessKeeps;
 
-   ///<summary>The specification's service's settings that no configuration file holds: its pool name, and its wait for a database a process keeps.</summary>
-   DbPoolServiceBuiltInSettings BuiltInSettings => new(PoolName, HowLongAReservationWaitsForADatabaseItsProcessKeeps);
+   ///<summary>How long the service keeps an idle session of its own in a PostgreSQL database: the default every service a consumer starts has,<br/>
+   /// unless the specification needs another.</summary>
+   protected virtual TimeSpan HowLongTheServiceKeepsAnIdleSessionInADatabase => DbPoolServiceBuiltInSettings.Default.HowLongTheServiceKeepsAnIdleSessionInADatabase;
+
+   ///<summary>The specification's service's settings that no configuration file holds: its pool name, its wait for a database a process keeps,<br/>
+   /// and how long it keeps an idle session in a database.</summary>
+   DbPoolServiceBuiltInSettings BuiltInSettings => new(PoolName, HowLongAReservationWaitsForADatabaseItsProcessKeeps, HowLongTheServiceKeepsAnIdleSessionInADatabase);
 
    protected override async Task InitializeAsyncInternal()
    {
