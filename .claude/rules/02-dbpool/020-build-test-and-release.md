@@ -30,6 +30,8 @@ dotnet test Compze.DbPool.slnx --no-build
   `-Session (New-SessionOnThreadripper)`, from `~/.claude/src/Threadripper.psm1`.
   Magnus's standing approval covers keeping the services of his machines, this one and threadripper, at the latest
   release, without asking.
+- `C-Test-DbPoolServiceLending -Service <host:port> -EarlierReleases <version>`: a new client and an older one reserving
+  from a service on each engine, as after its upgrade.
 
 ## CI
 
