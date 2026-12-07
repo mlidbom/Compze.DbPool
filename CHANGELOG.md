@@ -8,6 +8,11 @@ Each package's history before it moved here, from Compze's repository, is in its
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.26.1-alpha] - 2026-12-07
+
+- **Compze.DbPool.ServiceClient** now reports the host name and how long it waited when DNS resolution times out
+  while connecting to the DbPool service.
+
 ## [0.26.0-alpha] - 2026-12-07
 
 - When a database reservation times out, **Compze.DbPool.Service identifies the three processes holding the most
