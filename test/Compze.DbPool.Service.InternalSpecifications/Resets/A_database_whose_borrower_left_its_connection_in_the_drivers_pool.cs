@@ -8,7 +8,7 @@ namespace Compze.DbPool.Service.InternalSpecifications.Resets;
 ///<summary>A pool's borrower creates a table in its database on a connection from the process's driver pool, closes it, so that it goes back<br/>
 /// into the driver's pool, and the pool returns the database: the process keeps the idle connection open, for its next borrower of the<br/>
 /// database to reuse, while the service empties the database and lends it again. The service may create one database, so the next pool that<br/>
-/// reserves is lent the same one.</summary>
+/// reserves is lent the same one. Each borrower's driver pool holds one physical connection, so a kept session is the one handed out again.</summary>
 public class A_database_whose_borrower_left_its_connection_in_the_drivers_pool : DbPoolServiceSpecification
 {
    const string Table = "created_by_the_first_borrower";
@@ -24,21 +24,21 @@ public class A_database_whose_borrower_left_its_connection_in_the_drivers_pool :
    ///<summary>What happens once the first pool has returned the database, before the next pool reserves.</summary>
    protected virtual Task OnceTheFirstPoolReturnedTheDatabaseAsync() => Task.CompletedTask;
 
-   ///<summary>The connection string of the database the next pool, <paramref name="next"/>, reserves as its first connection opens: asynchronously,<br/>
+   ///<summary>The connection string of the database the next pool reserves as its first connection opens: asynchronously,<br/>
    /// unless a nested specification reserves otherwise.</summary>
-   private protected virtual Task<string> TheNextPoolReservesAsync(IDbPool next, string reservationName) => ConnectionStringOfTheDatabaseLentAsync(next, reservationName);
+   private protected virtual Task<string> TheNextPoolReservesAsync(IReservedDatabase database) => ConnectionStringOfTheDatabaseLentAsync(database);
 
    protected override async Task InitializeAsyncInternal()
    {
       await base.InitializeAsyncInternal();
-      var first = NewPool();
-      _returned = await ConnectionStringOfTheDatabaseLentAsync(first, "the first borrower's");
-      _firstBorrowersSession = await Instance.SessionOfAConnectionFromTheDriversPoolAsync(first.DatabaseFor("the first borrower's"), [TheSqlInstance.StatementCreating(Table), ..TheFirstBorrowersOtherStatements]);
+      var first = Instance.WithOneConnectionInTheDriversPool(NewPool().DatabaseFor("the first borrower's"));
+      _returned = await ConnectionStringOfTheDatabaseLentAsync(first);
+      _firstBorrowersSession = await Instance.SessionOfAConnectionFromTheDriversPoolAsync(first, [TheSqlInstance.StatementCreating(Table), ..TheFirstBorrowersOtherStatements]);
       await ReturnThePoolsAsync();
       await OnceTheFirstPoolReturnedTheDatabaseAsync();
-      var next = NewPool();
-      _reservedNext = await TheNextPoolReservesAsync(next, "the next borrower's");
-      _nextBorrowersSession = await Instance.SessionOfAConnectionFromTheDriversPoolAsync(next.DatabaseFor("the next borrower's"));
+      var next = Instance.WithOneConnectionInTheDriversPool(NewPool().DatabaseFor("the next borrower's"));
+      _reservedNext = await TheNextPoolReservesAsync(next);
+      _nextBorrowersSession = await Instance.SessionOfAConnectionFromTheDriversPoolAsync(next);
    }
 
    [PCT] public void the_next_pool_that_reserves_is_lent_the_returned_database() =>
@@ -72,8 +72,8 @@ public class A_database_whose_borrower_left_its_connection_in_the_drivers_pool :
       ///<summary>The process checks the sessions it kept on the thread that reserves, rather than awaiting the check.</summary>
       public class and_the_next_pool_reserves_synchronously : whose_session_the_server_ended_before_the_next_pool_reserved
       {
-         private protected override Task<string> TheNextPoolReservesAsync(IDbPool next, string reservationName) =>
-            Task.FromResult(ConnectionStringOfTheDatabaseLent(next, reservationName));
+         private protected override Task<string> TheNextPoolReservesAsync(IReservedDatabase database) =>
+            Task.FromResult(ConnectionStringOfTheDatabaseLent(database));
 
          [PCT] public void the_next_borrowers_connection_is_a_new_one_that_runs_statements_too() =>
             new { First = _firstBorrowersSession.Identity, Next = _nextBorrowersSession.Identity }.Must().Satisfy(it => it.First != it.Next);

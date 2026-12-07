@@ -113,16 +113,22 @@ public abstract class DbPoolServiceSpecification : UniversalTestBase
    ///<summary>The connection string of the database the service lent <paramref name="pool"/> for <paramref name="reservationName"/>, which the<br/>
    /// pool reserves as its first connection to it opens, as this one does, and closes: with the instance's master login, for the specification<br/>
    /// to use the database as a client of its own does, outside the pool, which the pool doesn't close nor reset as it returns the database.</summary>
-   protected async Task<string> ConnectionStringOfTheDatabaseLentAsync(IDbPool pool, string reservationName, CancellationToken cancellationToken = default)
+   protected Task<string> ConnectionStringOfTheDatabaseLentAsync(IDbPool pool, string reservationName, CancellationToken cancellationToken = default) =>
+      ConnectionStringOfTheDatabaseLentAsync(pool.DatabaseFor(reservationName), cancellationToken);
+
+   protected async Task<string> ConnectionStringOfTheDatabaseLentAsync(IReservedDatabase database, CancellationToken cancellationToken = default)
    {
-      await using var connection = await pool.DatabaseFor(reservationName).OpenConnectionAsync(cancellationToken);
+      await using var connection = await database.OpenConnectionAsync(cancellationToken);
       return Instance.ConnectionStringTo(connection.Database);
    }
 
-   ///<summary><see cref="ConnectionStringOfTheDatabaseLentAsync"/>, reserving synchronously.</summary>
-   protected string ConnectionStringOfTheDatabaseLent(IDbPool pool, string reservationName)
+   ///<summary><see cref="ConnectionStringOfTheDatabaseLentAsync(IDbPool,string,CancellationToken)"/>, reserving synchronously.</summary>
+   protected string ConnectionStringOfTheDatabaseLent(IDbPool pool, string reservationName) =>
+      ConnectionStringOfTheDatabaseLent(pool.DatabaseFor(reservationName));
+
+   protected string ConnectionStringOfTheDatabaseLent(IReservedDatabase database)
    {
-      using var connection = pool.DatabaseFor(reservationName).OpenConnection();
+      using var connection = database.OpenConnection();
       return Instance.ConnectionStringTo(connection.Database);
    }
 

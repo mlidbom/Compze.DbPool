@@ -109,6 +109,15 @@ public sealed class TheSqlInstance
       _ => throw new ArgumentOutOfRangeException()
    };
 
+   ///<summary>Limits the driver's pool to a single physical connection, so that reuse of a session can be checked by its identity.</summary>
+   internal IReservedDatabase WithOneConnectionInTheDriversPool(IReservedDatabase database) => _layer switch
+   {
+      SqlLayer.MsSql => ((IReservedDatabase<SqlConnection>)database).WithConnectionSettings(it => { it.MinPoolSize = 0; it.MaxPoolSize = 1; }),
+      SqlLayer.PgSql => ((IReservedDatabase<NpgsqlConnection>)database).WithConnectionSettings(it => { it.MinPoolSize = 0; it.MaxPoolSize = 1; }),
+      SqlLayer.MySql => ((IReservedDatabase<MySqlConnection>)database).WithConnectionSettings(it => { it.MinimumPoolSize = 0; it.MaximumPoolSize = 1; }),
+      _ => throw new ArgumentOutOfRangeException()
+   };
+
    internal DbConnection ConnectionTo(string connectionString) => _layer switch
    {
       SqlLayer.PgSql => new NpgsqlConnection(connectionString),
