@@ -1,5 +1,78 @@
 # What DbPool's clearing of connection pools is for, and what it costs
 
+## Since 0.25.0-alpha: the DbPool service works in a database on a pooled session
+
+**Each step of the service's work in a database, checking the tables of a returned one, emptying it, setting it up and
+resetting it, opened a session of its own on PostgreSQL and MySQL. Now none does.** On SQL Server and MySQL the service
+works on a pooled session to the master database, switched into the database and back out
+(`ServedSqlInstanceWhoseSessionsSwitchDatabases`), as SQL Server's already did. A PostgreSQL session can't switch
+databases, so the service keeps a driver pool of its own for each database it works in, which keeps an idle session there
+for `HowLongTheServiceKeepsAnIdleSessionInADatabase`.
+
+- **What needs the database to itself:** on PostgreSQL, the service's drop of a retired database, which closes the
+  service's idle sessions in it first (`ServedPgSqlInstance.TryDropUnusedDatabaseAsync`). Nothing else the service does
+  there does: emptying deletes rows, and a reset drops schemas, neither waiting for an idle session.
+- **A borrower that ends every session in its database** ends the service's idle one too, as Compze's specifications of a
+  lost session do (`ServerDatabaseSessions.EndEverySessionOn`). Npgsql hands an ended session out as it is, so the service
+  checks the session it gets with a statement, about a round trip, and opens another when it had ended. Without it, the
+  check of the returned database's tables failed and the service retired the database.
+- **A session whose work fails leaves the pool,** as on SQL Server. On PostgreSQL it changes little: each failure retires
+  the database, and the drop closes the service's sessions in it anyway.
+- **A borrower counting the sessions in its PostgreSQL database** sees the service's idle one, which goes by the application
+  name `Compze.DbPool.Service`.
+- **MySqlConnector leaves a session that a statement switched into another database there while it sits idle in the pool,**
+  until it resets the session as it hands it out again
+  ([which-database-a-pooled-mysql-session-is-in-after-a-use.cs](../../../dev_docs/Misc-Exploration/which-database-a-pooled-mysql-session-is-in-after-a-use.cs)):
+  the switch back out is a statement of its own.
+
+**What it saved in Compze's suite: 43% of PostgreSQL's sessions and about 30% of its server's processor time, and 43% of
+MySQL's connections.** The service started 65 PostgreSQL sessions a run instead of about 2,160, as predicted (topic
+fc52939e4eb94b79b2391f3f05627098). PostgreSQL's run time fell by 5 to 11%; on MySQL, whose server serves a connection on a
+thread, neither its processor time nor the run time moved measurably.
+
+| | PostgreSQL 0.24.1 | kept: 10 s | kept: 5 min | MySQL 0.24.1 | kept: 10 s | kept: 5 min |
+|---|---:|---:|---:|---:|---:|---:|
+| The run's tests, `Elapsed` | 134 s | 119 s, −11% | 127 s, −5% | 144 s | 143 s | 115 s |
+| Sessions started | 4,884 | 2,904, −41% | 2,808, −43% | 4,871 | 2,787, −43% | 2,778, −43% |
+| Of them, the DbPool service's | 2,157 | 185 | 65 | | | |
+| The server's processor time | 847 s | 579 s, −32% | 612 s, −28% | 150 s | 142 s | 149 s |
+| Most clients at once | 283 | 303 | 295 | 249 | 272 | 259 |
+
+- **How long the service keeps an idle session in a database:** five minutes, Npgsql's own default. The service started
+  120 fewer sessions a run with it than with ten seconds; the server's processor time and the run time told the two apart
+  by nothing measurable.
+  In the second round, the warm one, both used 33% less processor time than 0.24.1's and ran 10% faster. It holds at most
+  one idle session in each database of its pool, 100 by default: about 700 MB of the server's memory on Windows at worst.
+- **How rough:** two rounds. The first was each service's first run, creating its databases. In it the five-minute
+  variant wrote three times the WAL of the others and used 108 s more processor time than in the second round, for no
+  reason found; the ten-second variant's figures moved less. MySQL's first round took 171 s with 0.24.1 and with ten
+  seconds, 116 s with five minutes, and every run of its second round 115 s. No other run used the PostgreSQL and MySQL
+  servers meanwhile: each measurement shows the other server idle.
+
+**Where PostgreSQL's other sessions come from,** in the second round with five minutes, by the application each session
+named, and for one naming none, whether a statement it was seen running took, recorded or released a process lock
+(Compze's `C-Measure-DatabaseServerConnections`, changed for this on Compze's branch `dbpool-own-sessions-measurement`):
+
+| Started by | Sessions | Server processor-s |
+|---|---:|---:|
+| Compze's type id interner, `Compze type id interner`: its pool of its own in each database, and an unpooled session for each write, holding its write lock, which name the same application | 1,356 | 158 |
+| Compze's process locks, `DatabaseServerProcessLocks`: an unpooled session for each lock taken, and for each look at a lock's holder | 1,137 | 157 |
+| Compze's schema creation lock, `Compze schema creation`, unpooled | 89 | 24 |
+| The test processes' connections from their driver pools, and DbPool's client's, naming no application | 167 | 24 |
+| The DbPool service | 50 | 58 |
+| Others, and sessions too short-lived to be seen | 34 | 3 |
+
+PostgreSQL's autovacuum workers started 551 processes besides, using 48 s. The figures of the 2,794 sessions the server
+counted: [own-sessions-measurements-2026-12-07](own-sessions-measurements-2026-12-07).
+
+**Measured, roughly, on 2026-12-07:** Compze's whole suite, `C-Test -All -NoBuild -Combinations 'PgSql:Microsoft:NamedPipes'`
+and `'MySql:Microsoft:NamedPipes'`, Compze's main `007caea50` on DbPool 0.24.1-alpha's packages, on threadripper, under
+`C-Measure-DatabaseServerConnections -CountServerWork`, through `C-Measure-CompzeOnThreadripper`, threadripper's turn held
+alone. Three services ran throughout, each a pool of its own at a port of its own, started by `C-Start-DbPoolService
+-PoolName`: one of 0.24.1-alpha's commit, and two of this change, `-KeepAnIdleSessionInADatabase 10` and `300`. Before each
+measurement the test processes' `runtimeconfig.json` files were pointed at the measured variant's service. Each passed
+its 3,359 or 3,360 tests.
+
 ## Since 0.24.0-alpha: the service lends a process the databases it keeps connections to
 
 **A pool's reservation names the databases whose idle connections its process keeps, and the service lends a ready one of

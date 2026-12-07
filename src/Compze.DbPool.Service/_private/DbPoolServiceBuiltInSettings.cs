@@ -15,8 +15,13 @@ sealed class DbPoolServiceBuiltInSettings
    /// (src/Compze.DbPool/dev_docs/what-clearing-the-connection-pools-is-for.md).</remarks>
    static readonly TimeSpan DefaultWaitForADatabaseItsProcessKeeps = TimeSpan.FromSeconds(1);
 
-   ///<summary>How long the service keeps an idle session of its own in a PostgreSQL database by default. See<br/>
-   /// <see cref="HowLongTheServiceKeepsAnIdleSessionInADatabase"/>.</summary>
+   ///<summary>How long the service keeps an idle session of its own in a PostgreSQL database by default: five minutes, Npgsql's own default.<br/>
+   /// See <see cref="HowLongTheServiceKeepsAnIdleSessionInADatabase"/>.</summary>
+   ///<remarks>Measured in Compze's whole suite on threadripper, two interleaved rounds against services of the change's own, 2026-12-07: with<br/>
+   /// five minutes, the service started 65 PostgreSQL sessions a run, against 185 with ten seconds and 2,157 with 0.24.1-alpha's, which<br/>
+   /// started one for each step. The server's processor time and the run time told the two apart by nothing measurable, nor did the most<br/>
+   /// clients at once, about 300 either way, under the server's limit of 2,000<br/>
+   /// (src/Compze.DbPool/dev_docs/what-clearing-the-connection-pools-is-for.md).</remarks>
    static readonly TimeSpan DefaultIdleSessionInADatabase = TimeSpan.FromMinutes(5);
 
    ///<summary>The settings of every service a consumer starts.</summary>
