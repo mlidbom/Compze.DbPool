@@ -71,8 +71,13 @@ SET PERSIST max_connections = 2000;        -- MySQL
 
 A test project names the service's machine and port, such as `192.168.0.11:7531`, in its build property
 `CompzeDbPoolService`: see Compze.DbPool.ServiceClient's README. A test on the service's own machine finds it at port 7531
-without it. The pools talk to the service over a TCP protocol of their own, which names its version in each request: a
-service serves the Compze.DbPool.ServiceClient of its own release, and refuses an older or newer one, saying so.
+without it. The pools talk to the service over a TCP protocol of their own. Each request carries its protocol version.
+The service accepts clients using the same protocol version across package releases. For example, 0.25.0-alpha and
+0.26.0-alpha both use protocol version 2 and can be upgraded in either order.
+
+When a reservation times out, the service reports how many databases are reserved and which processes hold the most.
+It gives each process's id, machine, database count and pool count. Pools opened by clients through 0.25.0-alpha have
+a separate total because those clients omit the process from the request.
 
 **The service authenticates nobody and encrypts nothing,** and its answers carry the SQL connection strings, credentials
 included. Run it only on a network where that is acceptable.

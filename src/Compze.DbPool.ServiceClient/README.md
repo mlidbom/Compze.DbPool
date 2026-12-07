@@ -38,8 +38,10 @@ found the service, it waits 30 seconds for one that restarts.
 ## The protocol
 
 A pool and its service talk over TCP: a connection for each request, which carries the request and the service's answer,
-each a JSON message after its length. Each request names its protocol version, and a client and a service of different
-versions refuse each other, saying so: upgrade this package and the service together. The synchronous reservation, as a
+each a JSON message after its length. A client and service can be upgraded in either order while their protocol versions
+match. The service refuses a request with a different protocol version and reports both versions. From 0.26.0-alpha
+onward, a client opening a pool sends its process name, id and machine so the service can identify the processes holding
+databases when a reservation times out. The synchronous reservation, as a
 test's first `OpenConnection`, needs no thread-pool thread at all: it connects, writes and reads with blocking sockets,
 whose own timeouts end a wait for a service that stops answering.
 
