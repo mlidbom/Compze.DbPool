@@ -1,11 +1,14 @@
 using System.Diagnostics;
+using System.Diagnostics.Metrics;
 using System.Net;
 using System.Net.Sockets;
+using System.Text.RegularExpressions;
 using Compze.DbPool.ServiceClient;
 using Compze.Must;
 using Compze.DbPool.Tests.Infrastructure;
 using Compze.DbPool.Tests.Infrastructure.Matrix;
 using Compze.DbPool.Tests.Infrastructure.XUnit;
+using Compze.Threading;
 using static Compze.Must.MustActions;
 
 namespace Compze.DbPool.Service.InternalSpecifications.Finding;
@@ -74,6 +77,36 @@ public abstract class A_pool_whose_process_finds_no_DbPool_service : UniversalTe
 
       [PCT] public void it_is_told_that_the_name_doesnt_resolve() => NotFound.Message.Must().Contain($"the machine at {WhereThePoolLooks}, which the project's setting CompzeDbPoolService names, doesn't resolve");
       [PCT] public void it_is_told_before_the_search_would_end() => HowLongItTook.Must().BeLessThan(PatienceWhileFindingTheService);
+   }
+
+   public class while_the_lookup_of_its_machine_name_is_still_pending : A_pool_whose_process_finds_no_DbPool_service
+   {
+      const string Host = "pending-dbpool-lookup.invalid";
+      protected override string WhereThePoolLooks => $"{Host}:7531";
+
+      ///<summary>The DNS duration measurement runs on the lookup thread before it delivers the result. Hold just this lookup there until<br/>
+      /// the pool has reported the timeout, independently of how quickly this machine's resolver answers.</summary>
+      protected override async Task InitializeAsyncInternal()
+      {
+         var lookup = IAwaitableMonitor.New(waitTimeout: WaitTimeout.Infinite);
+         var released = false;
+         using var listener = new MeterListener();
+         listener.InstrumentPublished = (instrument, listening) =>
+         {
+            if(instrument.Meter.Name == "System.Net.NameResolution" && instrument.Name == "dns.lookup.duration") listening.EnableMeasurementEvents(instrument);
+         };
+         listener.SetMeasurementEventCallback<double>((_, _, tags, _) =>
+         {
+            foreach(var tag in tags)
+               if(tag.Key == "dns.question.name" && Equals(tag.Value, Host)) lookup.TryAwait(() => released);
+         });
+         listener.Start();
+         try { await base.InitializeAsyncInternal(); }
+         finally { lookup.Update(() => released = true); }
+      }
+
+      [PCT] public void it_is_told_which_name_timed_out_and_after_how_long() =>
+         NotFound.Message.Must().Satisfy(it => Regex.IsMatch(it, $@"Timed out resolving '{Regex.Escape(Host)}' after \d+(?:\D\d+)? seconds\."));
    }
 
    ///<summary>Such as an HTTP server, or a DbPool service older than this client, which speaks another protocol.</summary>

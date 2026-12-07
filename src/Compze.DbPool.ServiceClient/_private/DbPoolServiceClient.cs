@@ -235,6 +235,10 @@ sealed class DbPoolServiceClient
       {
          throw TheConnectFailed($"connecting to {ServiceAddress}, {_whereTheAddressComesFrom}, failed: {failed.Message}", failed);
       }
+      catch(NameResolutionTimeoutException timedOut)
+      {
+         throw TheConnectFailed($"{timedOut.Message} The DbPool service address is {ServiceAddress}, {_whereTheAddressComesFrom}.", timedOut);
+      }
       catch(TimeoutException timedOut)
       {
          throw TheConnectFailed($"nothing answered a connect to {ServiceAddress}, {_whereTheAddressComesFrom}, within {patience.TotalSeconds:0.#} seconds: the machine is off or out of reach, or a firewall drops the connection.", timedOut);

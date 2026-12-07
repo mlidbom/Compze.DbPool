@@ -33,8 +33,8 @@ sealed class BlockingConnect
    }
 
    ///<summary>Returns a blocking socket connected to <paramref name="service"/>, which the caller owns.</summary>
-   ///<exception cref="TimeoutException">Nothing answered within <paramref name="patience"/>: the machine is off or out of reach, or a<br/>
-   /// firewall drops the connect.</exception>
+   ///<exception cref="NameResolutionTimeoutException">The host name lookup did not finish within <paramref name="patience"/>.</exception>
+   ///<exception cref="TimeoutException">No address answered the connect within <paramref name="patience"/>.</exception>
    ///<exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
    ///<exception cref="SocketException">The name doesn't resolve, or every address refused the connect or failed otherwise.</exception>
    internal static Socket To(EndPoint service, TimeSpan patience, CancellationToken cancellationToken)
@@ -60,7 +60,8 @@ sealed class BlockingConnect
       IPAddress[]? resolved = null;
       ExceptionDispatchInfo? failure = null;
       OnAThreadOfItsOwn(() => Dns.GetHostAddresses(host.Host, host.AddressFamily), addresses => resolved = addresses, failed => failure = failed);
-      if(!_outcomes.TryUpdateWhen(() => resolved != null || failure != null, () => {}, cancellationToken, new WaitTimeout(TimeLeft))) throw TimedOut();
+      if(!_outcomes.TryUpdateWhen(() => resolved != null || failure != null, () => {}, cancellationToken, new WaitTimeout(TimeLeft)))
+         throw new NameResolutionTimeoutException(host.Host, _patience);
       return _outcomes.Read(() =>
       {
          failure?.Throw();
