@@ -199,7 +199,7 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
       if(_ownership is not {} ownership) return $"The DbPool service doesn't own {_instance.Description} under the pool name '{_poolName}': {_whyNotOwned}.";
       if(request is ReturnRequest { WaitsForTheCheck: true }) return $"The DbPool service took the pool's databases back, but its check of their tables hadn't ended within {_patienceOfARequest.TotalSeconds} seconds.";
       if(request is not ReserveRequest) return $"The DbPool service didn't get to it within {_patienceOfARequest.TotalSeconds} seconds.";
-      return $"No database of {_instance.Description} was ready within {_patienceOfARequest.TotalSeconds} seconds. {ownership.DescribeReservedDatabases(_maximumNumberOfDatabases)} A pool that waits for a database keeps the ones it holds. When more tests hold databases at once than there are databases, run fewer at once.";
+      return $"No database of {_instance.Description} was ready within {_patienceOfARequest.TotalSeconds} seconds. {ownership.DescribeDatabaseAvailability(_maximumNumberOfDatabases)} A pool that waits for a database keeps the ones it holds. When more tests hold databases at once than there are databases, run fewer at once.";
    }
 
    async Task TryToTakeTheLockAsync()

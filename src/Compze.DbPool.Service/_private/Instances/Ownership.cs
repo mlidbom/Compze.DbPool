@@ -57,7 +57,7 @@ sealed class Ownership : IAsyncDisposable
 
    ///<summary>How many databases are reserved and who holds them when a reservation times out. Names the largest holders individually,<br/>
    /// and counts pools whose client didn't identify its process separately.</summary>
-   internal string DescribeReservedDatabases(int maximumNumberOfDatabases)
+   internal string DescribeDatabaseAvailability(int maximumNumberOfDatabases)
    {
       const int mostProcessesToName = 3;
       var holders = Databases.Where(it => it.State == PoolDatabaseState.Reserved)
@@ -76,9 +76,36 @@ sealed class Ownership : IAsyncDisposable
          description.Add($"{others.Count} other {(others.Count == 1 ? "process holds" : "processes hold")} {Counts(others.Sum(it => it.Databases), others.Sum(it => it.Pools))}.");
       if(holders.Find(it => it.Process == null) is {} unidentified)
          description.Add($"Clients that didn't identify their process hold {Counts(unidentified.Databases, unidentified.Pools)}.");
+      if(reserved < maximumNumberOfDatabases)
+         description.Add(DescribeUnreservedDatabases(maximumNumberOfDatabases));
       return string.Join(" ", description);
 
       static string Counts(int databases, int pools) => $"{databases} in {pools} {(pools == 1 ? "pool" : "pools")}";
+   }
+
+   ///<summary>What the service knows at the deadline about the databases it could lend besides the reserved ones. The maximum can<br/>
+   /// leave room for databases the service hasn't yet started creating.</summary>
+   string DescribeUnreservedDatabases(int maximumNumberOfDatabases)
+   {
+      var counts = Databases.Where(it => it.IsInService && it.State != PoolDatabaseState.Reserved)
+                            .CountBy(it => it.State)
+                            .Select(it => $"{it.Value} {DescriptionOf(it.Key)}")
+                            .ToList();
+      var notYetCreated = maximumNumberOfDatabases - NumberOfDatabasesInService;
+      if(notYetCreated > 0) counts.Add($"{notYetCreated} not yet created");
+      return $"At the deadline the service counted {string.Join(", ", counts)}.";
+
+      static string DescriptionOf(PoolDatabaseState state) => state switch
+      {
+         PoolDatabaseState.Preparing     => "being created or set up",
+         PoolDatabaseState.BeingChecked  => "being checked after return",
+         PoolDatabaseState.NeedsEmptying => "waiting to be emptied",
+         PoolDatabaseState.BeingEmptied  => "being emptied",
+         PoolDatabaseState.NeedsReset    => "waiting to be reset",
+         PoolDatabaseState.BeingReset    => "being reset",
+         PoolDatabaseState.Ready         => "ready to lend",
+         _ => throw new ArgumentOutOfRangeException(nameof(state), state, "Expected an unreserved database in service.")
+      };
    }
 
    ///<summary>The databases reserved for <paramref name="pool"/> that a pool still open joined: see <see cref="Pool.Join"/>.</summary>
