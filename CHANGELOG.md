@@ -8,6 +8,23 @@ Each package's history before it moved here, from Compze's repository, is in its
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.25.0-alpha] - 2026-12-07
+
+- **Compze.DbPool.Service starts a session for its own work in a PostgreSQL or MySQL database rarely, rather than for each
+  step.** Checking the tables of a returned database, emptying it, setting it up and resetting it each opened a session of
+  its own: about 2,200 of the 5,000 PostgreSQL sessions of a run of Compze's suite, each a process of the server's on
+  Windows. On MySQL the service now works on a pooled session to the master database, switched into the database and back
+  out, as it did on SQL Server. A PostgreSQL session can't switch databases, so the service keeps a pooled session of its
+  own in each database it works in, idle there for up to five minutes, and closes it before it drops the database. In
+  Compze's suite, PostgreSQL started 43% fewer sessions and used about 30% less processor time, and MySQL 43% fewer
+  connections.
+- **A borrower that counts the sessions in its PostgreSQL database counts the service's idle one,** which goes by the
+  application name `Compze.DbPool.Service`. A borrower may end it, as one that ends every session in its database does: the
+  service replaces it.
+- **The MySQL master connection string's database is where the service's sessions go back to:** the `mysql` database, as
+  the configuration file the service writes names it. One naming no database has them go back to `information_schema`.
+- The other packages are unchanged but for their version.
+
 ## [0.24.1-alpha] - 2026-12-06
 
 - **Fixed: disposing a pool could fail after the driver's timeout, "The connection pool has been exhausted",** since
