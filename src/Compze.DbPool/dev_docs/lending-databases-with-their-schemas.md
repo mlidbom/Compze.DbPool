@@ -1,8 +1,9 @@
 # Lending databases with their schemas already set up
 
 Magnus's idea, discussed on topics 390f32052a9b456fbe1ce118d9cb554d and 94cb476c8c564977b7731e33d2280eae, 2026-12-03.
-Not yet decided: this records the design as it stood when the discussion ended. Its measurements are the evidence for
-whether to build it.
+**Built and released:** since Compze.DbPool.Service 0.4.0-alpha (2026-12-05), the service sets up the tables of a database
+it lends, with `TestDatabaseSchemas.SetUpByThePool` as the default. This document records the design as it stood when the
+discussion ended, and its measurements. The changelogs say what shipped.
 
 ## Why
 

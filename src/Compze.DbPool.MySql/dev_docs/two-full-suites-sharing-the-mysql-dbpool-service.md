@@ -1,7 +1,7 @@
 # Two full suites sharing the MySQL DbPool service
 
 **Keep MySQL database preparations unlimited.** On 2026-12-04 Magnus stopped the concurrency comparison because
-[pooling databases with their schemas](../../Compze.DbPool/dev_docs/TODO/lending-databases-with-their-schemas.md)
+[pooling databases with their schemas](../../Compze.DbPool/dev_docs/lending-databases-with-their-schemas.md)
 changes the work being measured. These results quantify the cost of dropping databases and rebuilding tables
 under the current design. The service's concurrency and the test runner's defaults stay as they were.
 

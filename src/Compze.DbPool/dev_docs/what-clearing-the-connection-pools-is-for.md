@@ -451,7 +451,9 @@ connection string. Summaries: [pool-clearing-measurements-2026-12-03](pool-clear
 - **Not done here:** keeping a process on the database it last used, which would raise the reuse further; taking process
   locks' sessions from a pool, which tooling's stand-in did and which is the largest share of PostgreSQL's sessions in the
   tooling's suites; and the DbPool service's own resets, which open an unpooled connection each
-  (`ServedSqlInstance.NewUnpooledConnection`), so a login each.
+  (`ServedSqlInstance.NewUnpooledConnection`), so a login each. All three are done since: a process is lent the databases
+  it keeps connections to first from 0.24.0-alpha, the service works on pooled sessions on every server by 0.25.0-alpha, and Compze's
+  process locks take their sessions from a pool from its Sql packages of 2026-12-07 (Compze.Sql.Common 0.16.0-alpha).
 
 ### Repeating it
 

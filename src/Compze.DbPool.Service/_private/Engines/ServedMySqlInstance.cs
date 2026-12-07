@@ -117,7 +117,7 @@ sealed class ServedMySqlInstance : ServedSqlInstanceWhoseSessionsSwitchDatabases
 
    ///<summary>None: the tables' counters go on from where they were. Restarting them with <c>ALTER TABLE … AUTO_INCREMENT</c> is DDL, which<br/>
    /// cost 17 more disk syncs for each use of a database of four counters, most of what emptying saves: measured in<br/>
-   /// src/Compze.DbPool/dev_docs/TODO/lending-databases-with-their-schemas.md.</summary>
+   /// src/Compze.DbPool/dev_docs/lending-databases-with-their-schemas.md.</summary>
    protected override IReadOnlyList<string> StatementsRestartingTheRowNumbers => [];
 
    ///<summary>Drops the database unless a connection to it is open. The drop waits for no lock longer than a few seconds: a connection opened<br/>
