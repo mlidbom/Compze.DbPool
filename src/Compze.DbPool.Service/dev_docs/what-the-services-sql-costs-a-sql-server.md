@@ -1,7 +1,8 @@
-# What the service's SQL costs a SQL Server, from its plan cache
+# Finding expensive DbPool statements in SQL Server's plan cache
 
-When the service is slow on SQL Server and its log says nothing, SQL Server's plan cache tells, for each statement it
-kept a plan of, how often it ran, how long its slowest run took, and the processor time it used:
+When a reservation or return times out on SQL Server, the service log identifies the request. The plan cache can show
+which SQL statements used the most processor time and how long their slowest execution took. This query ranks
+statements across the **whole instance** by total processor time. Identify the service's statements from the SQL text.
 
 ```sql
 SET NOCOUNT ON;
@@ -14,24 +15,18 @@ GROUP BY qs.query_hash
 ORDER BY SUM(qs.total_worker_time) DESC;
 ```
 
-The service names each database in its SQL, so each database has plans of its own: grouping by `query_hash` adds them up.
-Each plan's `creation_time` says when SQL Server planned it, and `sys.dm_exec_text_query_plan(plan_handle,
-statement_start_offset, statement_end_offset)` gives the plan itself. The figures cover each plan's life since it was
-planned, not a moment: a plan kept for hours mixes quiet runs with busy ones.
+Grouping by `query_hash` combines executions of the same query shape from different cached plans. The counters cover
+each plan's lifetime. To isolate one test run, compare the counters before and after it and check each plan's
+`creation_time`. Use `sys.dm_exec_text_query_plan(plan_handle, statement_start_offset, statement_end_offset)` to
+inspect a particular plan. [SQL Server measurement command](../../../DevScripts/Functions/C-Measure-SqlServerCost.ps1)
 
-## The 2026-12-05 case
+## Why the service materializes the lock holders
 
-Five of Compze's tests failed at their teardown on threadripper, their pools' returns refused after 30 seconds, and two
-more timed out in SQL that needed no thread-pool thread. The service's log held nothing but its tallies. The plan cache
-showed the service's search for the sessions holding locks in a returned database first, at 12,000 seconds of processor
-time: 1,705 runs past its gate, 10 seconds each on average, 45 at worst. Each database's plan, kept from the service's
-start, when the instance held few locks, listed every lock of the instance once for each of its user sessions; the plans
-SQL Server made later, under load, listed them once. With Compze's gate and the tooling's specifications on the server,
-the searches made up most of the 15 to 25 processors SQL Server kept busy (machine-stalls, `at 18:59 --machine
-192.168.0.11`). The fix lists the locks into a table first; the specification
-`Resets.A_database_with_tables_its_pool_returned_while_a_session_stayed_connected_to_it` reproduces the kept plan on a
-quiet server, where its return took 10.4 seconds before the fix.
+Under two test suites on December 5, 2026, a plan compiled on a quiet instance scanned `sys.dm_tran_locks` once for
+each user session. One lookup took up to 45 seconds elapsed and 19 seconds of SQL Server processor time. A pool
+waiting 30 seconds for its database's catalog check could time out on this lookup alone.
 
-A join of SQL Server's dynamic management views, such as `sys.dm_tran_locks` with `sys.dm_exec_sessions`, is a hazard of
-its own: SQL Server plans it for the rows the views had when it planned, as their estimates in the kept plans showed, so a
-plan made while the instance is quiet can repeat a scan of the large one for each row of the other.
+The service gathers the distinct lock holders into a table variable before matching them to sessions. It rechecks a
+session before ending it. Since 0.22.0-alpha a client that resets its sessions before a normal return spares the
+service this lookup altogether. Older clients, disconnected pools and databases recovered from a previous ownership
+still need it. [SQL implementation](../_private/Engines/ServedMsSqlInstance.cs) · [Regression specification](../../../test/Compze.DbPool.Service.InternalSpecifications/Resets/A_database_with_tables_a_pool_of_an_older_client_returned_while_a_session_stayed_connected_to_it.cs) · [Release history](../../../CHANGELOG.md)

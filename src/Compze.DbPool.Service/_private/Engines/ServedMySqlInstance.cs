@@ -87,8 +87,8 @@ sealed class ServedMySqlInstance : ServedSqlInstanceWhoseSessionsSwitchDatabases
    ///<remarks>With InnoDB's defaults, a database's use, its CREATE TABLE statements and this drop, is about 440 syncs to disk, and a suite<br/>
    /// with a test class per logical processor saturates the server with it: measured in<br/>
    /// src/Compze.DbPool.MySql/dev_docs/why-resets-take-seconds-on-mysql.md. So a database set up with a pool's schema is emptied<br/>
-   /// instead, keeping its tables (<see cref="ServedSqlInstance.EmptyAsync"/>), and this runs only for a database lent empty, or one whose<br/>
-   /// tables its borrower changed.</remarks>
+   /// instead, keeping its tables (<see cref="ServedSqlInstance.EmptyAsync"/>). A full reset also serves a change of schema and a new<br/>
+   /// ownership of a database the service found.</remarks>
    internal override async Task ResetDatabaseAsync(string databaseName, CancellationToken cancellationToken) =>
       await ExecuteOnMasterAsync($"""
                                 DROP DATABASE IF EXISTS {databaseName};

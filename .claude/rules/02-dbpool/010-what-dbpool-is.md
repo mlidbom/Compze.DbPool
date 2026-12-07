@@ -35,4 +35,6 @@ other at exactly their shared version, as they use each other's internals.
   child process.
 - `test/Compze.Tests.DbPoolLendingTimes`: a program that measures how long lending takes, run by hand.
 
-Each package's own documents are in its `dev_docs` folder; `src/Compze.DbPool/dev_docs` holds the measurements.
+The [release boundary](../../../dev_docs/why-dbpool-is-released-separately.md) explains the split from Compze. The
+measurements behind [schema lending](../../../src/Compze.DbPool/dev_docs/lending-databases-with-their-schemas.md) and
+[driver pool reuse](../../../src/Compze.DbPool/dev_docs/what-clearing-the-connection-pools-is-for.md) are with those designs.

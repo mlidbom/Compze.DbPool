@@ -1,31 +1,19 @@
-# Specifications that hold every thread-pool thread
+# Specifications that hold every thread-pool worker
 
-These specifications exercise DbPool's synchronous reservations and the database providers' connections while every
-thread-pool thread is occupied. Compze.DbPool.Service.InternalSpecifications also covers the service in its namespace
-of the same name.
+A synchronous reservation must finish even when every worker in the process is occupied. `EveryThreadPoolThreadHeld`
+blocks the workers, runs the call on a dedicated thread, and records where it waited if it times out.
+[Fixture](../../Compze.DbPool.Tests.Infrastructure/Threading/EveryThreadPoolThreadHeld.cs)
 
-Linux CI covers SQL Server, PostgreSQL and MySQL. Each runs these specifications in dedicated test processes with
-`DOTNET_SYSTEM_NET_SOCKETS_INLINE_COMPLETIONS=1`. Windows CI covers PostgreSQL.
+- `The_DbPool` opens the first connection through `DatabaseFor(reservationName)`, then checks that a later
+  `OpenConnection` for the same reservation opens the same database.
+- The provider specifications issue 200 synchronous commands on one connection. One connection has only ever run
+  commands synchronously. The other has already run an asynchronous command.
+- The service specifications exercise a first reservation from a service in another process, a service that stops
+  answering and a service accepting connections after clients have reset them.
+  [Service specifications](../../Compze.DbPool.Service.InternalSpecifications/WithEveryThreadPoolThreadHeld)
 
-## The checklist, 2026-12-04
-
-| Surface | Operation | SQLite | PostgreSQL | MySQL | SQL Server |
-|---|---|---|---|---|---|
-| `The_DbPool` | the first `ConnectionStringFor` a reservation name, reserving and resetting its database | passes | passes since 2026-12-04; stalled before when the service connection had to open | same | same |
-| `The_DbPool.after_a_first_ConnectionStringFor_a_reservation_name` | a later `ConnectionStringFor` the same reservation name | passes | passes | passes | passes |
-| `A_provider_connection_that_has_only_run_commands_synchronously` | two hundred synchronous commands, one after the other | no socket | passes | passes | passes |
-| `A_provider_connection_that_has_run_a_command_asynchronously` | the same | no socket | passes | passes | passes |
-| `A_pool_reserving_from_a_service_in_another_process`, in Compze.DbPool.Service.InternalSpecifications | a pool's first reservation, the process's first from that service: finding it through its registry, connecting, reserving | no service | passes since 2026-12-04; stalled before | the same | the same |
-
-**The first connection to the DbPool service needed a worker, on Windows as well as Linux, until 2026-12-04.**
-`DbPoolServiceConnection.TheServicesEndpoint` waited synchronously for asynchronous work: the check that the registry
-server answers, the registry across machines itself, and the connect to the service. On Windows, the first PostgreSQL
-reservation waited 30 seconds with every worker held and finished 296 ms after release. All three are synchronous now,
-and `A_pool_reserving_from_a_service_in_another_process` makes a process's first reservation from a service with every
-worker held. Topic `2170db22a9a5477bb7c9b4ceeb41ee65`.
-
-After asynchronous setup, xUnit can enter the specification on the connection's socket event thread.
-`EveryThreadPoolThreadHeld.RunAsync` hands the hold to a worker so the event thread can receive the replies.
-The synchronous commands still run on their own thread with every worker held. The
-[Linux socket investigation](../../../dev_docs/synchronous-database-sockets-on-linux.md) records the results
-for both connection histories.
+Linux CI runs these specifications in dedicated test processes with `DOTNET_SYSTEM_NET_SOCKETS_INLINE_COMPLETIONS=1`
+on PostgreSQL, MySQL and SQL Server. This lets socket I/O complete while the workers are occupied. After asynchronous
+setup, `EveryThreadPoolThreadHeld.RunAsync` releases the caller's thread so the socket event thread can receive replies.
+A child service uses the runtime default because a driver blocking on its socket event thread can prevent its own read
+from completing. Windows CI runs the PostgreSQL specifications with the runtime default. [CI workflow](../../../.github/workflows/build-and-test.yml) · [Compze's Linux socket measurements](https://github.com/mlidbom/Compze/blob/cfc4fd84c61198dd0d91f88e8dae97d27353d44b/dev_docs/synchronous-database-sockets-on-linux.md)

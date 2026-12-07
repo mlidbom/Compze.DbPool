@@ -1,35 +1,30 @@
 # Measuring a MySQL test server
 
-Python tools that measure what Compze's tests cost a MySQL server: written for
-[why the DbPool's resets take seconds on MySQL](../why-resets-take-seconds-on-mysql.md), and kept for measuring a change
-to a test server's settings before and after. They need Python 3 and MySQL's client programs, by default those of MySQL
-9.7 (`MYSQL_BIN` names another folder), and connect as root with the test servers' password (`MYSQL_MEASUREMENT_USER`,
-`MYSQL_MEASUREMENT_PASSWORD`).
+These Windows tools measure server work directly. Run them with Python 3 and the MySQL command-line client.
+`MYSQL_BIN` selects the directory containing `mysql.exe` and `mysqlbinlog.exe`. The default is the MySQL Server
+9.7 installation. `MYSQL_MEASUREMENT_USER` and `MYSQL_MEASUREMENT_PASSWORD` select the login. A server argument is
+a host or `host:port`.
 
-A server is `host` or `host:port`, such as `192.168.0.11` for threadripper's.
+| Tool | Use |
+|---|---|
+| `ddl_capacity.py <server> [workers] [seconds] [idle-connections] [--reset <method>]` | Compare complete uses per second, reset latency and server disk syncs using the same 15-table fixture. Creates and drops `dbpool_measurement_capacity_<n>`. |
+| `fsyncs_per_operation.py <server>` | Count file operations by file kind and time each step in `dbpool_measurement_operations`, which it creates and drops. The aggregate includes operations besides syncs. |
+| `file_operations_per_step.py <server>` | Distinguish syncs from other operations using Performance Schema wait history. Run on a private server because it changes instrumentation, clears wait history and recreates its measurement database. |
+| `observe_mysql.py <server> <folder>` | Sample statements, waits, connections and resets while a workload runs. Requires `psutil`. Create `<folder>/stop` to finish and write `summary.txt`. |
+| `binlog_resets.py <binlog-file> ...` | Read existing binary logs and group database drops and table creation by test run. |
+| `private_server.py start <MySQL-folder> <port> <folder> [my.ini]` | Start a loopback-only server in its own data directory. Connect to `127.0.0.1:<port>`. Stop it with `private_server.py stop <MySQL-folder> <port>`. |
 
-| Tool | What it does to the server | What it says |
-|---|---|---|
-| `ddl_capacity.py <server> [<workers> [<seconds> [<idle connections>]]] [--reset <reset>]` | Creates databases `dbpool_measurement_capacity_<n>` and drops them | The database uses a second it completes under a suite-like load, the syncs a use, and the resets' latency meanwhile, with as many idle connections held open as asked. `--reset` tries another reset than the DbPool's `DROP DATABASE`: `drop-tables`, `truncate`, `delete`, which empties the tables and keeps them, or `delete-and-restart-counters`, which also numbers their rows from 1 again |
-| `private_server.py start <MySQL folder> <port> <folder>` | Runs a server of your own, of any version, configured as this machine's test server | Nothing: the other tools measure it, as `127.0.0.1:<port>`. `stop <MySQL folder> <port>` stops it |
-| `fsyncs_per_operation.py <server>` | Creates the database `dbpool_measurement_operations` and drops it | The file operations other than reads and writes, mostly syncs, by file kind, and the wall time of each step a pool database goes through |
-| `file_operations_per_step.py <server>` | Turns performance_schema's wait history on for the run: **only on a server of your own** | Each step's file operations by kind, syncs, creates, deletes, opens, reads and writes, and their time |
-| `observe_mysql.py <server> <folder>` | Reads only | Where the server's time went during a test run: connections and whose they are, statements by kind, waits, syncs, what ran at once, the resets |
-| `binlog_resets.py <binlog file>...` | Reads its binary log files | Each past test run's resets and how long they took |
-| `suite_run.py <server> <folder> [<C-Test arguments>...]` | Runs the MySql suite against it: C-Test, its DbPool pointed at the server for this run only | The run's time and outcome, and `observe_mysql.py`'s summary of it. `-MaxParallelThreads` and `-MaxParallelAssemblies` try less parallelism |
-| `suite_by_engine.py <machine> <folder> [--engines MsSql,PgSql,...] [--together] [-- <C-Test arguments>...]` | Runs the full suite on each engine in turn, or with `--together` on all of them in one run, against all three servers of `<machine>`, an IPv4 address or `this-machine`, for these runs only | Each engine's time, by `C-Measure-Command`, its tests' outcome and failures, the processor time the rest of the machine used, and MySQL's connections and resets during the MySql run. For what a change to C-Test's parallelism costs every engine. Builds nothing: `C-Build` first |
+To compare rebuilding a database with keeping its tables, use the same quiet test server and worker count for each
+run. The fixture models the size of a Compze test schema in November 2026. Each worker creates any missing tables and
+commits five writes per use. These are synthetic workloads.
 
-- **`ddl_capacity.py` is the one to compare settings with:** run it before and after, on a quiet server. 16 workers,
-  about what a full suite runs at once, for 30 s.
-- **Comparing MySQL versions:** unpack a version's zip archive, from `https://cdn.mysql.com/archives/mysql-<major.minor>/`,
-  start it with `private_server.py`, and measure it with the others. Reach it as `127.0.0.1:<port>`, not `localhost`:
-  it listens on IPv4 only, and on Windows the client's first try, IPv6, takes 2 s to be refused. For MySQL 5.7, set
-  `MYSQL_BIN` to its own `bin` folder.
-- **`observe_mysql.py` with a test run:** `suite_run.py` does it all; by hand, start it, run
-  `C-Test -Combinations 'MySql:Microsoft:Newtonsoft:AspNetCore'`, then create the file `<folder>/stop`. It writes
-  `<folder>/summary.txt` and prints it.
-- **Other sessions share this machine,** and their builds and runs share its processors and the test servers: a run's
-  time is only comparable with another's made while the rest of the machine was as quiet. `C-Measure-Command` says how
-  much processor time the rest of the machine used meanwhile.
-- **The fixture**, `pool-tables.sql`: the 15 tables a pool database holds after a typical test, as threadripper's
-  server showed them on 2026-11-27. Compze's schemas change; the fixture stands for their size, not their columns.
+```powershell
+python ddl_capacity.py 127.0.0.1:3399 16 30 --reset drop-database
+python ddl_capacity.py 127.0.0.1:3399 16 30 --reset delete
+python ddl_capacity.py 127.0.0.1:3399 16 30 --reset delete-and-restart-counters
+```
+
+For full Compze suites, use `C-Measure-CompzeOnThreadripper` and configure each checkout's `CompzeDbPoolService`.
+The historical `suite_run.py` and `suite_by_engine.py` assume Compze's old repository layout and select databases
+through environment variables the service-based providers no longer read.
+[Suite measurement command](../../../../DevScripts/Functions/C-Measure-CompzeOnThreadripper.ps1) · [Why schema reuse matters on MySQL](../why-resets-take-seconds-on-mysql.md)
