@@ -10,7 +10,8 @@ function C-Measure-CompzeOnThreadripper {
     C-Test -All -NoBuild -Combinations <combination> in each checkout one after another, each under Compze's
     C-Measure-DatabaseServerConnections -CountServerWork. That counts, for a server on the machine it runs on, the sessions it
     started and the processor time of its processes, short-lived PostgreSQL backends included, and the most clients at once.
-    Each measurement's table goes to the log: the run's log, whose path it prints at the end, has them all.
+    Each measurement's table goes to the run log. The command ends with the per-server means over successful rounds for each
+    combination and checkout (including its variant), and how many rounds contributed. The log gives the summary file's path.
 
     Interleaving is what makes the checkouts comparable: on threadripper the same run took from 138 to 201 seconds within an
     hour, while two checkouts measured one after another differed by a few percent at most from round to round.
@@ -27,8 +28,7 @@ function C-Measure-CompzeOnThreadripper {
     .PARAMETER Checkouts
     The Compze worktrees here, by their folder names, in the order each round measures them. A name may end in #<variant>, such
     as after#wait100, to measure one checkout under several variants that -BeforeEachMeasurement sets up. The run itself goes in
-    the first one's folder there: a first run in a folder there whose measurement tool was never built there failed to load
-    Microsoft.Data.SqlClient.SNI.dll ("The filename or extension is too long"), so put one measured before first.
+    the measuring checkout, using the same measuring command for every workload, including older checkouts.
 
     .PARAMETER Combinations
     The combinations of Compze's pluggable components to run the suite on, one at a time.
@@ -49,6 +49,9 @@ function C-Measure-CompzeOnThreadripper {
     .PARAMETER CompzeWorktrees
     The folder of the Compze worktrees here.
 
+    .PARAMETER MeasurementCheckout
+    The local Compze checkout supplying C-Measure-DatabaseServerConnections. Defaults to Compze's main checkout.
+
     .EXAMPLE
     C-Measure-CompzeOnThreadripper -Checkouts dbpool-keep-before, dbpool-keep-64 -Rounds 2
 
@@ -62,33 +65,32 @@ function C-Measure-CompzeOnThreadripper {
         [ValidateRange(1, 10)] [int] $Rounds = 1,
         [string] $BeforeEachMeasurement = '',
         [string] $AfterAllMeasurements = '',
-        [string] $CompzeWorktrees = 'C:\Dev\Compze.worktrees'
+        [string] $CompzeWorktrees = 'C:\Dev\Compze.worktrees',
+        [string] $MeasurementCheckout
     )
 
-    $combinationList = ($Combinations | ForEach-Object { "'$_'" }) -join ', '
-    $checkoutList = ($Checkouts | ForEach-Object { "'$_'" }) -join ', '
-    $command = @"
-`$folderOfTheCheckouts = Split-Path (Get-Location).Path
-try {
-foreach (`$round in 1..$Rounds) { foreach (`$combination in $combinationList) { foreach (`$measured in $checkoutList) {
-   `$name, `$variant = `$measured -split '#', 2
-   `$variant = [string]`$variant
-   `$checkout = Join-Path `$folderOfTheCheckouts `$name
-   Set-Location `$checkout
-   Import-Module (Join-Path `$checkout 'DevScripts/Compze.psm1') -Force -DisableNameChecking
-   try {
-$BeforeEachMeasurement
-      Set-Location `$checkout
-      Write-Host "=== MEASURING `$measured `$combination, round `$round"
-      C-Measure-DatabaseServerConnections -CountServerWork -Command "C-Test -All -NoBuild -Combinations `$combination"
-   }
-   catch { Write-Host "FAILED: `$measured `$combination, round `${round}: `$_" }
-} } }
-}
-finally {
-$AfterAllMeasurements
-}
-"@
-    & pwsh -NoProfile -File (Join-Path $env:USERPROFILE '.claude/src/run-on-threadripper.ps1') -Checkout (Join-Path $CompzeWorktrees ($Checkouts[0] -split '#')[0]) -Command $command -Alone
+    if (-not $MeasurementCheckout) {
+        $firstCheckout = Join-Path $CompzeWorktrees ($Checkouts[0] -split '#', 2)[0]
+        $gitDirectory = git -C $firstCheckout rev-parse --path-format=absolute --git-common-dir
+        if ($LASTEXITCODE -ne 0) { throw "Cannot find Compze's main checkout from $firstCheckout." }
+        $MeasurementCheckout = Split-Path $gitDirectory -Parent
+    }
+    Import-Module (Join-Path $env:USERPROFILE '.claude/src/Threadripper.psm1')
+    $summaryFile = "obj/database-server-round-means-$([guid]::NewGuid()).md"
+    $parameters = @{
+        Checkouts = $Checkouts
+        Combinations = $Combinations
+        Rounds = $Rounds
+        BeforeEachMeasurement = $BeforeEachMeasurement
+        AfterAllMeasurements = $AfterAllMeasurements
+        SummaryFile = $summaryFile
+    } | ConvertTo-Json -Compress
+    $quotedParameters = [Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($parameters)
+    $runner = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot '../Internals/Measure-CompzeCheckouts.ps1')
+    $command = "`$parameters = ConvertFrom-Json -AsHashtable '$quotedParameters'`n& {`n$runner`n} @parameters"
+    & pwsh -NoProfile -File (Join-Path $env:USERPROFILE '.claude/src/run-on-threadripper.ps1') -Checkout $MeasurementCheckout -Command $command -Alone
     if ($LASTEXITCODE -ne 0) { throw "The measurement on threadripper failed (exit $LASTEXITCODE)." }
+
+    $checkoutThere = Get-TheCheckoutOnThreadripperOf $MeasurementCheckout
+    Get-Content -LiteralPath (Get-ThePathOnThreadripperThroughItsShare (Join-Path $checkoutThere $summaryFile))
 }
