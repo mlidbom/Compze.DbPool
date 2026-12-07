@@ -1,0 +1,42 @@
+function C-Wait-ForDbPoolReleaseToFinishPublishing {
+    <#
+    .SYNOPSIS
+    Waits for DbPool's tag release to reach the shared feed and create its GitHub release.
+    .DESCRIPTION
+    Returns as soon as both jobs succeed, even if nuget-org is still running.
+    Throws with the run URL if a required job fails, is skipped, or takes longer than 15 minutes.
+    .PARAMETER RunId
+    The publish.yml run to follow. Defaults to the latest tag release.
+    .EXAMPLE
+    C-Wait-ForDbPoolReleaseToFinishPublishing -RunId 47725353784
+    #>
+    [CmdletBinding()]
+    param([ValidateRange(1, [long]::MaxValue)][long]$RunId)
+
+    $ErrorActionPreference = 'Stop'
+    $PSNativeCommandUseErrorActionPreference = $true
+    $repository = 'mlidbom/Compze.DbPool'
+    if (!$RunId) {
+        $latest = gh run list --repo $repository --workflow publish.yml --event push --limit 1 --json databaseId | ConvertFrom-Json
+        if (!$latest) { throw "No tag release in $repository." }
+        $RunId = $latest[0].databaseId
+    }
+
+    $elapsed = [Diagnostics.Stopwatch]::StartNew()
+    while ($true) {
+        $run = gh run view $RunId --repo $repository --json workflowName,url,status,jobs | ConvertFrom-Json
+        if ($run.workflowName -cne 'Publish') { throw "$($run.url) is a '$($run.workflowName)' run. Expected Publish." }
+        foreach ($job in $run.jobs) {
+            if ($job.name -cin 'ci-passed', 'pack', 'shared-feed', 'shared-feed / publish', 'github-release' -and
+                $job.status -eq 'completed' -and $job.conclusion -ne 'success') {
+                throw "$($job.name) ended with '$($job.conclusion)' in $($run.url)."
+            }
+        }
+        $succeeded = @($run.jobs | Where-Object conclusion -EQ 'success' | ForEach-Object name)
+        $pending = @('shared-feed / publish', 'github-release' | Where-Object { $_ -cnotin $succeeded })
+        if (!$pending) { return }
+        if ($run.status -eq 'completed') { throw "$($run.url) completed without success for $($pending -join ', ')." }
+        if ($elapsed.Elapsed.TotalMinutes -ge 15) { throw "Timed out after 15 minutes waiting for $($pending -join ', ') in $($run.url)." }
+        Start-Sleep -Seconds 10
+    }
+}
