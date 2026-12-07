@@ -74,7 +74,7 @@ public abstract class A_pool_whose_answers_from_the_service_are_lost : DbPoolSer
    [PCT] public void the_answers_to_its_opening_to_its_reservation_and_to_its_return_were_each_lost_once() => AnswersLost.Must().Be(3);
 
    [PCT] public void once_the_connection_whose_answer_to_its_opening_was_lost_ended_another_pool_is_refused_the_only_database_which_it_still_holds() =>
-      _whyAnotherPoolWasRefused.Must().Contain("1 of the 1 the service may create were reserved");
+      _whyAnotherPoolWasRefused.Must().Contain("1 database was reserved out of a maximum of 1");
 
    public class reserving_synchronously : A_pool_whose_answers_from_the_service_are_lost
    {

@@ -8,6 +8,15 @@ Each package's history before it moved here, from Compze's repository, is in its
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.26.0-alpha] - 2026-12-07
+
+- When a database reservation times out, **Compze.DbPool.Service identifies the three processes holding the most
+  databases**. For each, the refusal gives its process name, id, machine, and how many databases and pools it holds.
+  It totals the remaining processes and counts pools whose clients omitted the process separately. The service also
+  identifies the process in its log when it takes back a pool's databases after its connection ends.
+- **Compze.DbPool.ServiceClient** reports the process when it opens a pool. Clients and services using protocol version 2,
+  including 0.25.0-alpha, can be upgraded in either order.
+
 ## [0.25.0-alpha] - 2026-12-07
 
 - **Compze.DbPool.Service starts a session for its own work in a PostgreSQL or MySQL database rarely, rather than for each

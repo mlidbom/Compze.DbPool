@@ -103,7 +103,7 @@ sealed class DbPoolServiceLender<TConnection> : IDatabaseLender<TConnection> whe
 
    ///<summary>The request that opens the pool at the service under <paramref name="poolId"/>, which returns no session holding locks: it closes<br/>
    /// each connection it opened, and has the server reset each session the driver keeps, before it returns a database.</summary>
-   OpenPool RequestToOpenThePoolUnder(Guid poolId) => new(_engine, poolId, _reservationLength, returnsNoSessionHoldingLocks: true);
+   OpenPool RequestToOpenThePoolUnder(Guid poolId) => new(_engine, poolId, _reservationLength, returnsNoSessionHoldingLocks: true, openedBy: ClientProcess.Current);
 
    ///<summary>The identity of this pool at the service, which the first call opens the pool under, while the others wait for it: a new one,<br/>
    /// which the service takes from the pool, so that opening it again, as after an answer that was lost, opens nothing more.</summary>

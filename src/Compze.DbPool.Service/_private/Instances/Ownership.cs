@@ -55,6 +55,32 @@ sealed class Ownership : IAsyncDisposable
 
    internal IReadOnlyList<PoolDatabase> DatabasesReservedFor(Pool pool) => [..Databases.Where(it => it.State == PoolDatabaseState.Reserved && it.PoolId == pool.Id)];
 
+   ///<summary>How many databases are reserved and who holds them when a reservation times out. Names the largest holders individually,<br/>
+   /// and counts pools whose client didn't identify its process separately.</summary>
+   internal string DescribeReservedDatabases(int maximumNumberOfDatabases)
+   {
+      const int mostProcessesToName = 3;
+      var holders = Databases.Where(it => it.State == PoolDatabaseState.Reserved)
+                             .Select(it => _pools[it.PoolId!.Value])
+                             .GroupBy(it => it.OpenedBy)
+                             .Select(it => new { Process = it.Key, Databases = it.Count(), Pools = it.Distinct().Count() })
+                             .ToList();
+      var reserved = holders.Sum(it => it.Databases);
+      var description = new List<string> { $"{reserved} {(reserved == 1 ? "database was" : "databases were")} reserved out of a maximum of {maximumNumberOfDatabases}." };
+
+      var known = holders.Where(it => it.Process != null).OrderByDescending(it => it.Databases).ToList();
+      foreach(var holder in known.Take(mostProcessesToName))
+         description.Add($"{holder.Process} holds {Counts(holder.Databases, holder.Pools)}.");
+      var others = known.Skip(mostProcessesToName).ToList();
+      if(others.Count > 0)
+         description.Add($"{others.Count} other {(others.Count == 1 ? "process holds" : "processes hold")} {Counts(others.Sum(it => it.Databases), others.Sum(it => it.Pools))}.");
+      if(holders.Find(it => it.Process == null) is {} unidentified)
+         description.Add($"Clients that didn't identify their process hold {Counts(unidentified.Databases, unidentified.Pools)}.");
+      return string.Join(" ", description);
+
+      static string Counts(int databases, int pools) => $"{databases} in {pools} {(pools == 1 ? "pool" : "pools")}";
+   }
+
    ///<summary>The databases reserved for <paramref name="pool"/> that a pool still open joined: see <see cref="Pool.Join"/>.</summary>
    internal IReadOnlyList<PoolDatabase> JoinedDatabasesReservedFor(Pool pool) => [..DatabasesReservedFor(pool).Where(database => Pools.Any(it => it.HasJoined(database)))];
 

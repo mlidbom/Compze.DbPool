@@ -78,9 +78,9 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
    /// instance's lock throughout <see cref="PatienceWithAnotherOwnerAtTheStart"/>.</summary>
    internal Task Started => _started.Task;
 
-   ///<summary>Opens the pool <paramref name="poolId"/>, held open by <paramref name="heldOpenBy"/>, the connection its request came over.</summary>
-   internal Task<PoolOpened> OpenPoolAsync(Guid poolId, TimeSpan reservationLength, bool returnsNoSessionHoldingLocks, ConnectionOfARequest heldOpenBy) =>
-      AskAsync(new OpenPoolRequest(poolId, reservationLength, returnsNoSessionHoldingLocks, heldOpenBy, DeadlineOfARequest()));
+   ///<summary>Opens the pool described by <paramref name="request"/>, held open by the connection it came over.</summary>
+   internal Task<PoolOpened> OpenPoolAsync(OpenPool request, ConnectionOfARequest heldOpenBy) =>
+      AskAsync(new OpenPoolRequest(new Pool(request, heldOpenBy), DeadlineOfARequest()));
 
    ///<summary>Reserves a database for the pool <paramref name="poolId"/> under <paramref name="reservationName"/>, set up with <paramref name="schema"/>:<br/>
    /// one of <paramref name="databasesItsProcessKeepsConnectionsTo"/> first.</summary>
@@ -199,9 +199,7 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
       if(_ownership is not {} ownership) return $"The DbPool service doesn't own {_instance.Description} under the pool name '{_poolName}': {_whyNotOwned}.";
       if(request is ReturnRequest { WaitsForTheCheck: true }) return $"The DbPool service took the pool's databases back, but its check of their tables hadn't ended within {_patienceOfARequest.TotalSeconds} seconds.";
       if(request is not ReserveRequest) return $"The DbPool service didn't get to it within {_patienceOfARequest.TotalSeconds} seconds.";
-      var reserved = ownership.Databases.Where(it => it.State == PoolDatabaseState.Reserved).ToList();
-      var pools = reserved.Select(it => it.PoolId).Distinct().Count();
-      return $"No database of {_instance.Description} was ready within {_patienceOfARequest.TotalSeconds} seconds: {reserved.Count} of the {_maximumNumberOfDatabases} the service may create were reserved, by {pools} {(pools == 1 ? "pool" : "pools")}, and the others were being reset or created. A pool that waits for a database keeps the ones it holds: when more tests hold databases at once than there are databases, run fewer at once.";
+      return $"No database of {_instance.Description} was ready within {_patienceOfARequest.TotalSeconds} seconds. {ownership.DescribeReservedDatabases(_maximumNumberOfDatabases)} A pool that waits for a database keeps the ones it holds. When more tests hold databases at once than there are databases, run fewer at once.";
    }
 
    async Task TryToTakeTheLockAsync()
@@ -295,7 +293,7 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
    {
       if(_ownership is not {} ownership || ownership.PoolWithId(ended.PoolId) is not {} pool || !pool.IsHeldOpenBy(ended.Connection)) return;
       if(ownership.DatabasesReservedFor(pool) is { Count: > 0 } held)
-         ServiceLog.Warning($"The connection holding the pool {pool.Id} open ended before the pool was returned: the process that held the pool ended, or lost the service. The service takes back the {held.Count} database(s) it held: {string.Join(", ", held)}.");
+         ServiceLog.Warning($"The connection holding the pool {pool.Id} open ended before the pool was returned. {pool.OpenedBy?.ToString() ?? "The process that held the pool"} ended or lost the service. The service takes back the {held.Count} database(s) it held: {string.Join(", ", held)}.");
       _lendingTally.TakenBackAsItsConnectionEnded();
       var setUpWithTables = TakeBack(pool, ownership, itsSessionsMayHoldLocks: true);
       if(setUpWithTables.Count != 0) StartChecking(forRequest: null, setUpWithTables, ownership, theirSessionsMayHoldLocks: true);

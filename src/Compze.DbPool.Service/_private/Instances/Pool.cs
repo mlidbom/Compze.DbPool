@@ -1,4 +1,5 @@
 using Compze.DbPool.Service._private.Listening;
+using Compze.DbPool.ServiceClient._internal.Protocol;
 
 namespace Compze.DbPool.Service._private.Instances;
 
@@ -9,15 +10,17 @@ namespace Compze.DbPool.Service._private.Instances;
 /// was returned, as the process that held it ends, the service takes it back.</remarks>
 sealed class Pool
 {
-   internal Pool(Guid id, TimeSpan reservationLength, bool returnsNoSessionHoldingLocks, ConnectionOfARequest heldOpenBy)
+   internal Pool(OpenPool request, ConnectionOfARequest heldOpenBy)
    {
-      Id = id;
-      ReservationLength = reservationLength;
-      ReturnsNoSessionHoldingLocks = returnsNoSessionHoldingLocks;
+      Id = request.PoolId;
+      ReservationLength = request.ReservationLength;
+      ReturnsNoSessionHoldingLocks = request.ReturnsNoSessionHoldingLocks;
+      OpenedBy = request.OpenedBy;
       HeldOpenBy = heldOpenBy;
    }
 
    internal Guid Id { get; }
+   internal ClientProcess? OpenedBy { get; }
    internal TimeSpan ReservationLength { get; }
 
    ///<summary>Whether its client closes each connection it opened to a database, and has the server reset each session its driver keeps,<br/>

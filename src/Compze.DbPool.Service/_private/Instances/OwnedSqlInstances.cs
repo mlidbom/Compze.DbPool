@@ -34,7 +34,7 @@ sealed class OwnedSqlInstances : IAsyncDisposable
 
    Task<PoolOpened> OpenPoolAsync(OpenPool request, ConnectionOfARequest connection) =>
       _byEngine.TryGetValue(request.Engine, out var instance)
-         ? instance.OpenPoolAsync(request.PoolId, request.ReservationLength, request.ReturnsNoSessionHoldingLocks, heldOpenBy: connection)
+         ? instance.OpenPoolAsync(request, connection)
          : Task.FromResult(PoolOpened.Refused(NoInstanceOf(request.Engine)));
 
    Task<DatabaseReserved> ReserveAsync(ReserveDatabase request) =>

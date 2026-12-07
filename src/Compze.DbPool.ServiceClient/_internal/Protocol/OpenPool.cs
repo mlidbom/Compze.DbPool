@@ -16,11 +16,12 @@ sealed class OpenPool : RequestAnsweredWith<PoolOpened>
    ///<remarks><paramref name="returnsNoSessionHoldingLocks"/> has a default, so that the request of a client of 0.21.0-alpha and earlier, which<br/>
    /// hasn't the property, is read, as false: the wire refuses a request that lacks a parameter with none.</remarks>
    [JsonConstructor]
-   internal OpenPool(SqlEngine engine, Guid poolId, TimeSpan reservationLength, bool returnsNoSessionHoldingLocks = false)
+   internal OpenPool(SqlEngine engine, Guid poolId, TimeSpan reservationLength, bool returnsNoSessionHoldingLocks = false, ClientProcess? openedBy = null)
       : base(engine, poolId)
    {
       ReservationLength = reservationLength;
       ReturnsNoSessionHoldingLocks = returnsNoSessionHoldingLocks;
+      OpenedBy = openedBy;
    }
 
    ///<summary>How long, from the service's grant, each of the pool's reservations lasts.</summary>
@@ -31,4 +32,7 @@ sealed class OpenPool : RequestAnsweredWith<PoolOpened>
    /// DbPool 0.21.0-alpha and earlier writes no such property, which reads as false: it handed out connection strings, so its users' sessions<br/>
    /// may.</summary>
    public bool ReturnsNoSessionHoldingLocks { get; }
+
+   ///<summary>The process opening the pool. Clients through 0.25.0-alpha omit it.</summary>
+   public ClientProcess? OpenedBy { get; }
 }

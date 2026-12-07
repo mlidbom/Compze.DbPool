@@ -190,33 +190,22 @@ sealed partial class OwnedSqlInstance
    /// open already, as after an answer that was lost, opens nothing more, and has the new connection hold it open.</summary>
    sealed class OpenPoolRequest : Request<PoolOpened>
    {
-      readonly Guid _poolId;
-      readonly TimeSpan _reservationLength;
-      readonly bool _returnsNoSessionHoldingLocks;
+      readonly Pool _pool;
 
-      ///<summary>The connection the request came over.</summary>
-      readonly ConnectionOfARequest _heldOpenBy;
-
-      internal OpenPoolRequest(Guid poolId, TimeSpan reservationLength, bool returnsNoSessionHoldingLocks, ConnectionOfARequest heldOpenBy, DateTime deadline) : base(deadline)
-      {
-         _poolId = poolId;
-         _reservationLength = reservationLength;
-         _returnsNoSessionHoldingLocks = returnsNoSessionHoldingLocks;
-         _heldOpenBy = heldOpenBy;
-      }
+      internal OpenPoolRequest(Pool pool, DateTime deadline) : base(deadline) => _pool = pool;
 
       internal override bool TryServe(OwnedSqlInstance instance, Ownership ownership)
       {
-         if(ownership.PoolWithId(_poolId) is {} openAlready) openAlready.HoldOpenBy(_heldOpenBy);
-         else ownership.Add(new Pool(_poolId, _reservationLength, _returnsNoSessionHoldingLocks, _heldOpenBy));
-         instance.TakeThePoolBackOnceItsConnectionEnds(_poolId, _heldOpenBy);
+         if(ownership.PoolWithId(_pool.Id) is {} openAlready) openAlready.HoldOpenBy(_pool.HeldOpenBy);
+         else ownership.Add(_pool);
+         instance.TakeThePoolBackOnceItsConnectionEnds(_pool.Id, _pool.HeldOpenBy);
          instance._lendingTally.PoolsOpen(ownership.Pools);
          return Answered(PoolOpened.Opened());
       }
 
       protected override PoolOpened RefusalSaying(string why) => PoolOpened.Refused(why);
 
-      public override string ToString() => $"the opening of the pool {_poolId}";
+      public override string ToString() => $"the opening of the pool {_pool.Id}";
    }
 
    ///<summary>A pool's request for a database for a reservation name, set up with <see cref="Schema"/>: the database already reserved for the pool<br/>
