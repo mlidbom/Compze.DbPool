@@ -486,10 +486,10 @@ public sealed class TheSqlInstance
       _ => throw new ArgumentOutOfRangeException()
    });
 
-   ///<summary>Drops the databases a service with the pool name <paramref name="poolName"/> left on the instance, with whoever is connected<br/>
-   /// to them.</summary>
    ///<summary>Drops the databases of each specification's pool on the instance that no service owns, as its lock tells: those a run killed<br/>
    /// before its specifications' disposal left. A pool whose service runs, in this run or another, keeps its databases.</summary>
+   ///<remarks>A specification of another run that just stopped its service drops its pool's databases meanwhile: the same database may be<br/>
+   /// dropped by both, which <see cref="DropEverythingOfThePoolAsync"/> allows.</remarks>
    internal async Task DropThePoolsOfKilledRunsAsync()
    {
       var served = Served();
@@ -510,6 +510,8 @@ public sealed class TheSqlInstance
    ///<summary>The name of a database of a specification's pool, named as <see cref="DbPoolServiceSpecification.PoolName"/> names it.</summary>
    static readonly Regex DatabaseOfASpecificationsPool = new("^(?<pool>spec_[0-9a-f]{8})_[0-9]+$", RegexOptions.CultureInvariant);
 
+   ///<summary>Drops the databases a service with the pool name <paramref name="poolName"/> left on the instance, with whoever is connected<br/>
+   /// to them. A database already gone, as one another run dropped meanwhile, is passed over.</summary>
    internal async Task DropEverythingOfThePoolAsync(string poolName)
    {
       NpgsqlConnection.ClearAllPools();
@@ -520,7 +522,7 @@ public sealed class TheSqlInstance
          {
             SqlLayer.PgSql => $"DROP DATABASE IF EXISTS {database} WITH (FORCE)",
             SqlLayer.MySql => $"DROP DATABASE IF EXISTS {database}",
-            SqlLayer.MsSql => $"ALTER DATABASE [{database}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{database}]",
+            SqlLayer.MsSql => $"IF DB_ID(N'{database}') IS NOT NULL BEGIN ALTER DATABASE [{database}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{database}] END",
             _ => throw new ArgumentOutOfRangeException()
          }, PatienceWithADrop);
    }
