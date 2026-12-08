@@ -35,6 +35,9 @@ public abstract class DbPoolServiceSpecification : UniversalTestBase
 
    protected virtual TimeSpan HowLongAPoolWaits => TimeSpan.FromSeconds(30);
 
+   ///<summary>The port of the specification's service's web page: none unless the specification needs one, 0 for one the operating system picks.</summary>
+   protected virtual int? WebPagePort => null;
+
    ///<summary>Whether a pool whose process runs on Windows on this machine connects to SQL Server as its Windows account: not unless the<br/>
    /// specification needs it, as no service does unless its configuration says so.</summary>
    protected virtual bool MicrosoftSqlWindowsAuthenticationOnThisMachine => false;
@@ -60,7 +63,7 @@ public abstract class DbPoolServiceSpecification : UniversalTestBase
    ///<summary>Starts the specification's service, at the port it had before when it is restarted, and points the pools of this process at it.</summary>
    protected async Task StartTheServiceAsync()
    {
-      _service = await DbPoolService.StartAsync(Instance.ConfigurationOwningOnlyThis(BuiltInSettings, _port, MaximumNumberOfDatabases, HowLongAPoolWaits,
+      _service = await DbPoolService.StartAsync(Instance.ConfigurationOwningOnlyThis(BuiltInSettings, _port, MaximumNumberOfDatabases, HowLongAPoolWaits, WebPagePort,
                                                                                     MicrosoftSqlWindowsAuthenticationOnThisMachine));
       _port = _service.Address.Port;
       PointThePoolsAt(_service.Address);
@@ -81,6 +84,9 @@ public abstract class DbPoolServiceSpecification : UniversalTestBase
 
    ///<summary>Where the specification's service listens.</summary>
    protected IPEndPoint ServiceAddress => TheService.Address;
+
+   ///<summary>Where a browser opens the specification's service's web page: see <see cref="WebPagePort"/>.</summary>
+   protected Uri WebPage => TheService.WebPage ?? throw new InvalidOperationException($"The specification's service has no web page: its {nameof(WebPagePort)} is null.");
 
    DbPoolService TheService => _service ?? throw new InvalidOperationException("The specification's service isn't running.");
 

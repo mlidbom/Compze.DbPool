@@ -8,6 +8,25 @@ Each package's history before it moved here, from Compze's repository, is in its
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.27.0-alpha] - 2026-12-08
+
+- **`compze-dbpool-service status` shows what a running Compze.DbPool.Service is doing:** its configuration; for each
+  SQL instance, the databases there, those lent, those free and those on their way to ready; each database lent, its
+  reservation, the process holding it, with its id and machine, and since when; the pools open; and how it lent its
+  databases in the last whole minute. `--service <host:port>` asks a service on another machine. It asks over the
+  service's own protocol, at the port it lends at; a service of 0.26.1-alpha or earlier can't answer it, and the command
+  says so.
+- **The service serves the same as a web page,** at `http://<ListenOn>:<WebPagePort>/`, when its configuration names a
+  `WebPagePort`: plain HTML that loads itself again every two seconds. No page unless configured; the configuration file
+  the first run writes names 7532.
+- **The service now needs the ASP.NET Core runtime,** which the .NET SDK includes. A machine with only the .NET runtime
+  needs the ASP.NET Core runtime of the same version too.
+- The service's log line as it takes an instance says how many databases of its pool it may have there. Its README
+  documents the configuration's optional properties, and the settings of a test database server.
+- **Compze.DbPool.ServiceClient:** the protocol has the new request internally, at the same version, 2: clients and
+  services of 0.25.0-alpha on still work together in either order of upgrade. Nothing changes for its users.
+- The other packages are unchanged but for their version.
+
 ## [0.26.1-alpha] - 2026-12-07
 
 - **Compze.DbPool.ServiceClient** now reports the host name and how long it waited when DNS resolution times out

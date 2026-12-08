@@ -7,8 +7,9 @@
 # $WhileStopped runs, given the installed service, while it is stopped.
 function Restart-InstalledDbPoolServiceWithNoClientConnected([TimeSpan]$PatienceWithClients, [scriptblock]$WhileStopped) {
     $installed = Get-InstalledDbPoolService
+    $lendingPort = Get-LendingPortOfTheDbPoolService $installed.ConfigurationFile
     $deadline = [DateTime]::UtcNow + $PatienceWithClients
-    while (($clients = @(Get-ClientsOfTheDbPoolService $installed.ProcessId)).Count -ne 0) {
+    while (($clients = @(Get-ClientsOfTheDbPoolService $installed.ProcessId $lendingPort)).Count -ne 0) {
         if ([DateTime]::UtcNow -gt $deadline) { throw "Clients were still connected to the DbPool service after $PatienceWithClients, so it is unchanged: $($clients -join '; ')" }
         Start-Sleep -Seconds 15
         $installed = Get-InstalledDbPoolService
@@ -116,11 +117,17 @@ function Get-PortsTheDbPoolServiceListensOn([int]$ProcessId) {
     Get-ConnectionsOfTheDbPoolService $ProcessId | Where-Object { $_[3] -eq 'LISTENING' } | ForEach-Object { ($_[1] -split ':')[-1] }
 }
 
-# The connections to a port the service listens on from anywhere but the service itself, which also connects to its own registry.
-function Get-ClientsOfTheDbPoolService([int]$ProcessId) {
+# The connections of pools to the port the service lends at, $LendingPort, from anywhere but the service itself: not those of
+# browsers to its web page, which a restart costs nothing.
+function Get-ClientsOfTheDbPoolService([int]$ProcessId, [int]$LendingPort) {
     if ($ProcessId -eq 0) { return }
     $connections = @(Get-ConnectionsOfTheDbPoolService $ProcessId)
-    $listening = @($connections | Where-Object { $_[3] -eq 'LISTENING' } | ForEach-Object { ($_[1] -split ':')[-1] })
     $ownEnds = @($connections | ForEach-Object { $_[1] })
-    $connections | Where-Object { $_[3] -eq 'ESTABLISHED' -and $listening -contains ($_[1] -split ':')[-1] -and $ownEnds -notcontains $_[2] } | ForEach-Object { "$($_[2]) to $($_[1])" }
+    $connections | Where-Object { $_[3] -eq 'ESTABLISHED' -and ($_[1] -split ':')[-1] -eq "$LendingPort" -and $ownEnds -notcontains $_[2] } | ForEach-Object { "$($_[2]) to $($_[1])" }
+}
+
+# The port the service lends at, as its configuration file names it: 7531 when it names none.
+function Get-LendingPortOfTheDbPoolService([string]$ConfigurationFile) {
+    $port = [regex]::Match([IO.File]::ReadAllText($ConfigurationFile), '"Port"\s*:\s*(\d+)', 'IgnoreCase')
+    if ($port.Success) { [int]$port.Groups[1].Value } else { 7531 }
 }

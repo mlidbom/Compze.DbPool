@@ -45,10 +45,11 @@ public sealed class TheSqlInstance
       _ => throw new ArgumentOutOfRangeException()
    };
 
-   ///<summary>A configuration of a service whose only instance is this one, with <paramref name="builtInSettings"/>, and on SQL Server<br/>
-   /// <paramref name="windowsAuthenticationOnThisMachine"/>: see <see cref="DbPoolServiceConfiguration.MicrosoftSqlWindowsAuthenticationOnThisMachine"/>.</summary>
+   ///<summary>A configuration of a service whose only instance is this one, with <paramref name="builtInSettings"/>, a web page at<br/>
+   /// <paramref name="webPagePort"/>, or none, and on SQL Server <paramref name="windowsAuthenticationOnThisMachine"/>: see<br/>
+   /// <see cref="DbPoolServiceConfiguration.MicrosoftSqlWindowsAuthenticationOnThisMachine"/>.</summary>
    internal DbPoolServiceConfiguration ConfigurationOwningOnlyThis(DbPoolServiceBuiltInSettings builtInSettings, int port, int maximumNumberOfDatabases, TimeSpan howLongAPoolWaits,
-                                                                   bool windowsAuthenticationOnThisMachine = false) => new()
+                                                                   int? webPagePort = null, bool windowsAuthenticationOnThisMachine = false) => new()
    {
       ListenOn = IPAddress.Loopback,
       Port = port,
@@ -60,7 +61,8 @@ public sealed class TheSqlInstance
       MicrosoftSql = _layer == SqlLayer.MsSql ? MasterConnectionString : null,
       MicrosoftSqlWindowsAuthenticationOnThisMachine = _layer == SqlLayer.MsSql && windowsAuthenticationOnThisMachine,
       MaximumNumberOfDatabases = maximumNumberOfDatabases,
-      HowLongAPoolWaits = howLongAPoolWaits
+      HowLongAPoolWaits = howLongAPoolWaits,
+      WebPagePort = webPagePort
    };
 
    ///<summary>The text of a configuration file of a service whose only instance is this one: listening on the loopback address, at<br/>

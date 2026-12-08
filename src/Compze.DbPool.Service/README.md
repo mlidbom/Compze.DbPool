@@ -24,6 +24,9 @@ dotnet tool install --global Compze.DbPool.Service --prerelease
 compze-dbpool-service run
 ```
 
+The service runs on the ASP.NET Core runtime, which serves its web page. The .NET SDK includes it; a machine with only the
+.NET runtime needs the ASP.NET Core runtime of the same version too.
+
 The first run writes a configuration file to fill in, `%ProgramData%\Compze.DbPool.Service\configuration.json`: the address
 of the machine the tests connect to, the port the service listens at, and the master connection string of each SQL instance.
 A change takes a restart. `run --configuration <file>` reads another file. A property the file doesn't know is refused,
@@ -34,6 +37,10 @@ Two more properties are optional. `MaximumNumberOfDatabases` is how many databas
 instance: 100 unless set. Each database the service creates stays, to be lent again, so a higher limit takes more of the
 servers' disk for good. `HowLongAPoolWaits` is how long a reservation waits for a ready database before the service
 refuses it: `"00:00:30"` unless set, and at most 35 seconds.
+
+`WebPagePort` is the port of the service's web page (below). The service serves no page unless it is set; the file the
+first run writes sets 7532. Like the port the service lends at, it listens on `ListenOn` alone when that is a loopback
+address, and on every address of the machine otherwise.
 
 **As a Windows service that starts with Windows:** `compze-dbpool-service install-windows-service [--configuration <file>]`,
 in an elevated prompt, with the configuration filled in. It registers the service, which reads that file each time it
@@ -117,6 +124,21 @@ a separate total because those clients omit the process from the request.
 
 **The service authenticates nobody and encrypts nothing,** and its answers carry the SQL connection strings, credentials
 included. Run it only on a network where that is acceptable.
+
+## Seeing what it does
+
+`compze-dbpool-service status` asks the service on this machine what it is doing, and prints it: its configuration; for
+each SQL instance, the databases there, those lent, those free and those on their way to ready; each database lent, its
+reservation, the process holding it, with its id and machine, and since when; the pools open; and how the service lent
+its databases in the last whole minute. `--service <host:port>` asks the one on another machine, such as
+`--service threadripper:7531`. It reaches the service as the pools do, at the port the service lends at. A service of
+0.26.1-alpha or earlier can't answer it.
+
+The web page shows the same, at `http://<ListenOn>:<WebPagePort>/`, such as `http://192.168.0.11:7532/`, and loads
+itself again every two seconds. The service renders it as plain HTML, with no script. Both are read-only, and show no
+credentials, but they name the machines and processes that use the service and the reservations they make: the network
+must be trusted with those too. Another machine reaches the page only through a firewall that lets it in, as it does the
+port the service lends at.
 
 ## Running it as a child process of your own
 

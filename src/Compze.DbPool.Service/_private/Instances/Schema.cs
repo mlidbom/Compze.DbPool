@@ -24,9 +24,12 @@ sealed class Schema
    ///<summary>The SHA-256 hash of the statements, which is the same for the same statements, in the same order.</summary>
    internal string Hash { get; }
 
+   ///<summary>The first 12 characters of the <see cref="Hash"/>: enough to tell the schemas a service lends apart, for a person to read.</summary>
+   internal string ShortHash => Hash[..12];
+
    internal bool IsNone => Statements.Count == 0;
 
    internal bool IsTheSameAs(Schema other) => Hash == other.Hash;
 
-   public override string ToString() => IsNone ? "no tables" : $"the schema {Hash[..12]} of {Statements.Count} statements";
+   public override string ToString() => IsNone ? "no tables" : $"the schema {ShortHash} of {Statements.Count} statements";
 }

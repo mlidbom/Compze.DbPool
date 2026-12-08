@@ -1,5 +1,6 @@
 using Compze.DbPool.Service._private.Engines;
 using Compze.DbPool.Service._private.Listening;
+using Compze.DbPool.Service._private.Snapshots;
 using Compze.DbPool.ServiceClient._internal.Protocol;
 
 namespace Compze.DbPool.Service._private.Instances;
@@ -23,6 +24,9 @@ sealed class Pool
 
    internal Guid Id { get; }
    internal ClientProcess? OpenedBy { get; }
+
+   ///<summary>When the service received the request that opened it, in UTC.</summary>
+   internal DateTime OpenedAt { get; } = DateTime.UtcNow;
 
    ///<summary>Where the process that opened it runs, which decides the login it is lent: on Windows on this machine when its client says it<br/>
    /// runs on Windows on a machine of this one's name, and the connection it was opened over came from this machine.</summary>
@@ -50,6 +54,16 @@ sealed class Pool
    internal void HoldOpenBy(ConnectionOfARequest connection) => HeldOpenBy = connection;
 
    internal bool IsHeldOpenBy(ConnectionOfARequest connection) => HeldOpenBy == connection;
+
+   ///<summary>The pool as a snapshot of the service shows it, holding <paramref name="databasesHeld"/> databases.</summary>
+   internal PoolSnapshot Snapshot(int databasesHeld) => new()
+   {
+      Id = Id,
+      OpenedBy = OpenedBy,
+      OpenedAt = OpenedAt,
+      ReservationLength = ReservationLength,
+      DatabasesHeld = databasesHeld
+   };
 
    ///<summary>Where the process that <paramref name="openedBy"/> describes runs, as <see cref="ItsProcessRuns"/> says: its client's word alone<br/>
    /// could be wrong where a process on another machine reaches the service through a proxy on this one, and the connection alone where a<br/>

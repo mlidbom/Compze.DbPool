@@ -3,8 +3,8 @@ using Compze.DbPool.ServiceClient._private;
 
 namespace Compze.DbPool.ServiceClient._internal.Protocol;
 
-///<summary>Opens a pool at the DbPool service's <see cref="DbPoolServiceRequest.Engine"/> instance, under the identity<br/>
-/// <see cref="DbPoolServiceRequest.PoolId"/>, which the pool chose: a new one for each pool, so that no process inherits another's<br/>
+///<summary>Opens a pool at the DbPool service's <see cref="RequestOfAPool.Engine"/> instance, under the identity<br/>
+/// <see cref="RequestOfAPool.PoolId"/>, which the pool chose: a new one for each pool, so that no process inherits another's<br/>
 /// reservations. Each of its reservations lasts <see cref="ReservationLength"/>. Opening a pool that is open already, as after an answer<br/>
 /// that was lost, opens nothing more.</summary>
 ///<remarks>The connection the request came over holds the pool open: the client keeps it open for as long as the pool is, and the service<br/>

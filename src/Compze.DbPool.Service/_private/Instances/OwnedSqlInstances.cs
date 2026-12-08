@@ -1,5 +1,6 @@
 using Compze.DbPool.Service._private.Engines;
 using Compze.DbPool.Service._private.Listening;
+using Compze.DbPool.Service._private.Snapshots;
 using Compze.DbPool.ServiceClient._internal;
 using Compze.DbPool.ServiceClient._internal.Protocol;
 using Compze.Threading.Tasks;
@@ -23,7 +24,7 @@ sealed class OwnedSqlInstances : IAsyncDisposable
 
    ///<summary>The answer to <paramref name="request"/>, which came over <paramref name="connection"/>, once the instance it names has served it,<br/>
    /// or refused it.</summary>
-   internal async Task<AnswerOfTheDbPoolService> AnswerAsync(DbPoolServiceRequest request, ConnectionOfARequest connection) => request switch
+   internal async Task<AnswerOfTheDbPoolService> AnswerAsync(RequestOfAPool request, ConnectionOfARequest connection) => request switch
    {
       OpenPool open           => await OpenPoolAsync(open, connection).caf(),
       ReserveDatabase reserve => await ReserveAsync(reserve).caf(),
@@ -49,6 +50,11 @@ sealed class OwnedSqlInstances : IAsyncDisposable
 
    Task<PoolReturned> ReturnAsync(ReturnPool request) =>
       _byEngine.TryGetValue(request.Engine, out var instance) ? instance.ReturnAsync(request.PoolId) : Task.FromResult(PoolReturned.Refused(NoInstanceOf(request.Engine)));
+
+   ///<summary>A snapshot of each instance, in the order of <see cref="SqlEngine"/>, each taken between two pieces of its work: see<br/>
+   /// <see cref="OwnedSqlInstance.SnapshotAsync"/>.</summary>
+   internal async Task<IReadOnlyList<SqlInstanceSnapshot>> SnapshotAsync() =>
+      await Task.WhenAll(_byEngine.OrderBy(it => it.Key).Select(it => it.Value.SnapshotAsync())).caf();
 
    static string NoInstanceOf(SqlEngine engine) => $"The DbPool service owns no {engine} instance: its configuration names none.";
 

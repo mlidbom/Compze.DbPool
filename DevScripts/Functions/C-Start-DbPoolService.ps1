@@ -31,6 +31,9 @@ function C-Start-DbPoolService {
     The IP address of this machine the tests reach the service at: 127.0.0.1 unless given, which keeps the service to this
     machine. Any other has it listen on every address of the machine.
 
+    .PARAMETER WebPagePort
+    The port of the service's web page, which shows what it is doing, at http://<ListenOn>:<WebPagePort>/: none unless given.
+
     .PARAMETER PoolName
     The name of the service's pool of databases, rather than the one every installed service has: letters a-z, digits and
     underscores, starting with a letter. The service then runs through the program of its specifications' child processes,
@@ -57,6 +60,7 @@ function C-Start-DbPoolService {
     param(
         [int]$Port = 7531,
         [string]$ListenOn = '127.0.0.1',
+        [Nullable[int]]$WebPagePort,
         [string]$PoolName,
         [Nullable[int]]$WaitForADatabaseItsProcessKeeps,
         [Nullable[int]]$KeepAnIdleSessionInADatabase
@@ -73,7 +77,7 @@ function C-Start-DbPoolService {
     if (-not (Test-Path $program)) { throw "There is no build of the DbPool service at $($program): run dotnet build Compze.DbPool.slnx first." }
 
     New-Item -ItemType Directory -Force $service.Folder | Out-Null
-    Set-DbPoolServiceConfigurationFile $service.ConfigurationFile -ListenOn $ListenOn -Port $Port
+    Set-DbPoolServiceConfigurationFile $service.ConfigurationFile -ListenOn $ListenOn -Port $Port -WebPagePort $WebPagePort
     if ($PoolName) { Set-Content $service.PoolNameFile $PoolName } else { Remove-Item $service.PoolNameFile -ErrorAction SilentlyContinue }
 
     # No window: a console program started without one to inherit gets a terminal window of its own here.
@@ -99,14 +103,16 @@ function C-Start-DbPoolService {
 # Writes the configuration file of a service that owns the SQL instances the master connection strings name, as the tests
 # of this machine always found them: the environment variables COMPOSABLE_*_DATABASE_POOL_MASTER_CONNECTIONSTRING, or the
 # servers on this machine with the development credentials.
-function Set-DbPoolServiceConfigurationFile([string]$Path, [string]$ListenOn, [int]$Port) {
-    [ordered]@{
+function Set-DbPoolServiceConfigurationFile([string]$Path, [string]$ListenOn, [int]$Port, [Nullable[int]]$WebPagePort) {
+    $configuration = [ordered]@{
         ListenOn     = $ListenOn
         Port         = $Port
         PostgreSql   = [Environment]::GetEnvironmentVariable('COMPOSABLE_PGSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING') ?? 'Host=localhost;Database=postgres;Username=postgres;Password=Development!1;'
         MySql        = [Environment]::GetEnvironmentVariable('COMPOSABLE_MYSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING') ?? 'Server=localhost;Database=mysql;Uid=root;Pwd=Development!1;'
         MicrosoftSql = [Environment]::GetEnvironmentVariable('COMPOSABLE_MSSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING') ?? 'Data Source=localhost;Initial Catalog=master;Integrated Security=True;TrustServerCertificate=True;'
-    } | ConvertTo-Json | Set-Content $Path -Encoding utf8
+    }
+    if ($null -ne $WebPagePort) { $configuration.WebPagePort = $WebPagePort }
+    $configuration | ConvertTo-Json | Set-Content $Path -Encoding utf8
 }
 
 # Where this checkout's DbPool service runs from, and keeps its configuration, log, process id and, for a pool of its

@@ -3,9 +3,9 @@ using Compze.DbPool.ServiceClient._internal.Protocol;
 
 namespace Compze.DbPool.ServiceClient._private;
 
-///<summary>A <see cref="DbPoolServiceRequest"/> that the service answers with a <typeparamref name="TAnswer"/>: what the client's<br/>
+///<summary>A <see cref="RequestOfAPool"/> that the service answers with a <typeparamref name="TAnswer"/>: what the client's<br/>
 /// <see cref="DbPoolServiceClient.Exchange{TAnswer}"/> reads the answer as.</summary>
-abstract class RequestAnsweredWith<TAnswer> : DbPoolServiceRequest where TAnswer : AnswerOfTheDbPoolService
+abstract class RequestAnsweredWith<TAnswer> : RequestOfAPool where TAnswer : AnswerOfTheDbPoolService
 {
    protected RequestAnsweredWith(SqlEngine engine, Guid poolId) : base(engine, poolId) {}
 }

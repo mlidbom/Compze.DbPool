@@ -1,11 +1,10 @@
 using System.Globalization;
 using System.Net;
-using Compze.DbPool.ServiceClient._internal;
 
-namespace Compze.DbPool.ServiceClient._private;
+namespace Compze.DbPool.ServiceClient._internal;
 
 ///<summary>Where a DbPool service runs: the host and port it listens at, where the PostgreSQL, MySQL and SQL Server pools reach it, such as<br/>
-/// <c>192.168.0.11:7531</c>: what a <see cref="ConfiguredDbPoolService"/> names.</summary>
+/// <c>192.168.0.11:7531</c>: what a <see cref="_private.ConfiguredDbPoolService"/> names.</summary>
 sealed class DbPoolServiceAddress : IEquatable<DbPoolServiceAddress>
 {
    DbPoolServiceAddress(string host, int port)

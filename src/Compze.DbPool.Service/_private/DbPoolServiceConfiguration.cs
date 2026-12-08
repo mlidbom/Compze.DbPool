@@ -3,6 +3,7 @@ using System.Net.Sockets;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
+using Compze.DbPool.Service._private.Snapshots;
 using Compze.DbPool.ServiceClient._internal;
 using Compze.DbPool.ServiceClient._internal.Protocol;
 
@@ -28,10 +29,20 @@ sealed partial class DbPoolServiceConfiguration
 
    ///<summary>Where the service listens: at <see cref="Port"/> of <see cref="ListenOn"/> when no other machine is to reach the service, else of<br/>
    /// every address of this machine, IPv6 and IPv4 alike, so that a machine's name that resolves to its IPv6 addresses first connects at once.</summary>
-   internal IPEndPoint WhereItListens => new(IPAddress.IsLoopback(ListenOn) ? ListenOn
-                                             : Socket.OSSupportsIPv6 ? IPAddress.IPv6Any
-                                             : IPAddress.Any,
-                                             Port);
+   internal IPEndPoint WhereItListens => ListeningAt(Port);
+
+   ///<summary>The port of the service's web page, which shows what the service is doing, as its <c>status</c> command does, or null for no web<br/>
+   /// page: the page is served only where the configuration names a port. Port 0 has the operating system pick a free one.</summary>
+   ///<remarks>No port by default, so that services run side by side, as a test run's child processes are, don't contend for one.</remarks>
+   internal int? WebPagePort { get; init; }
+
+   ///<summary>Where the web page listens, as the service does (<see cref="WhereItListens"/>), at <see cref="WebPagePort"/>; or null for no page.</summary>
+   internal IPEndPoint? WhereTheWebPageListens => WebPagePort is {} port ? ListeningAt(port) : null;
+
+   IPEndPoint ListeningAt(int port) => new(IPAddress.IsLoopback(ListenOn) ? ListenOn
+                                           : Socket.OSSupportsIPv6 ? IPAddress.IPv6Any
+                                           : IPAddress.Any,
+                                           port);
 
    ///<summary>The name of the pool of databases the service owns on each SQL instance: its databases' names start with it, and the lock on<br/>
    /// the instance that makes it the only service lending them is named after it. Letters a-z, digits and underscores, starting with a<br/>
@@ -109,7 +120,8 @@ sealed partial class DbPoolServiceConfiguration
                 MicrosoftSql = read.MicrosoftSql,
                 MicrosoftSqlWindowsAuthenticationOnThisMachine = read.MicrosoftSqlWindowsAuthenticationOnThisMachine ?? false,
                 MaximumNumberOfDatabases = read.MaximumNumberOfDatabases ?? 100,
-                HowLongAPoolWaits = read.HowLongAPoolWaits ?? DefaultWait
+                HowLongAPoolWaits = read.HowLongAPoolWaits ?? DefaultWait,
+                WebPagePort = read.WebPagePort
              }.AssertValid();
    }
 
@@ -124,6 +136,16 @@ sealed partial class DbPoolServiceConfiguration
       UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow
    };
 
+   ///<summary>The configuration as a snapshot of the service shows it, which holds no connection string.</summary>
+   internal ConfigurationSnapshot Snapshot() => new()
+   {
+      PoolName = PoolName,
+      MaximumNumberOfDatabases = MaximumNumberOfDatabases,
+      HowLongAPoolWaits = HowLongAPoolWaits,
+      HowLongAReservationWaitsForADatabaseItsProcessKeeps = HowLongAReservationWaitsForADatabaseItsProcessKeeps,
+      HowLongTheServiceKeepsAnIdleSessionInADatabase = HowLongTheServiceKeepsAnIdleSessionInADatabase
+   };
+
    internal DbPoolServiceConfiguration AssertValid()
    {
       if(!PoolNamePattern().IsMatch(PoolName))
@@ -136,6 +158,7 @@ sealed partial class DbPoolServiceConfiguration
       if(HowLongTheServiceKeepsAnIdleSessionInADatabase < TimeSpan.FromSeconds(1) || HowLongTheServiceKeepsAnIdleSessionInADatabase.Ticks % TimeSpan.TicksPerSecond != 0)
          throw new ArgumentException($"The service keeps an idle session in a database for whole seconds, at least one, not {HowLongTheServiceKeepsAnIdleSessionInADatabase.TotalSeconds}: the driver closes an idle session by the second.");
       if(Port is < 0 or > 65535) throw new ArgumentException($"{nameof(Port)} is {Port}: a port is from 0 to 65535, 0 for one the system chooses.");
+      if(WebPagePort is < 0 or > 65535) throw new ArgumentException($"{nameof(WebPagePort)} is {WebPagePort}: a port is from 0 to 65535, 0 for one the system chooses.");
       if(MicrosoftSqlWindowsAuthenticationOnThisMachine && MicrosoftSql == null)
          throw new ArgumentException($"{nameof(MicrosoftSqlWindowsAuthenticationOnThisMachine)} is on, and the configuration names no SQL Server instance, {nameof(MicrosoftSql)}, for it to be on for.");
       return this;
@@ -156,6 +179,7 @@ sealed partial class DbPoolServiceConfiguration
       public bool? MicrosoftSqlWindowsAuthenticationOnThisMachine { get; init; }
       public int? MaximumNumberOfDatabases { get; init; }
       public TimeSpan? HowLongAPoolWaits { get; init; }
+      public int? WebPagePort { get; init; }
    }
 #pragma warning restore CA1812
 }

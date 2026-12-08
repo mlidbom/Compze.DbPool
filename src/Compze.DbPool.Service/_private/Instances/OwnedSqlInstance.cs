@@ -2,6 +2,7 @@ using System.Data.Common;
 using System.Threading.Channels;
 using Compze.DbPool.Service._private.Engines;
 using Compze.DbPool.Service._private.Listening;
+using Compze.DbPool.Service._private.Snapshots;
 using Compze.DbPool.ServiceClient._internal.Protocol;
 using Compze.Threading.Tasks;
 
@@ -13,7 +14,7 @@ namespace Compze.DbPool.Service._private.Instances;
 /// before: it resets each database of the pool it finds, and lends it again once empty.</summary>
 ///<remarks>Everything it does with what it keeps of the pools and databases, it does one piece of work at a time, on one task: what the<br/>
 /// pools ask, the outcome of each creation, check, reset and drop, the end of a reservation's wait for a database its process keeps<br/>
-/// connections to, and a tick each second. Creating, checking, emptying and dropping databases runs on tasks<br/>
+/// connections to, a tick each second, and each snapshot of the instance. Creating, checking, emptying and dropping databases runs on tasks<br/>
 /// of its own, beside it, so that no pool waits for a reset to reserve a database that is ready.</remarks>
 sealed partial class OwnedSqlInstance : IAsyncDisposable
 {
@@ -100,6 +101,26 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
       return request.Answer;
    }
 
+   ///<summary>A snapshot of the instance, taken between two pieces of its work: see <see cref="TakingASnapshot"/>. Fails once the service is<br/>
+   /// stopping.</summary>
+   internal Task<SqlInstanceSnapshot> SnapshotAsync()
+   {
+      var taking = new TakingASnapshot();
+      if(!_work.Writer.TryWrite(taking)) taking.Abandon("The DbPool service is stopping.");
+      return taking.Snapshot;
+   }
+
+   SqlInstanceSnapshot Snapshot() => new()
+   {
+      Engine = _instance.Engine,
+      Server = _instance.Description,
+      WhyNotOwned = _ownership is null ? _whyNotOwned : null,
+      Databases = _ownership?.SnapshotOfTheDatabases() ?? [],
+      Pools = _ownership?.SnapshotOfThePools() ?? [],
+      RequestsWaiting = _waiting.Count,
+      LastMinute = _lendingTally.LastMinute
+   };
+
    async Task DoTheWorkUntilStoppedAsync()
    {
       try
@@ -117,6 +138,7 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
       finally
       {
          _waiting.ForEach(request => request.Refuse("The DbPool service stopped."));
+         while(_work.Reader.TryRead(out var unread)) unread.Abandon("The DbPool service stopped.");
          _started.TrySetCanceled();
       }
    }
@@ -144,6 +166,9 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
             break;
          case Tick:
             await TickAsync().caf();
+            break;
+         case TakingASnapshot taking:
+            taking.Take(this);
             break;
          case DatabasePreparedForARequest prepared:
             TakeIn(prepared);
