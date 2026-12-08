@@ -8,6 +8,16 @@ Each package's history before it moved here, from Compze's repository, is in its
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.29.0-alpha] - 2026-12-08
+
+- **`compze-dbpool-service status --json` prints the service's snapshot as JSON,** for a program to read, alone or with
+  `--service <host:port>`: each property under the name it has in the service's code, as the service's README lists
+  them. Like the text, it holds no credentials.
+- **Each SQL instance of the snapshot has an `Address`:** where the service reaches it, `host:port` for PostgreSQL and
+  MySQL, SQL Server's data source, beside its `Server`, such as `PostgreSQL at localhost:5432`. The status command of
+  0.29.0-alpha still reads a service of 0.27.0-alpha on, whose snapshot has no `Address`: it is null in the JSON.
+- The other packages are unchanged but for their version.
+
 ## [0.28.1-alpha] - 2026-12-08
 
 - **Compze.DbPool.Service's web page is now three pages,** joined by a link bar on top of each, so that what a page
