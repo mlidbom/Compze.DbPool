@@ -34,16 +34,21 @@ public sealed class TheSqlInstance
    ///<summary>The SQL layer whose engine this is.</summary>
    internal SqlLayer Layer => _layer;
 
+   ///<summary>The master connection string the specifications' services own the instance with: the one the environment names, else this<br/>
+   /// machine's server with its password login and the development password, as CI's servers have. A password login on SQL Server too, so<br/>
+   /// that a pool lent a Windows login logs in otherwise than the master connection string does.</summary>
    internal string MasterConnectionString => _layer switch
    {
       SqlLayer.PgSql => Environment.GetEnvironmentVariable("COMPOSABLE_PGSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING") ?? "Host=localhost;Database=postgres;Username=postgres;Password=Development!1;",
       SqlLayer.MySql => Environment.GetEnvironmentVariable("COMPOSABLE_MYSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING") ?? "Server=localhost;Database=mysql;Uid=root;Pwd=Development!1;",
-      SqlLayer.MsSql => Environment.GetEnvironmentVariable("COMPOSABLE_MSSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING") ?? "Data Source=localhost;Initial Catalog=master;Integrated Security=True;TrustServerCertificate=True;",
+      SqlLayer.MsSql => Environment.GetEnvironmentVariable("COMPOSABLE_MSSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING") ?? "Data Source=localhost;Initial Catalog=master;User Id=sa;Password=Development!1;TrustServerCertificate=True;",
       _ => throw new ArgumentOutOfRangeException()
    };
 
-   ///<summary>A configuration of a service whose only instance is this one, with <paramref name="builtInSettings"/>.</summary>
-   internal DbPoolServiceConfiguration ConfigurationOwningOnlyThis(DbPoolServiceBuiltInSettings builtInSettings, int port, int maximumNumberOfDatabases, TimeSpan howLongAPoolWaits) => new()
+   ///<summary>A configuration of a service whose only instance is this one, with <paramref name="builtInSettings"/>, and on SQL Server<br/>
+   /// <paramref name="windowsAuthenticationOnThisMachine"/>: see <see cref="DbPoolServiceConfiguration.MicrosoftSqlWindowsAuthenticationOnThisMachine"/>.</summary>
+   internal DbPoolServiceConfiguration ConfigurationOwningOnlyThis(DbPoolServiceBuiltInSettings builtInSettings, int port, int maximumNumberOfDatabases, TimeSpan howLongAPoolWaits,
+                                                                   bool windowsAuthenticationOnThisMachine = false) => new()
    {
       ListenOn = IPAddress.Loopback,
       Port = port,
@@ -53,6 +58,7 @@ public sealed class TheSqlInstance
       PostgreSql = _layer == SqlLayer.PgSql ? MasterConnectionString : null,
       MySql = _layer == SqlLayer.MySql ? MasterConnectionString : null,
       MicrosoftSql = _layer == SqlLayer.MsSql ? MasterConnectionString : null,
+      MicrosoftSqlWindowsAuthenticationOnThisMachine = _layer == SqlLayer.MsSql && windowsAuthenticationOnThisMachine,
       MaximumNumberOfDatabases = maximumNumberOfDatabases,
       HowLongAPoolWaits = howLongAPoolWaits
    };
@@ -77,7 +83,7 @@ public sealed class TheSqlInstance
    {
       SqlLayer.PgSql => new ServedPgSqlInstance(MasterConnectionString, DbPoolServiceBuiltInSettings.Default.HowLongTheServiceKeepsAnIdleSessionInADatabase),
       SqlLayer.MySql => new ServedMySqlInstance(MasterConnectionString),
-      SqlLayer.MsSql => new ServedMsSqlInstance(MasterConnectionString),
+      SqlLayer.MsSql => new ServedMsSqlInstance(MasterConnectionString, windowsAuthenticationOnThisMachine: false),
       _ => throw new ArgumentOutOfRangeException()
    };
 
@@ -400,6 +406,43 @@ public sealed class TheSqlInstance
       await reader.ReadAsync();
       return new SqlSession(Convert.ToInt64(reader.GetValue(0), System.Globalization.CultureInfo.InvariantCulture), reader.GetString(1));
    }
+
+   ///<summary>Whether the master connection string logs in to SQL Server with Windows authentication, as this process's Windows account.</summary>
+   internal bool MasterLoginIsAWindowsAccount => _layer == SqlLayer.MsSql && new SqlConnectionStringBuilder(MasterConnectionString).IntegratedSecurity;
+
+   ///<summary>Whether the SQL Server runs on this machine, as it tells the name of its machine: a process of this machine logs in to it with<br/>
+   /// Windows authentication, while a server of another machine with no domain refuses that.</summary>
+   internal async Task<bool> RunsOnThisMachineAsync()
+   {
+      if(_layer != SqlLayer.MsSql) throw new InvalidOperationException($"Whether the server runs on this machine is read from SQL Server alone, not from {_layer}.");
+      await using var connection = ConnectionToTheMasterDatabase();
+      await connection.OpenAsync();
+      await using var command = connection.CreateCommand();
+      command.CommandText = "SELECT CAST(SERVERPROPERTY('MachineName') AS nvarchar(128))";
+      return string.Equals((string)(await command.ExecuteScalarAsync())!, Environment.MachineName, StringComparison.OrdinalIgnoreCase);
+   }
+
+   ///<summary>The login of SQL Server that <paramref name="connectionString"/> logs in as, in capitals, as SQL Server names it: a Windows<br/>
+   /// account's, such as <c>THREADRIPPER\MAGNU</c>, or another, such as <c>SA</c>.</summary>
+   internal async Task<string> LoginOfAsync(string connectionString)
+   {
+      await using var connection = ConnectionTo(connectionString);
+      await connection.OpenAsync();
+      return await LoginOfAsync(connection);
+   }
+
+   ///<summary>The login of SQL Server that <paramref name="openConnection"/> logged in as: see <see cref="LoginOfAsync(string)"/>.</summary>
+   internal async Task<string> LoginOfAsync(DbConnection openConnection)
+   {
+      if(_layer != SqlLayer.MsSql) throw new InvalidOperationException($"Logins are read from SQL Server alone, not from {_layer}.");
+      await using var command = openConnection.CreateCommand();
+      command.CommandText = "SELECT SUSER_SNAME()";
+      return ((string)(await command.ExecuteScalarAsync())!).ToUpperInvariant();
+   }
+
+   ///<summary>The login of SQL Server that this process's Windows account logs in as with Windows authentication, in capitals, as<br/>
+   /// <see cref="LoginOfAsync(string)"/> reads it.</summary>
+   internal static string LoginOfTheWindowsAccountOfThisProcess => $@"{Environment.UserDomainName}\{Environment.UserName}".ToUpperInvariant();
 
    ///<summary>Whether read-committed snapshot isolation is on in the SQL Server database <paramref name="connectionString"/> connects to.</summary>
    internal async Task<bool> ReadCommittedSnapshotIsOnInAsync(string connectionString)

@@ -1,4 +1,5 @@
 using System.Net;
+using Compze.DbPool.ServiceClient._internal.Protocol;
 using Compze.DbPool.Tests.Infrastructure;
 using Compze.DbPool.Tests.Infrastructure.Matrix;
 using Compze.Threading.ResourceAccess;
@@ -19,6 +20,7 @@ public abstract class DbPoolServiceSpecification : UniversalTestBase
 
    readonly List<IDbPool> _pools = [];
    readonly List<PoolOfAnOlderClient> _poolsOfOlderClients = [];
+   readonly List<PoolReportingItsProcessAs> _poolsReportingTheirProcesses = [];
    readonly List<DbPoolService> _otherServices = [];
    DbPoolService? _service;
    int _port;
@@ -32,6 +34,10 @@ public abstract class DbPoolServiceSpecification : UniversalTestBase
    protected virtual int MaximumNumberOfDatabases => 100;
 
    protected virtual TimeSpan HowLongAPoolWaits => TimeSpan.FromSeconds(30);
+
+   ///<summary>Whether a pool whose process runs on Windows on this machine connects to SQL Server as its Windows account: not unless the<br/>
+   /// specification needs it, as no service does unless its configuration says so.</summary>
+   protected virtual bool MicrosoftSqlWindowsAuthenticationOnThisMachine => false;
 
    ///<summary>How long a reservation waits for a database its process keeps connections to: the default every service a consumer starts has,<br/>
    /// unless the specification needs another.</summary>
@@ -54,7 +60,8 @@ public abstract class DbPoolServiceSpecification : UniversalTestBase
    ///<summary>Starts the specification's service, at the port it had before when it is restarted, and points the pools of this process at it.</summary>
    protected async Task StartTheServiceAsync()
    {
-      _service = await DbPoolService.StartAsync(Instance.ConfigurationOwningOnlyThis(BuiltInSettings, _port, MaximumNumberOfDatabases, HowLongAPoolWaits));
+      _service = await DbPoolService.StartAsync(Instance.ConfigurationOwningOnlyThis(BuiltInSettings, _port, MaximumNumberOfDatabases, HowLongAPoolWaits,
+                                                                                    MicrosoftSqlWindowsAuthenticationOnThisMachine));
       _port = _service.Address.Port;
       PointThePoolsAt(_service.Address);
    }
@@ -110,6 +117,15 @@ public abstract class DbPoolServiceSpecification : UniversalTestBase
       return pool;
    }
 
+   ///<summary>A pool whose client tells the service that <paramref name="process"/> opens it: see <see cref="PoolReportingItsProcessAs"/>. It<br/>
+   /// reserves where <see cref="PointThePoolsAt"/> pointed the pools.</summary>
+   internal PoolReportingItsProcessAs NewPoolReportingItsProcessAs(ClientProcess process)
+   {
+      var pool = new PoolReportingItsProcessAs(Instance.Served().Engine, process);
+      _poolsReportingTheirProcesses.Add(pool);
+      return pool;
+   }
+
    ///<summary>The connection string of the database the service lent <paramref name="pool"/> for <paramref name="reservationName"/>, which the<br/>
    /// pool reserves as its first connection to it opens, as this one does, and closes: with the instance's master login, for the specification<br/>
    /// to use the database as a client of its own does, outside the pool, which the pool doesn't close nor reset as it returns the database.</summary>
@@ -146,6 +162,7 @@ public abstract class DbPoolServiceSpecification : UniversalTestBase
    {
       await ReturnThePoolsAsync();
       foreach(var pool in _poolsOfOlderClients) await pool.DisposeAsync();
+      foreach(var pool in _poolsReportingTheirProcesses) await pool.DisposeAsync();
       foreach(var other in _otherServices) await other.DisposeAsync();
       if(_service != null) await _service.DisposeAsync();
       TheProjectsDbPoolServiceSetting.PutBack();
