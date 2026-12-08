@@ -56,13 +56,7 @@ function C-Set-InstalledDbPoolServiceConfiguration {
     }
 }
 
-# Sets the property $Name of the configuration file to $Value, keeping the rest of the file as it is, comments included: a
-# number already there is replaced, and a property not there yet goes first, ending in a comma, which the service accepts
-# before the next property and as the last one.
+# Sets the number property $Name of the configuration file to $Value: see Set-ValueInTheDbPoolServiceConfiguration.
 function Set-NumberInTheDbPoolServiceConfiguration([string]$File, [string]$Name, [int]$Value) {
-    $text = [IO.File]::ReadAllText($File)
-    $existing = [regex]::new("(`"$Name`"\s*:\s*)\d+", 'IgnoreCase')
-    $text = if ($existing.IsMatch($text)) { $existing.Replace($text, "`${1}$Value", 1) }
-            else { ([regex]'\{').Replace($text, "{`r`n  `"$Name`": $Value,", 1) }
-    [IO.File]::WriteAllText($File, $text, [Text.UTF8Encoding]::new($false))
+    Set-ValueInTheDbPoolServiceConfiguration $File $Name "$Value"
 }

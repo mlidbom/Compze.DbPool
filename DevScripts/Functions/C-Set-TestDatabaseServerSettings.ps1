@@ -21,6 +21,12 @@ function C-Set-TestDatabaseServerSettings {
     - Room for the idle connections each test process keeps: max_connections = 2000 on PostgreSQL and MySQL. PostgreSQL
       takes it only at its next restart: the command says so, and leaves the restart to you, for when no tests run.
     - PostgreSQL's lc_messages = 'C': on Windows, each new session otherwise walks every locale Windows knows.
+    - Windows logins for the tests on the machine: you, as an account of the SQL Server's machine, get a Windows login that is
+      a sysadmin, and the DbPool service installed on the machine lends a pool of a process on Windows there a connection
+      with Windows authentication (MicrosoftSqlWindowsAuthenticationOnThisMachine): SQL Server 2025 checks a password with
+      PBKDF2 at each login, which took two-thirds of threadripper's SQL Server's processor time in Compze's suite on
+      2026-12-08. The service restarts for it at a moment no pool is connected, once, unless it has the setting already.
+      Pools on other machines keep the password login: Windows authentication between two machines with no domain fails.
 
     Compze.DbPool.Service's README explains each.
 
@@ -32,22 +38,34 @@ function C-Set-TestDatabaseServerSettings {
     setting other than the one it was given, after doing what it can on the others.
 
     .PARAMETER Computer
-    The machine whose servers to set, by name or IPv4 address, such as threadripper. Without it, this machine.
+    The machine whose servers to set, by name or IPv4 address, such as threadripper. Without it, this machine, or the machine
+    of -Session.
+
+    .PARAMETER Session
+    An open PowerShell remoting session on another machine, to configure the DbPool service installed there: without it, the
+    command sets that machine's servers, and fails for its service. The caller opens it, and removes it. On Magnus's machines,
+    New-SessionOnThreadripper, in ~/.claude/src/Threadripper.psm1, opens the one to threadripper.
+
+    .PARAMETER PatienceWithClients
+    How long to wait for the DbPool service's last client to go before giving up its restart, changing nothing there.
 
     .EXAMPLE
     C-Set-TestDatabaseServerSettings
 
     .EXAMPLE
-    C-Set-TestDatabaseServerSettings -Computer threadripper
+    C-Set-TestDatabaseServerSettings -Session (New-SessionOnThreadripper)
     #>
     [CmdletBinding()]
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseApprovedVerbs', '')]
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'A development command whose whole purpose is the settings it is asked for')]
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingPlainTextForPassword', '', Justification = 'The development password, which the docs publish')]
     param(
-        [string]$Computer
+        [string]$Computer,
+        [System.Management.Automation.Runspaces.PSSession]$Session,
+        [TimeSpan]$PatienceWithClients = [TimeSpan]::FromMinutes(90)
     )
     $ErrorActionPreference = 'Stop'
+    if ($Session -and -not $Computer) { $Computer = $Session.ComputerName }
     $machine = Get-TheTestDatabaseServerMachine $Computer
 
     $failures = [Collections.Generic.List[string]]::new()
@@ -55,6 +73,13 @@ function C-Set-TestDatabaseServerSettings {
         try { & "Set-TestSettingsOf$engine" $machine }
         catch { $failures.Add("$engine on $($machine.Address): $($_.Exception.Message)") }
     }
+    $settings = @($settings) + @(
+        try {
+            if ($machine.IsThisMachine) { Set-WindowsAuthenticationInTheInstalledDbPoolService $PatienceWithClients }
+            elseif ($Session) { Invoke-InstalledDbPoolServiceCommandThrough $Session $PSCommandPath 'Set-WindowsAuthenticationInTheInstalledDbPoolService' @{ PatienceWithClients = $PatienceWithClients } }
+            else { throw 'turning on its Windows authentication takes a remoting session on its machine: -Session.' }
+        }
+        catch { $failures.Add("The DbPool service installed on $($machine.Address): $($_.Exception.Message)") })
     $settings | Format-Table Server, Setting, Value, Wanted -AutoSize | Out-Host
     $differing = @($settings | Where-Object { $_.Value -ne $_.Wanted -and -not $_.TakenAtRestart })
     foreach ($setting in $differing) { $failures.Add("$($setting.Server) reports $($setting.Setting) = $($setting.Value), not $($setting.Wanted).") }
@@ -92,7 +117,8 @@ function Set-TestSettingsOfSqlServer($machine) {
     $sqlcmd = Get-TheClientProgram 'sqlcmd' 'C:\Program Files\Microsoft SQL Server\Client SDK\ODBC\*\Tools\Binn\SQLCMD.EXE'
     $login = @(if ($machine.IsThisMachine) { '-E' } else { '-U', 'sa' })
     # WITH NO_WAIT: a database that can't take the change at once is left as it is, and reported, rather than waited for.
-    $sql = @'
+    # The Windows login is yours, as the account of your name on the server's machine, which runs the tests there.
+    $sql = @"
 SET NOCOUNT ON;
 BEGIN TRY ALTER DATABASE model SET DELAYED_DURABILITY = FORCED WITH NO_WAIT; END TRY BEGIN CATCH END CATCH;
 DECLARE @database sysname, @alter nvarchar(max);
@@ -109,7 +135,13 @@ END
 SELECT 'model DELAYED_DURABILITY', delayed_durability_desc FROM sys.databases WHERE name = 'model';
 SELECT 'databases without DELAYED_DURABILITY = FORCED', CAST(COUNT(*) AS varchar(10)) + COALESCE(': ' + STRING_AGG(name, ', '), '')
 FROM sys.databases WHERE database_id > 4 AND state_desc = 'ONLINE' AND delayed_durability_desc <> 'FORCED';
-'@
+DECLARE @account sysname = CAST(SERVERPROPERTY('MachineName') AS sysname) + N'\' + N'$($env:USERNAME -replace "'", "''")';
+DECLARE @createTheLogin nvarchar(max) = N'CREATE LOGIN ' + QUOTENAME(@account) + N' FROM WINDOWS';
+DECLARE @makeItASysadmin nvarchar(max) = N'ALTER SERVER ROLE sysadmin ADD MEMBER ' + QUOTENAME(@account);
+IF SUSER_ID(@account) IS NULL EXEC sp_executesql @createTheLogin;
+IF IS_SRVROLEMEMBER('sysadmin', @account) IS NULL OR IS_SRVROLEMEMBER('sysadmin', @account) <> 1 EXEC sp_executesql @makeItASysadmin;
+SELECT 'Windows login of the tests', @account + CASE WHEN IS_SRVROLEMEMBER('sysadmin', @account) = 1 THEN ', sysadmin' ELSE ', no sysadmin' END;
+"@
     $env:SQLCMDPASSWORD = $script:DevelopmentPasswordOfTheTestDatabaseServers
     try { $rows = & $sqlcmd -S $machine.Address @login -l 10 -C -b -h -1 -W -s '|' -Q $sql }
     finally { Remove-Item Env:SQLCMDPASSWORD }
@@ -118,6 +150,28 @@ FROM sys.databases WHERE database_id > 4 AND state_desc = 'ONLINE' AND delayed_d
     $name = "SQL Server at $($machine.Address)"
     New-TestDatabaseServerSetting $name 'model DELAYED_DURABILITY' $reported['model DELAYED_DURABILITY'] 'FORCED'
     New-TestDatabaseServerSetting $name 'databases without DELAYED_DURABILITY = FORCED' $reported['databases without DELAYED_DURABILITY = FORCED'] '0'
+    $windowsLogin = $reported['Windows login of the tests']
+    New-TestDatabaseServerSetting $name 'Windows login of the tests' $windowsLogin (($windowsLogin -replace ', .*$', '') + ', sysadmin')
+}
+
+# Turns on MicrosoftSqlWindowsAuthenticationOnThisMachine in the configuration of the DbPool service installed on this machine,
+# unless it is on already, restarting the service at a moment no pool is connected to it, and returns it as a setting of the
+# command's table. It refuses a service of a version that refuses the setting, as it would refuse to start, and one whose
+# configuration names no SQL Server, which it would refuse too.
+function Set-WindowsAuthenticationInTheInstalledDbPoolService([TimeSpan]$PatienceWithClients) {
+    $setting = 'MicrosoftSqlWindowsAuthenticationOnThisMachine'
+    $installed = Get-InstalledDbPoolService
+    $configuration = [IO.File]::ReadAllText($installed.ConfigurationFile)
+    if ($configuration -notmatch "`"$setting`"\s*:\s*true") {
+        if ($configuration -notmatch '"MicrosoftSql"\s*:') { throw "its configuration, $($installed.ConfigurationFile), names no SQL Server, MicrosoftSql, to turn $setting on for." }
+        $version = Get-VersionOfTheInstalledDbPoolService $installed
+        if ([version]($version -replace '-.*$', '') -lt [version]'0.28.0') { throw "it is of version $version, which refuses ${setting}: update it to 0.28.0-alpha or later first, with C-Update-InstalledDbPoolService." }
+        Restart-InstalledDbPoolServiceWithNoClientConnected $PatienceWithClients {
+            param($installed)
+            Set-ValueInTheDbPoolServiceConfiguration $installed.ConfigurationFile $setting 'true'
+        }
+    }
+    New-TestDatabaseServerSetting "DbPool service on $env:COMPUTERNAME" $setting 'true' 'true'
 }
 
 function Set-TestSettingsOfPostgreSql($machine) {
