@@ -1,9 +1,11 @@
+using Compze.DbPool.Service._private.Status;
 using Compze.Threading.Tasks;
 
 namespace Compze.DbPool.Service._private;
 
 ///<summary>The DbPool service's program: <c>compze-dbpool-service run</c> runs the service in the foreground, as its configuration file says,<br/>
-/// until it is told to stop (<see cref="RunCommand"/>), <c>install-windows-service</c> registers it as a Windows service<br/>
+/// until it is told to stop (<see cref="RunCommand"/>), <c>status</c> shows what a running service is doing (<see cref="StatusCommand"/>),<br/>
+/// <c>install-windows-service</c> registers it as a Windows service<br/>
 /// (<see cref="AsAWindowsService"/>), and <c>install-logon-task</c> as a scheduled task that starts when its user logs on<br/>
 /// (<see cref="AsALogonTask"/>).</summary>
 static class Program
@@ -13,6 +15,9 @@ static class Program
 
 
                         """ + RunCommand.Usage + """
+
+
+                        """ + StatusCommand.Usage + """
 
 
                           install-windows-service [--configuration <file>]
@@ -62,6 +67,8 @@ static class Program
       {
          case ["run", .. var options] when RunCommand.Parse(options, DefaultConfigurationFile) is {} run:
             return await run.RunAsync(ConfigurationToFillIn, builtInSettings).caf();
+         case ["status", .. var options] when StatusCommand.Parse(options) is {} status:
+            return await status.RunAsync().caf();
          case ["install-windows-service"]:
             return await AsAWindowsService.InstallAsync(DefaultConfigurationFile).caf();
          case ["install-windows-service", "--configuration", var configurationFile]:

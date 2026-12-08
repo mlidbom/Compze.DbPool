@@ -1,3 +1,4 @@
+using Compze.DbPool.Service._private.Snapshots;
 
 namespace Compze.DbPool.Service._private.Instances;
 
@@ -127,6 +128,25 @@ sealed class PoolDatabase
 
    ///<summary>Whether it is lent, or may be: not retired. These count against the most the service may create.</summary>
    internal bool IsInService => State != PoolDatabaseState.Retired;
+
+   ///<summary>The database as a snapshot of the service shows it. Reserved, it is held by <paramref name="ownership"/>'s pool of its<br/>
+   /// <see cref="PoolId"/>.</summary>
+   internal DatabaseSnapshot Snapshot(Ownership ownership) => new()
+   {
+      Name = Name,
+      State = State,
+      Schema = SetUp.Schema.IsNone ? null : SetUp.Schema.ShortHash,
+      Reservation = State == PoolDatabaseState.Reserved ? SnapshotOfItsReservation(ownership.ThePoolWithId(PoolId!.Value)) : null
+   };
+
+   ReservationSnapshot SnapshotOfItsReservation(Pool heldBy) => new()
+   {
+      Name = ReservationName!,
+      PoolId = heldBy.Id,
+      Holder = heldBy.OpenedBy,
+      Since = ReservedAt!.Value,
+      Until = ReservedUntil!.Value
+   };
 
    public override string ToString() => $"{Name} ({State}, {SetUp.Schema}{(ReservationName is null ? "" : $", reserved as '{ReservationName}'")})";
 

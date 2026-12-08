@@ -1,9 +1,12 @@
+using Compze.DbPool.Service._private.Snapshots;
+
 namespace Compze.DbPool.Service._private.Instances;
 
 ///<summary>What an <see cref="OwnedSqlInstance"/> did with its databases since it last told: how it lent them, and what became of them when they<br/>
 /// came back; and the most pools it had open at once. The service logs it each minute it did any, so that its log tells, for any span of<br/>
 /// time, how often a database was lent again with the tables its pool declared, and what a pool waited for when it wasn't; and how often<br/>
-/// it was lent to a process that kept connections to it, which then reuses them.</summary>
+/// it was lent to a process that kept connections to it, which then reuses them. The last whole minute is in the service's snapshot too<br/>
+/// (<see cref="LastMinute"/>).</summary>
 sealed class LendingTally
 {
    static readonly TimeSpan BetweenTellings = TimeSpan.FromMinutes(1);
@@ -14,6 +17,9 @@ sealed class LendingTally
    int _emptiedKeepingTheirTables, _refusedForChangedTables, _resetAsTheyHadNoTables, _reservationsThatEnded;
    int _mostPoolsOpen, _takenBackAsTheirConnectionsEnded;
    DateTime _since = DateTime.UtcNow;
+
+   ///<summary>What was counted in the last whole minute, or null before a minute has passed.</summary>
+   internal LendingTallySnapshot? LastMinute { get; private set; }
 
    ///<summary>A database lent with <paramref name="schema"/>, ready or prepared for the reservation.</summary>
    internal void Lent(Schema schema)
@@ -52,25 +58,38 @@ sealed class LendingTally
    ///<summary>The pools open now, as one opens, or one is returned or taken back: the tally keeps the most at once.</summary>
    internal void PoolsOpen(IEnumerable<Pool> pools) => _mostPoolsOpen = Math.Max(_mostPoolsOpen, pools.Count());
 
-   ///<summary>Logs what was tallied, and starts over with <paramref name="poolsOpenNow"/>, once a minute has passed since it last did, unless<br/>
-   /// nothing was.</summary>
+   ///<summary>Logs what was tallied, keeps it as the <see cref="LastMinute"/>, and starts over with <paramref name="poolsOpenNow"/>, once a minute<br/>
+   /// has passed since it last did. It logs nothing for a minute that tallied nothing.</summary>
    internal void TellEachMinute(string instanceDescription, DateTime now, IEnumerable<Pool> poolsOpenNow)
    {
       if(now - _since < BetweenTellings) return;
-      var prepared = _setUpOnAnEmptyDatabase + _created + _resetFromOtherTables;
-      var cameBack = _emptiedKeepingTheirTables + _refusedForChangedTables + _resetAsTheyHadNoTables;
-      if(prepared + _lentReadyWithTheirTables + _lentReadyEmpty + cameBack + _reservationsThatEnded + _takenBackAsTheirConnectionsEnded > 0)
-         ServiceLog.Info($"From {_since.ToLocalTime():HH:mm:ss} to {now.ToLocalTime():HH:mm:ss} on {instanceDescription}: " +
-                         $"lent {_lentReadyWithTheirTables} ready with the tables their pools declared, {_lentReadyEmpty} ready empty, and prepared {prepared} first " +
-                         $"({_setUpOnAnEmptyDatabase} set up on an empty database, {_created} created, {_resetFromOtherTables} reset from other tables); distinct schemas lent: {_schemasLent.Count}. " +
-                         $"Of the {_lent} lent, {_lentToAProcessKeepingConnectionsToThem} went to a process that kept connections to them; {_waitedForOneTheirProcessKept} waited for one their process kept, " +
-                         $"and {_lentNoneTheirProcessKeptAfterTheWait} of those were lent another. " +
-                         $"Took back {cameBack}: {_emptiedKeepingTheirTables} emptied keeping their tables, {_refusedForChangedTables} refused for changed tables and reset, " +
-                         $"{_resetAsTheyHadNoTables} reset as they had none. {_reservationsThatEnded} reservations ended before their pools returned them. " +
-                         $"Pools open at most: {_mostPoolsOpen}; " +
-                         $"{_takenBackAsTheirConnectionsEnded} taken back as their connections ended before they were returned.");
+      var minute = SoFar(now);
+      if(minute.CountedAnything) ServiceLog.Info($"From {minute.From.ToLocalTime():HH:mm:ss} to {minute.To.ToLocalTime():HH:mm:ss} on {instanceDescription}: {minute}");
+      LastMinute = minute;
       Restart(now, poolsOpenNow);
    }
+
+   LendingTallySnapshot SoFar(DateTime now) => new()
+   {
+      From = _since,
+      To = now,
+      Lent = _lent,
+      LentReadyWithTheirTables = _lentReadyWithTheirTables,
+      LentReadyEmpty = _lentReadyEmpty,
+      SetUpOnAnEmptyDatabase = _setUpOnAnEmptyDatabase,
+      Created = _created,
+      ResetFromOtherTables = _resetFromOtherTables,
+      DistinctSchemasLent = _schemasLent.Count,
+      LentToAProcessKeepingConnectionsToThem = _lentToAProcessKeepingConnectionsToThem,
+      WaitedForOneTheirProcessKept = _waitedForOneTheirProcessKept,
+      LentAnotherAfterTheWait = _lentNoneTheirProcessKeptAfterTheWait,
+      EmptiedKeepingTheirTables = _emptiedKeepingTheirTables,
+      RefusedForChangedTables = _refusedForChangedTables,
+      ResetAsTheyHadNoTables = _resetAsTheyHadNoTables,
+      ReservationsThatEnded = _reservationsThatEnded,
+      MostPoolsOpen = _mostPoolsOpen,
+      TakenBackAsTheirConnectionsEnded = _takenBackAsTheirConnectionsEnded
+   };
 
    void Restart(DateTime now, IEnumerable<Pool> poolsOpenNow)
    {

@@ -1,4 +1,5 @@
 using Compze.DbPool.Service._private.Listening;
+using Compze.DbPool.Service._private.Snapshots;
 using Compze.DbPool.ServiceClient._internal.Protocol;
 
 namespace Compze.DbPool.Service._private.Instances;
@@ -6,7 +7,25 @@ namespace Compze.DbPool.Service._private.Instances;
 sealed partial class OwnedSqlInstance
 {
    ///<summary>A piece of the work of an <see cref="OwnedSqlInstance"/>, which it does one at a time.</summary>
-   abstract class Work;
+   abstract class Work
+   {
+      ///<summary>Tells whatever waits for this piece of work, saying <paramref name="why"/>, that it won't be done: the service stopped before<br/>
+      /// it got to it. Nothing waits for most pieces.</summary>
+      internal virtual void Abandon(string why) {}
+   }
+
+   ///<summary>Takes a <see cref="SqlInstanceSnapshot"/> between two pieces of the instance's work, which alone reads and changes what it shows:<br/>
+   /// so that the snapshot is consistent, and taking it locks nothing the lending uses.</summary>
+   sealed class TakingASnapshot : Work
+   {
+      readonly TaskCompletionSource<SqlInstanceSnapshot> _snapshot = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+      internal Task<SqlInstanceSnapshot> Snapshot => _snapshot.Task;
+
+      internal void Take(OwnedSqlInstance instance) => _snapshot.TrySetResult(instance.Snapshot());
+
+      internal override void Abandon(string why) => _snapshot.TrySetException(new InvalidOperationException(why));
+   }
 
    ///<summary>Each second: take the lock if the service doesn't hold it, retire the databases whose reservations ended, drop the retired<br/>
    /// ones nobody is connected to, and refuse the requests that have waited too long.</summary>
@@ -162,6 +181,8 @@ sealed partial class OwnedSqlInstance
       internal abstract bool TryServe(OwnedSqlInstance instance, Ownership ownership);
 
       internal abstract void Refuse(string why);
+
+      internal override void Abandon(string why) => Refuse(why);
 
       ///<summary>The request as the service's log names it, such as the return of the pool with a given id.</summary>
       public abstract override string ToString();

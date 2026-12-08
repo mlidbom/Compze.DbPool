@@ -3,7 +3,7 @@ using Compze.DbPool.ServiceClient._private;
 
 namespace Compze.DbPool.ServiceClient._internal.Protocol;
 
-///<summary>Asks the DbPool service for a database reserved for the pool <see cref="DbPoolServiceRequest.PoolId"/> under<br/>
+///<summary>Asks the DbPool service for a database reserved for the pool <see cref="RequestOfAPool.PoolId"/> under<br/>
 /// <see cref="ReservationName"/>, set up with the tables <see cref="SchemaStatements"/> create, and empty but for them. A pool holds one<br/>
 /// database for each reservation name, so asking again, as after an answer that was lost, gets the same database.</summary>
 ///<remarks>It names the databases whose idle connections the pool's process keeps, <see cref="DatabasesItsProcessKeepsConnectionsTo"/>: the<br/>

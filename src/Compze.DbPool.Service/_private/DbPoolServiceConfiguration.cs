@@ -3,6 +3,7 @@ using System.Net.Sockets;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
+using Compze.DbPool.Service._private.Snapshots;
 using Compze.DbPool.ServiceClient._internal;
 using Compze.DbPool.ServiceClient._internal.Protocol;
 
@@ -111,6 +112,16 @@ sealed partial class DbPoolServiceConfiguration
       ReadCommentHandling = JsonCommentHandling.Skip,
       AllowTrailingCommas = true,
       UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow
+   };
+
+   ///<summary>The configuration as a snapshot of the service shows it, which holds no connection string.</summary>
+   internal ConfigurationSnapshot Snapshot() => new()
+   {
+      PoolName = PoolName,
+      MaximumNumberOfDatabases = MaximumNumberOfDatabases,
+      HowLongAPoolWaits = HowLongAPoolWaits,
+      HowLongAReservationWaitsForADatabaseItsProcessKeeps = HowLongAReservationWaitsForADatabaseItsProcessKeeps,
+      HowLongTheServiceKeepsAnIdleSessionInADatabase = HowLongTheServiceKeepsAnIdleSessionInADatabase
    };
 
    internal DbPoolServiceConfiguration AssertValid()

@@ -1,4 +1,5 @@
 using Compze.DbPool.Service._private.Listening;
+using Compze.DbPool.Service._private.Snapshots;
 using Compze.DbPool.ServiceClient._internal.Protocol;
 
 namespace Compze.DbPool.Service._private.Instances;
@@ -21,6 +22,10 @@ sealed class Pool
 
    internal Guid Id { get; }
    internal ClientProcess? OpenedBy { get; }
+
+   ///<summary>When the service received the request that opened it, in UTC.</summary>
+   internal DateTime OpenedAt { get; } = DateTime.UtcNow;
+
    internal TimeSpan ReservationLength { get; }
 
    ///<summary>Whether its client closes each connection it opened to a database, and has the server reset each session its driver keeps,<br/>
@@ -43,4 +48,14 @@ sealed class Pool
    internal void HoldOpenBy(ConnectionOfARequest connection) => HeldOpenBy = connection;
 
    internal bool IsHeldOpenBy(ConnectionOfARequest connection) => HeldOpenBy == connection;
+
+   ///<summary>The pool as a snapshot of the service shows it, holding <paramref name="databasesHeld"/> databases.</summary>
+   internal PoolSnapshot Snapshot(int databasesHeld) => new()
+   {
+      Id = Id,
+      OpenedBy = OpenedBy,
+      OpenedAt = OpenedAt,
+      ReservationLength = ReservationLength,
+      DatabasesHeld = databasesHeld
+   };
 }

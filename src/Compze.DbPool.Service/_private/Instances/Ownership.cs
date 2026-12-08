@@ -1,6 +1,7 @@
 using System.Data.Common;
 using System.Globalization;
 using System.Text.RegularExpressions;
+using Compze.DbPool.Service._private.Snapshots;
 using Compze.Threading.Tasks;
 
 namespace Compze.DbPool.Service._private.Instances;
@@ -46,6 +47,9 @@ sealed class Ownership : IAsyncDisposable
 
    internal Pool? PoolWithId(Guid poolId) => _pools.GetValueOrDefault(poolId);
 
+   ///<summary>The open pool with the id <paramref name="poolId"/>, as a database reserved for it has: one that isn't open is a bug.</summary>
+   internal Pool ThePoolWithId(Guid poolId) => PoolWithId(poolId) ?? throw new InvalidOperationException($"The service has no pool open with the id {poolId}.");
+
    internal PoolDatabase? DatabaseWithId(long id) => _databases.GetValueOrDefault(id);
 
    ///<summary>The database with the id <paramref name="id"/>, which the service owns: one it doesn't own is a bug.</summary>
@@ -61,7 +65,7 @@ sealed class Ownership : IAsyncDisposable
    {
       const int mostProcessesToName = 3;
       var holders = Databases.Where(it => it.State == PoolDatabaseState.Reserved)
-                             .Select(it => _pools[it.PoolId!.Value])
+                             .Select(it => ThePoolWithId(it.PoolId!.Value))
                              .GroupBy(it => it.OpenedBy)
                              .Select(it => new { Process = it.Key, Databases = it.Count(), Pools = it.Distinct().Count() })
                              .ToList();
@@ -107,6 +111,12 @@ sealed class Ownership : IAsyncDisposable
          _ => throw new ArgumentOutOfRangeException(nameof(state), state, "Expected an unreserved database in service.")
       };
    }
+
+   ///<summary>Each database of the ownership, in the order the service created or found them, as a snapshot of the service shows it.</summary>
+   internal IReadOnlyList<DatabaseSnapshot> SnapshotOfTheDatabases() => [..Databases.OrderBy(it => it.Id).Select(it => it.Snapshot(this))];
+
+   ///<summary>Each pool open, in the order they opened, as a snapshot of the service shows it.</summary>
+   internal IReadOnlyList<PoolSnapshot> SnapshotOfThePools() => [..Pools.OrderBy(it => it.OpenedAt).Select(pool => pool.Snapshot(databasesHeld: DatabasesReservedFor(pool).Count))];
 
    ///<summary>The databases reserved for <paramref name="pool"/> that a pool still open joined: see <see cref="Pool.Join"/>.</summary>
    internal IReadOnlyList<PoolDatabase> JoinedDatabasesReservedFor(Pool pool) => [..DatabasesReservedFor(pool).Where(database => Pools.Any(it => it.HasJoined(database)))];
