@@ -25,6 +25,10 @@ dotnet test Compze.DbPool.slnx --no-build
   looks for sessions holding locks.
 - `C-Measure-CompzeOnThreadripper -Checkouts <Compze worktrees>`: Compze's suite on PostgreSQL and MySQL in each checkout,
   interleaved, on threadripper alone: each run's time, its server's sessions and processor time, as for a DbPool change.
+- `C-Set-TestDatabaseServerSettings [-Computer <machine>]`: gives a machine's SQL Server, PostgreSQL and MySQL the
+  settings of a test database server, which the service's README explains: commits that don't wait for the disk, room for
+  2,000 connections, and PostgreSQL's `lc_messages = 'C'`, and shows each as the server reports it after: for a new or
+  rebuilt machine. Both of Magnus's machines have them since 2026-12-08; CI's servers keep production's.
 - `C-Update-InstalledDbPoolService -Version <version>`: upgrades the installed service of a machine to a released version.
   `-Session` upgrades another machine's, through a remoting session the caller opens: threadripper's as
   `-Session (New-SessionOnThreadripper)`, from `~/.claude/src/Threadripper.psm1`.
