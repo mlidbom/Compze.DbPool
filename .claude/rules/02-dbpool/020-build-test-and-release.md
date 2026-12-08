@@ -18,6 +18,7 @@ dotnet test Compze.DbPool.slnx --no-build
 `Import-Module ./DevScripts/Compze.DbPool.psm1 -DisableNameChecking`, then:
 
 - `C-Start-DbPoolService`, `C-Stop-DbPoolService`: a service from this checkout's build, beside the installed one.
+  `-WebPagePort` gives it a web page.
 - `C-Remove-DbPoolDatabases -PoolName <pool>`, or `C-Stop-DbPoolService -DropItsDatabases`: drops the databases a service
   of a pool of its own, as for a measurement, leaves on the SQL instances.
 - `C-Measure-SqlServerCost { <command> } -Session <session>`: what a command, such as a test run, costs a SQL Server
@@ -29,9 +30,10 @@ dotnet test Compze.DbPool.slnx --no-build
   settings of a test database server, which the service's README explains: commits that don't wait for the disk, room for
   2,000 connections, and PostgreSQL's `lc_messages = 'C'`, and shows each as the server reports it after: for a new or
   rebuilt machine. Both of Magnus's machines have them since 2026-12-08; CI's servers keep production's.
-- `C-Set-InstalledDbPoolServiceConfiguration -MaximumNumberOfDatabases <n>`: sets how many databases the installed service
-  of a machine may have on each instance, and restarts it at a moment no client is connected. `-Session` as below. Magnus's
-  two machines have 300 since 2026-12-08; CI keeps the default, 100.
+- `C-Set-InstalledDbPoolServiceConfiguration -MaximumNumberOfDatabases <n> -WebPagePort <port>`: sets how many databases the
+  installed service of a machine may have on each instance, the port of its web page, or both, and restarts it at a moment no
+  pool is connected. `-Session` as below. Magnus's two machines have 300 databases since 2026-12-08; CI keeps the default,
+  100.
 - `C-Update-InstalledDbPoolService -Version <version>`: upgrades the installed service of a machine to a released version.
   `-Session` upgrades another machine's, through a remoting session the caller opens: threadripper's as
   `-Session (New-SessionOnThreadripper)`, from `~/.claude/src/Threadripper.psm1`.
