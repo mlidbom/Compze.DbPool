@@ -69,6 +69,22 @@ ALTER SYSTEM SET max_connections = 2000;   -- PostgreSQL, then restart it
 SET PERSIST max_connections = 2000;        -- MySQL
 ```
 
+**A test server's commits needn't wait for the disk:** a commit then returns once it is in the server's memory, and reaches
+the disk within a second or so. Nothing else changes: isolation, locks, deadlocks, what other sessions see and in what
+order, and errors stay the same. A crash of the machine, and on PostgreSQL and SQL Server of the server, loses the last
+commits, of databases the service empties anyway. On a machine whose one drive also held the checkouts, MySQL's took
+Compze's suite from 236 s to 147 s, and cut the drive's transfer times to a third. Keep CI's servers as production's are,
+so that a difference would show there. None takes a restart:
+
+```sql
+ALTER SYSTEM SET synchronous_commit = off;                          -- PostgreSQL,
+SELECT pg_reload_conf();                                            --   then reload its configuration
+SET PERSIST innodb_flush_log_at_trx_commit = 2;                     -- MySQL
+SET PERSIST sync_binlog = 0;
+ALTER DATABASE model SET DELAYED_DURABILITY = FORCED WITH NO_WAIT;  -- SQL Server: each new database takes it from model,
+                                                                    --   and each database already there needs it too
+```
+
 A test project names the service's machine and port, such as `192.168.0.11:7531`, in its build property
 `CompzeDbPoolService`: see Compze.DbPool.ServiceClient's README. A test on the service's own machine finds it at port 7531
 without it. The pools talk to the service over a TCP protocol of their own. Each request carries its protocol version.
