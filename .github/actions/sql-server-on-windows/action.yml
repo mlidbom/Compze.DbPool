@@ -1,0 +1,20 @@
+name: SQL Server on Windows
+description: >-
+  Starts SQL Server Express LocalDB, which GitHub's Windows image has installed with Visual Studio, for a job's DbPool service to
+  own, and gives it a password login for the service's master connection string, which COMPOSABLE_MSSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING
+  then names. The job's Windows account owns the instance, and so is a sysadmin of it: a test of the job logs in as that account when
+  its service lends Windows logins, as the services of Magnus's machines do. GitHub's service containers, in which the Linux jobs run
+  their database servers, can't run on a Windows runner.
+
+runs:
+  using: composite
+  steps:
+    - name: Start SQL Server LocalDB
+      shell: pwsh
+      run: |
+        $instance = '(localdb)\MSSQLLocalDB'
+        Import-Module SqlServer
+        Invoke-Sqlcmd -ServerInstance $instance -TrustServerCertificate -Query "CREATE LOGIN dbpool WITH PASSWORD = 'Development!1'; ALTER SERVER ROLE sysadmin ADD MEMBER dbpool;"
+        $master = "Data Source=$instance;Initial Catalog=master;User Id=dbpool;Password=Development!1;TrustServerCertificate=True;"
+        Invoke-Sqlcmd -ConnectionString $master -Query "SELECT SUSER_SNAME() AS TheLogin, SERVERPROPERTY('MachineName') AS TheMachine, @@VERSION AS TheVersion" | Format-List
+        "COMPOSABLE_MSSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING=$master" >> $env:GITHUB_ENV

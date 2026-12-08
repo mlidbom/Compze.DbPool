@@ -1,4 +1,4 @@
-# Runs each server layer on Linux and PostgreSQL on Windows against the DbPool service built from this commit.
+# Runs each server layer on Linux, and PostgreSQL and SQL Server on Windows, against the DbPool service built from this commit.
 name: Build and test
 
 on:
@@ -122,10 +122,17 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  # PostgreSQL and SQL Server on Windows, a job each, with the server GitHub's Windows image has installed, and a DbPool service
+  # built from this commit that owns it. On SQL Server, the service lends the tests Windows logins, which only a server on the
+  # tests' own Windows machine can take.
   windows:
-    name: PgSql on Windows
+    name: ${{ matrix.layer }} on Windows
     runs-on: windows-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        layer: [PgSql, MsSql]
 
     defaults:
       run:
@@ -138,18 +145,22 @@ jobs:
         with:
           dotnet-version: '11.0.x'
 
-      - uses: ./.github/actions/postgresql-on-windows
+      - if: matrix.layer == 'PgSql'
+        uses: ./.github/actions/postgresql-on-windows
+
+      - if: matrix.layer == 'MsSql'
+        uses: ./.github/actions/sql-server-on-windows
 
       - name: Choose the SQL layer
         run: |
-          echo PgSql > test/Compze.DbPool.Tests.Infrastructure/TestUsingSqlLayers
+          echo "${{ matrix.layer }}" > test/Compze.DbPool.Tests.Infrastructure/TestUsingSqlLayers
           echo "COMPZE_TEST_DIAGNOSTICS_DIRECTORY=$GITHUB_WORKSPACE/TestResults/diagnostics" >> "$GITHUB_ENV"
 
       - name: Build
         run: dotnet build Compze.DbPool.slnx --configuration Debug
 
       - name: Start the DbPool service
-        run: bash .github/scripts/start-dbpool-service.sh PgSql
+        run: bash .github/scripts/start-dbpool-service.sh "${{ matrix.layer }}"
 
       - name: Test
         run: >-
@@ -164,7 +175,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: dbpool-test-results-windows-PgSql
+          name: dbpool-test-results-windows-${{ matrix.layer }}
           path: TestResults/**
           if-no-files-found: ignore
           retention-days: 7

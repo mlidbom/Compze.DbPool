@@ -1,11 +1,18 @@
 #!/usr/bin/env bash
-# Starts the service built from this checkout for the job's SQL layer.
+# Starts the service built from this checkout for the job's SQL layer. SQL Server's master connection string is
+# COMPOSABLE_MSSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING's, which the job sets. On Windows, the service lends Windows logins to
+# the tests on its machine, as the services of Magnus's machines do.
 set -eu
+
+# A JSON string's characters that a connection string can hold: the backslash of a named instance, such as (localdb)\MSSQLLocalDB.
+json_string() { local escaped=${1//\\/\\\\}; printf '"%s"' "${escaped//\"/\\\"}"; }
 
 case "$1" in
   PgSql) instance='"PostgreSql": "Host=localhost;Database=postgres;Username=postgres;Password=Development!1;"' ;;
   MySql) instance='"MySql": "Server=localhost;Database=mysql;Uid=root;Pwd=Development!1;"' ;;
-  MsSql) instance='"MicrosoftSql": "Data Source=localhost;Initial Catalog=master;User Id=sa;Password=Development!1;TrustServerCertificate=True;"' ;;
+  MsSql)
+    instance="\"MicrosoftSql\": $(json_string "$COMPOSABLE_MSSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING")"
+    if [ "$RUNNER_OS" = Windows ]; then instance="$instance, \"MicrosoftSqlWindowsAuthenticationOnThisMachine\": true"; fi ;;
   *) echo "Unknown SQL layer: $1" >&2; exit 1 ;;
 esac
 printf '{ %s, "ListenOn": "127.0.0.1", "Port": 7531 }\n' "$instance" > "$RUNNER_TEMP/dbpool-service.json"
