@@ -78,10 +78,11 @@ sealed partial class DbPool<TConnection> : IDbPool<TConnection> where TConnectio
          {
             connection.Open();
          }
-         catch
+         catch(Exception failure)
          {
             //Opening can fail after the connection opened, such as when an ambient transaction refuses it: it is closed, not left open.
             connection.Dispose();
+            if(lentDatabase.ExplainedFailureToOpen(failure) is {} explained) throw explained;
             throw;
          }
 
@@ -99,10 +100,11 @@ sealed partial class DbPool<TConnection> : IDbPool<TConnection> where TConnectio
          {
             await connection.OpenAsync(cancellationToken).caf();
          }
-         catch
+         catch(Exception failure)
          {
             //Opening can fail after the connection opened, such as when an ambient transaction refuses it: it is closed, not left open.
             await connection.DisposeAsync().caf();
+            if(lentDatabase.ExplainedFailureToOpen(failure) is {} explained) throw explained;
             throw;
          }
 

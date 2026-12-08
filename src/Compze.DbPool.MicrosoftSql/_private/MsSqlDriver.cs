@@ -23,6 +23,19 @@ sealed class MsSqlDriver : Driver<SqlConnection>
 
    internal override SqlConnection NewConnection(string connectionString) => new(connectionString);
 
+   ///<summary>A <see cref="WindowsLoginRefusedException"/> when the server refused the Windows login of a connection lent with Windows<br/>
+   /// authentication: SqlClient's says only that the login failed, not why the connection logs in as this process's Windows account.</summary>
+   internal override Exception? ExplainedFailureToOpen(string connectionString, Exception failure)
+   {
+      var lent = BuilderOf(connectionString);
+      return lent.IntegratedSecurity && failure is SqlException refused && IsARefusedLogin(refused) ? new WindowsLoginRefusedException(lent, refused) : null;
+   }
+
+   ///<summary>Whether one of the server's errors in <paramref name="failure"/> refuses a login: 18456, the login failed, which the server<br/>
+   /// sends whatever the reason; 4060, the login may not open the database; 18452, the login is of an untrusted domain; 18470, the login is<br/>
+   /// disabled.</summary>
+   static bool IsARefusedLogin(SqlException failure) => failure.Errors.Cast<SqlError>().Any(it => it.Number is 18456 or 4060 or 18452 or 18470);
+
    internal override string SessionOf(SqlConnection openConnection) => openConnection.ClientConnectionId.ToString();
 
    internal override void ClearPool(string connectionString)
