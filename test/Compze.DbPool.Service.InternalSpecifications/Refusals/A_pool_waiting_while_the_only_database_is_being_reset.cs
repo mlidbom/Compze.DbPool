@@ -13,6 +13,10 @@ public class A_pool_waiting_while_the_only_database_is_being_reset : DbPoolServi
    [PCT] public async Task the_refusal_says_no_database_is_reserved_and_one_is_being_reset()
    {
       const string table = "held_during_the_reset";
+      //review: this first lending waits at most HowLongAPoolWaits, 2 seconds, for the service to create the only database. SQL Server
+      //   LocalDB on a GitHub Windows runner took longer under the whole suite's load, and this failed (CI run 48156075917).
+      //   A_pool_waiting_for_a_database_while_the_only_one_is_held and A_reservation_refused_while_several_processes_hold_the_databases
+      //   give the creation of theirs the same 2 seconds.
       var connectionString = await ConnectionStringOfTheDatabaseLentAsync(NewPool(), "returned with a table");
       await Instance.CreateTableAsync(connectionString, table);
       await using var holdingTheLock = await Instance.OpenTransactionHoldingALockOnAsync(connectionString, table);
