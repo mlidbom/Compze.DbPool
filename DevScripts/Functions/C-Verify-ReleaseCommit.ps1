@@ -3,9 +3,9 @@ function C-Verify-ReleaseCommit {
     .SYNOPSIS
     Verifies the pushed commit a release is to be made from: full CI on it, and one verdict.
     .DESCRIPTION
-    Starts CI (ci.yml) on the branch's pushed commit, which runs the specifications on every SQL layer on Linux, and on
-    PostgreSQL and SQL Server on Windows, where its DbPool service lends the tests Windows logins. Nothing runs on this machine
-    or on threadripper: CI covers it all.
+    Starts CI (ci.yml) on the branch's pushed commit, which runs the specifications on every SQL layer on Linux, on PostgreSQL
+    on Windows, and those of SQL Server's Windows logins on Windows. Nothing runs on this machine or on threadripper: CI covers
+    it all.
 
     Waits quietly for the run, then reports it, each job that didn't succeed, the release gate's verdict
     (.github/scripts/Assert-CiPassedForCommit.ps1, which publish.yml checks too), and the warnings CI's builds reported, of

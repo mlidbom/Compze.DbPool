@@ -1,4 +1,5 @@
-# Runs each server layer on Linux, and PostgreSQL and SQL Server on Windows, against the DbPool service built from this commit.
+# Runs each server layer on Linux and PostgreSQL on Windows against the DbPool service built from this commit, and the Windows
+# logins of SQL Server on Windows.
 name: Build and test
 
 on:
@@ -122,17 +123,10 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # PostgreSQL and SQL Server on Windows, a job each, with the server GitHub's Windows image has installed, and a DbPool service
-  # built from this commit that owns it. On SQL Server, the service lends the tests Windows logins, which only a server on the
-  # tests' own Windows machine can take.
   windows:
-    name: ${{ matrix.layer }} on Windows
+    name: PgSql on Windows
     runs-on: windows-latest
     timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        layer: [PgSql, MsSql]
 
     defaults:
       run:
@@ -145,22 +139,18 @@ jobs:
         with:
           dotnet-version: '11.0.x'
 
-      - if: matrix.layer == 'PgSql'
-        uses: ./.github/actions/postgresql-on-windows
-
-      - if: matrix.layer == 'MsSql'
-        uses: ./.github/actions/sql-server-on-windows
+      - uses: ./.github/actions/postgresql-on-windows
 
       - name: Choose the SQL layer
         run: |
-          echo "${{ matrix.layer }}" > test/Compze.DbPool.Tests.Infrastructure/TestUsingSqlLayers
+          echo PgSql > test/Compze.DbPool.Tests.Infrastructure/TestUsingSqlLayers
           echo "COMPZE_TEST_DIAGNOSTICS_DIRECTORY=$GITHUB_WORKSPACE/TestResults/diagnostics" >> "$GITHUB_ENV"
 
       - name: Build
         run: dotnet build Compze.DbPool.slnx --configuration Debug
 
       - name: Start the DbPool service
-        run: bash .github/scripts/start-dbpool-service.sh "${{ matrix.layer }}"
+        run: bash .github/scripts/start-dbpool-service.sh PgSql
 
       - name: Test
         run: >-
@@ -175,7 +165,58 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: dbpool-test-results-windows-${{ matrix.layer }}
+          name: dbpool-test-results-windows-PgSql
+          path: TestResults/**
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # What the jobs above can't run: a test logging in to SQL Server as its own Windows account, which only a server on the test's
+  # own Windows machine takes. So this job runs only the specifications of the logins a DbPool service lends, on the SQL Server
+  # LocalDB that GitHub's Windows image has, and fails unless the test that logs in as its Windows account passed, rather than
+  # skipped. Only these: the rest of the suite on LocalDB took longer than any other job, and the specifications that give the
+  # service 2 seconds to create a database failed there when it took longer.
+  windows-logins:
+    name: Windows logins on SQL Server
+    runs-on: windows-latest
+    timeout-minutes: 15
+
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '11.0.x'
+
+      - uses: ./.github/actions/sql-server-on-windows
+
+      - name: Choose the SQL layer
+        run: echo MsSql > test/Compze.DbPool.Tests.Infrastructure/TestUsingSqlLayers
+
+      - name: Build
+        run: dotnet build test/Compze.DbPool.Service.InternalSpecifications --configuration Debug
+
+      - name: Test
+        run: >-
+          dotnet test test/Compze.DbPool.Service.InternalSpecifications --configuration Debug --no-build
+          --filter "FullyQualifiedName~.InternalSpecifications.Logins." --results-directory TestResults --logger trx
+
+      - name: Require that a test logged in as its Windows account
+        shell: pwsh
+        run: |
+          $results = foreach ($trx in Get-ChildItem TestResults -Filter *.trx -Recurse) { ([xml](Get-Content -Raw $trx)).TestRun.Results.UnitTestResult }
+          $windowsLogins = @($results | Where-Object testName -Like '*logs_in_as_its_Windows_account*')
+          $windowsLogins | ForEach-Object { "$($_.outcome): $($_.testName)" }
+          if (!$windowsLogins -or ($windowsLogins | Where-Object outcome -NE 'Passed')) { throw 'No test logged in as its Windows account: the specification that does skipped, or ran nowhere.' }
+
+      - name: Upload the test results
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dbpool-test-results-windows-logins
           path: TestResults/**
           if-no-files-found: ignore
           retention-days: 7

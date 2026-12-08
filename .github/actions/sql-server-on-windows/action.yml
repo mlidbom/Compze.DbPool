@@ -1,10 +1,10 @@
 name: SQL Server on Windows
 description: >-
-  Starts SQL Server Express LocalDB, which GitHub's Windows image has installed with Visual Studio, for a job's DbPool service to
-  own, and gives it a password login for the service's master connection string, which COMPOSABLE_MSSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING
-  then names. The job's Windows account owns the instance, and so is a sysadmin of it: a test of the job logs in as that account when
-  its service lends Windows logins, as the services of Magnus's machines do. GitHub's service containers, in which the Linux jobs run
-  their database servers, can't run on a Windows runner.
+  Starts SQL Server Express LocalDB, which GitHub's Windows image has installed with Visual Studio, and gives it a password login
+  for a DbPool service's master connection string, which COMPOSABLE_MSSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING then names. The
+  job's Windows account owns the instance, and so is a sysadmin of it: a test of the job logs in as that account when a DbPool
+  service lends it a Windows login. GitHub's service containers, in which the Linux jobs run their database servers, can't run on
+  a Windows runner.
 
 runs:
   using: composite

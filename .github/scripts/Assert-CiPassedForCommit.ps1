@@ -1,6 +1,5 @@
 # The release gate: fails unless a run of the CI workflow (ci.yml) of the commit about to be released has passed. Every CI run
-# runs the specifications on every SQL layer, on Linux and on Windows, and skips nothing, so a run that concluded success is a
-# pass.
+# runs all of its jobs, the specifications on every SQL layer among them, so a run that concluded success is a pass.
 #
 # Used by the Publish workflow (publish.yml) as its first job, and by C-Verify-ReleaseCommit.
 #

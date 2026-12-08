@@ -51,9 +51,9 @@ or the one `--service` names. It is the installed tool, and needs no module.
 ## CI
 
 `.github/workflows/ci.yml` runs `build-and-test.yml` on pushes to main and on pull requests: one Linux job per SQL layer,
-each with its database in a service container, and Windows jobs for PostgreSQL and SQL Server, using the servers the runner
-has installed. SQL Server's is LocalDB, and its service lends the tests Windows logins, as on Magnus's machines. A push to
-another branch starts none: `gh workflow run ci.yml --ref <branch>` does.
+each with its database in a service container; a Windows job using the runner's installed PostgreSQL; and one that runs only
+the specifications of Windows logins, on the SQL Server LocalDB the Windows runner has. A push to another branch starts none:
+`gh workflow run ci.yml --ref <branch>` does.
 
 ## Releasing
 
