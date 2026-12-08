@@ -1,3 +1,4 @@
+using System.Security.Principal;
 using Microsoft.Data.SqlClient;
 
 namespace Compze.DbPool.MicrosoftSql._private;
@@ -11,8 +12,12 @@ sealed class WindowsLoginRefusedException : Exception
    ///<param name="refused">SqlClient's exception, which says only that the login failed.</param>
    internal WindowsLoginRefusedException(SqlConnectionStringBuilder lentConnectionString, SqlException refused) : base(
       $"""
-       SQL Server at {lentConnectionString.DataSource} refused this process's Windows account, {Environment.UserDomainName}\{Environment.UserName}, the database {lentConnectionString.InitialCatalog}: {refused.Message}
+       SQL Server at {lentConnectionString.DataSource} refused this process's Windows account, {TheWindowsAccountOfThisProcess}, the database {lentConnectionString.InitialCatalog}: {refused.Message}
        The DbPool service lent this process a connection with Windows authentication, as its configuration's MicrosoftSqlWindowsAuthenticationOnThisMachine has it do for a process on Windows on its machine. So the account needs a login on that SQL Server with rights in the pool's databases, such as a sysadmin's. Or turn the setting off, and the service lends the login of its master connection string.
        """,
       refused) {}
+
+   ///<summary>The Windows account this process runs as, as SQL Server names its login, such as <c>THREADRIPPER\magnu</c> or<br/>
+   /// <c>NT AUTHORITY\SYSTEM</c>: only a process on Windows is lent a Windows login.</summary>
+   static string TheWindowsAccountOfThisProcess => OperatingSystem.IsWindows() ? WindowsIdentity.GetCurrent().Name : $@"{Environment.UserDomainName}\{Environment.UserName}";
 }

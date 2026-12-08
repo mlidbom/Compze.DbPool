@@ -444,7 +444,7 @@ public sealed class TheSqlInstance
 
    ///<summary>The login of SQL Server that this process's Windows account logs in as with Windows authentication, in capitals, as<br/>
    /// <see cref="LoginOfAsync(string)"/> reads it.</summary>
-   internal static string LoginOfTheWindowsAccountOfThisProcess => $@"{Environment.UserDomainName}\{Environment.UserName}".ToUpperInvariant();
+   internal static string LoginOfTheWindowsAccountOfThisProcess => (OperatingSystem.IsWindows() ? System.Security.Principal.WindowsIdentity.GetCurrent().Name : $@"{Environment.UserDomainName}\{Environment.UserName}").ToUpperInvariant();
 
    ///<summary>Whether read-committed snapshot isolation is on in the SQL Server database <paramref name="connectionString"/> connects to.</summary>
    internal async Task<bool> ReadCommittedSnapshotIsOnInAsync(string connectionString)
