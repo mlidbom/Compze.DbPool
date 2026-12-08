@@ -1,3 +1,4 @@
+using Compze.DbPool.Service._private.Engines;
 using Compze.DbPool.Service._private.Listening;
 using Compze.DbPool.ServiceClient._internal.Protocol;
 
@@ -17,10 +18,16 @@ sealed class Pool
       ReturnsNoSessionHoldingLocks = request.ReturnsNoSessionHoldingLocks;
       OpenedBy = request.OpenedBy;
       HeldOpenBy = heldOpenBy;
+      ItsProcessRuns = WhereItsProcessRuns(request.OpenedBy, heldOpenBy);
    }
 
    internal Guid Id { get; }
    internal ClientProcess? OpenedBy { get; }
+
+   ///<summary>Where the process that opened it runs, which decides the login it is lent: on Windows on this machine when its client says it<br/>
+   /// runs on Windows on a machine of this one's name, and the connection it was opened over came from this machine.</summary>
+   internal WhereTheBorrowerRuns ItsProcessRuns { get; }
+
    internal TimeSpan ReservationLength { get; }
 
    ///<summary>Whether its client closes each connection it opened to a database, and has the server reset each session its driver keeps,<br/>
@@ -43,4 +50,12 @@ sealed class Pool
    internal void HoldOpenBy(ConnectionOfARequest connection) => HeldOpenBy = connection;
 
    internal bool IsHeldOpenBy(ConnectionOfARequest connection) => HeldOpenBy == connection;
+
+   ///<summary>Where the process that <paramref name="openedBy"/> describes runs, as <see cref="ItsProcessRuns"/> says: its client's word alone<br/>
+   /// could be wrong where a process on another machine reaches the service through a proxy on this one, and the connection alone where a<br/>
+   /// process on this machine runs in a Linux container or WSL, whose connections to Windows can come from Windows' own addresses.</summary>
+   static WhereTheBorrowerRuns WhereItsProcessRuns(ClientProcess? openedBy, ConnectionOfARequest openedOver) =>
+      openedBy is { RunsOnWindows: true } process && process.MachineName.Equals(Environment.MachineName, StringComparison.OrdinalIgnoreCase) && openedOver.ComesFromThisMachine
+         ? WhereTheBorrowerRuns.OnWindowsOnThisMachine
+         : WhereTheBorrowerRuns.ElsewhereOrUnknown;
 }

@@ -67,6 +67,16 @@ sealed partial class DbPoolServiceConfiguration
    ///<summary>The master connection string of the SQL Server instance the service owns, or null for none: see <see cref="PostgreSql"/>.</summary>
    internal string? MicrosoftSql { get; init; }
 
+   ///<summary>Whether a pool whose process runs on Windows on this machine connects to the SQL Server instance with Windows authentication, as<br/>
+   /// that process's Windows account, rather than with the login of <see cref="MicrosoftSql"/>, which pools elsewhere get: false unless<br/>
+   /// configured. For a SQL Server on this machine, whose logins include the accounts the tests on this machine run as, with rights in the<br/>
+   /// pool's databases, such as a sysadmin's.</summary>
+   ///<remarks>SQL Server 2025 checks a password with PBKDF2 at each login, 100,000 rounds of SHA-512, which cost threadripper's SQL Server about<br/>
+   /// 144 ms of processor time a login, against 2.4 ms for a Windows login: two-thirds of its processor time in a run of Compze's suite<br/>
+   /// (2026-12-08). Windows authentication between two machines with no domain fails, so a pool on another machine gets the password<br/>
+   /// login still. The service's own connections keep the login of <see cref="MicrosoftSql"/>: they are few, and their driver keeps them.</remarks>
+   internal bool MicrosoftSqlWindowsAuthenticationOnThisMachine { get; init; }
+
    ///<summary>How many databases of its pool the service may have on each instance. Once that many exist, those it found as it started<br/>
    /// included, and none is ready, a reservation waits for one.</summary>
    internal int MaximumNumberOfDatabases { get; init; } = 100;
@@ -97,6 +107,7 @@ sealed partial class DbPoolServiceConfiguration
                 PostgreSql = read.PostgreSql,
                 MySql = read.MySql,
                 MicrosoftSql = read.MicrosoftSql,
+                MicrosoftSqlWindowsAuthenticationOnThisMachine = read.MicrosoftSqlWindowsAuthenticationOnThisMachine ?? false,
                 MaximumNumberOfDatabases = read.MaximumNumberOfDatabases ?? 100,
                 HowLongAPoolWaits = read.HowLongAPoolWaits ?? DefaultWait
              }.AssertValid();
@@ -125,6 +136,8 @@ sealed partial class DbPoolServiceConfiguration
       if(HowLongTheServiceKeepsAnIdleSessionInADatabase < TimeSpan.FromSeconds(1) || HowLongTheServiceKeepsAnIdleSessionInADatabase.Ticks % TimeSpan.TicksPerSecond != 0)
          throw new ArgumentException($"The service keeps an idle session in a database for whole seconds, at least one, not {HowLongTheServiceKeepsAnIdleSessionInADatabase.TotalSeconds}: the driver closes an idle session by the second.");
       if(Port is < 0 or > 65535) throw new ArgumentException($"{nameof(Port)} is {Port}: a port is from 0 to 65535, 0 for one the system chooses.");
+      if(MicrosoftSqlWindowsAuthenticationOnThisMachine && MicrosoftSql == null)
+         throw new ArgumentException($"{nameof(MicrosoftSqlWindowsAuthenticationOnThisMachine)} is on, and the configuration names no SQL Server instance, {nameof(MicrosoftSql)}, for it to be on for.");
       return this;
    }
 
@@ -140,6 +153,7 @@ sealed partial class DbPoolServiceConfiguration
       public string? PostgreSql { get; init; }
       public string? MySql { get; init; }
       public string? MicrosoftSql { get; init; }
+      public bool? MicrosoftSqlWindowsAuthenticationOnThisMachine { get; init; }
       public int? MaximumNumberOfDatabases { get; init; }
       public TimeSpan? HowLongAPoolWaits { get; init; }
    }

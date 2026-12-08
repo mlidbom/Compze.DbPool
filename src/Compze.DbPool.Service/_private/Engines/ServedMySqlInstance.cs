@@ -78,7 +78,7 @@ sealed class ServedMySqlInstance : ServedSqlInstanceWhoseSessionsSwitchDatabases
    static string LocksOfTheDatabase(string databaseName) =>
       $"threads.TYPE = 'FOREGROUND' AND (locks.OBJECT_SCHEMA = '{databaseName}' OR (locks.OBJECT_TYPE = 'USER LEVEL LOCK' AND threads.PROCESSLIST_DB = '{databaseName}'))";
 
-   internal override string ConnectionStringFor(string databaseName) =>
+   protected override string ConnectionStringWithTheMasterLoginTo(string databaseName) =>
       new MySqlConnectionStringBuilder(MasterConnectionString) { Database = databaseName, MinimumPoolSize = 1, ConnectionLifeTime = 10 }.ConnectionString;
 
    internal override async Task CreateEmptyDatabaseAsync(string databaseName, CancellationToken cancellationToken) => await ResetDatabaseAsync(databaseName, cancellationToken).caf();

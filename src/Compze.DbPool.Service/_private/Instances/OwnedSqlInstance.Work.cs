@@ -236,8 +236,8 @@ sealed partial class OwnedSqlInstance
 
       internal override bool TryServe(OwnedSqlInstance instance, Ownership ownership)
       {
-         if(ownership.PoolWithId(_poolId) == null) return Answered(DatabaseReserved.Refused($"No pool with the id {_poolId} is open: it was returned, the connection that held it open ended, or this service never opened it."));
-         if(ownership.DatabaseReservedFor(_poolId, _reservationName) is {} reserved) return Answered(DatabaseReserved.Reserved(reserved.Name, instance._instance.ConnectionStringFor(reserved.Name)));
+         if(ownership.PoolWithId(_poolId) is not {} pool) return Answered(DatabaseReserved.Refused($"No pool with the id {_poolId} is open: it was returned, the connection that held it open ended, or this service never opened it."));
+         if(ownership.DatabaseReservedFor(_poolId, _reservationName) is {} reserved) return Answered(instance.Lent(reserved, pool));
          if(ownership.ReadyDatabaseSetUpWith(Schema, DatabasesItsProcessKeepsConnectionsTo) is {} readyAndKept) return TryReserveReady(instance, readyAndKept, ownership);
          if(WaitsForADatabaseItsProcessKeeps(instance, ownership)) return false;
          if(ownership.ReadyDatabaseSetUpWith(Schema) is {} ready) return TryReserveReady(instance, ready, ownership);
@@ -285,7 +285,7 @@ sealed partial class OwnedSqlInstance
          var itsProcessKeepsConnectionsToIt = DatabasesItsProcessKeepsConnectionsTo.Contains(reserved.Name);
          if(itsProcessKeepsConnectionsToIt) instance._lendingTally.LentADatabaseItsProcessKeeps();
          if(_waitForADatabaseItsProcessKeeps != WaitForADatabaseItsProcessKeeps.NotBegun) instance._lendingTally.WaitedForADatabaseItsProcessKeeps(andWasLentOne: itsProcessKeepsConnectionsToIt);
-         return Answered(DatabaseReserved.Reserved(reserved.Name, instance._instance.ConnectionStringFor(reserved.Name)));
+         return Answered(instance.Lent(reserved, pool));
       }
 
       ///<summary>Where a reservation is in its one wait for a database its process keeps connections to.</summary>
@@ -322,7 +322,7 @@ sealed partial class OwnedSqlInstance
          if(ownership.DatabaseReservedFor(_sharingPoolId, _reservationName) is not {} shared)
             return Answered(DatabaseReserved.Refused($"The pool {_sharingPoolId} holds no database reserved for '{_reservationName}' that it shares: it returned it, its process ended, or it reserved it at another DbPool service."));
          pool.Join(shared);
-         return Answered(DatabaseReserved.Reserved(shared.Name, instance._instance.ConnectionStringFor(shared.Name)));
+         return Answered(instance.Lent(shared, pool));
       }
 
       protected override DatabaseReserved RefusalSaying(string why) => DatabaseReserved.Refused(why);
@@ -392,4 +392,8 @@ sealed partial class OwnedSqlInstance
 
       public override string ToString() => $"the return of the pool {_poolId}";
    }
+
+   ///<summary>The answer that lends <paramref name="database"/> to <paramref name="pool"/>: the database's name, and the connection string the<br/>
+   /// pool's users connect with, as where its process runs decides.</summary>
+   DatabaseReserved Lent(PoolDatabase database, Pool pool) => DatabaseReserved.Reserved(database.Name, _instance.ConnectionStringFor(database.Name, pool.ItsProcessRuns));
 }
