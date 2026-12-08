@@ -19,7 +19,9 @@ sealed class ServedPgSqlInstance : ServedSqlInstance
 
    internal override SqlEngine Engine => SqlEngine.PostgreSql;
 
-   internal override string Description => new NpgsqlConnectionStringBuilder(MasterConnectionString) is var builder ? $"PostgreSQL at {builder.Host}:{builder.Port}" : "";
+   internal override string Address => new NpgsqlConnectionStringBuilder(MasterConnectionString) is var builder ? $"{builder.Host}:{builder.Port}" : "";
+
+   internal override string Description => $"PostgreSQL at {Address}";
 
    internal override DbConnection NewOwnershipConnection(string lockName) =>
       new NpgsqlConnection(new NpgsqlConnectionStringBuilder(MasterConnectionString) { Pooling = false, KeepAlive = 5, ApplicationName = NameOfTheOwnershipConnection(lockName) }.ConnectionString);

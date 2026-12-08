@@ -1,3 +1,4 @@
+using Compze.DbPool.Service._private.Engines;
 using Compze.DbPool.Service._private.Instances;
 using Compze.DbPool.ServiceClient._internal;
 
@@ -9,8 +10,12 @@ sealed class SqlInstanceSnapshot
 {
    public required SqlEngine Engine { get; init; }
 
-   ///<summary>The instance's server and port, as the service's log names it, such as <c>PostgreSQL at localhost:5432</c>.</summary>
+   ///<summary>The instance as the service's log names it: its engine and <see cref="Address"/>, such as <c>PostgreSQL at localhost:5432</c>.</summary>
    public required string Server { get; init; }
+
+   ///<summary>Where the service reaches the instance: see <see cref="ServedSqlInstance.Address"/>. Null from a service of 0.28.1-alpha or<br/>
+   /// earlier, which hasn't it.</summary>
+   public string? Address { get; init; }
 
    ///<summary>Why the service doesn't own the instance, or null when it does: it lends nothing there until it does.</summary>
    public required string? WhyNotOwned { get; init; }

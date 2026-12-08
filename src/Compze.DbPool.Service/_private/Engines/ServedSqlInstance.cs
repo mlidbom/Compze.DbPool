@@ -33,7 +33,12 @@ abstract class ServedSqlInstance
 
    internal abstract SqlEngine Engine { get; }
 
-   ///<summary>The instance as a log names it: its server and port, never its credentials.</summary>
+   ///<summary>Where the service reaches the instance, as its master connection string names it: <c>host:port</c> for PostgreSQL and MySQL, SQL<br/>
+   /// Server's data source, such as <c>localhost</c> or <c>tcp:192.168.0.11,1433</c>. Never its credentials.</summary>
+   internal abstract string Address { get; }
+
+   ///<summary>The instance as a log names it: its engine and <see cref="Address"/>, such as <c>PostgreSQL at localhost:5432</c>, never its<br/>
+   /// credentials.</summary>
    internal abstract string Description { get; }
 
    ///<summary>A new, closed connection to the instance's master database that no driver pool shares: the ownership connection, which holds<br/>

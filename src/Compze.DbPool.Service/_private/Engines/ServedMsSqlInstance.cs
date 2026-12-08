@@ -17,7 +17,9 @@ sealed class ServedMsSqlInstance : ServedSqlInstanceWhoseSessionsSwitchDatabases
 
    internal override SqlEngine Engine => SqlEngine.MicrosoftSql;
 
-   internal override string Description => $"SQL Server at {new SqlConnectionStringBuilder(MasterConnectionString).DataSource}";
+   internal override string Address => new SqlConnectionStringBuilder(MasterConnectionString).DataSource;
+
+   internal override string Description => $"SQL Server at {Address}";
 
    internal override DbConnection NewOwnershipConnection(string lockName) =>
       new SqlConnection(new SqlConnectionStringBuilder(MasterConnectionString) { Pooling = false, InitialCatalog = "master", ApplicationName = NameOfTheOwnershipConnection(lockName) }.ConnectionString);

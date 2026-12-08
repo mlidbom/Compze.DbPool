@@ -12,7 +12,9 @@ sealed class ServedMySqlInstance : ServedSqlInstanceWhoseSessionsSwitchDatabases
 
    internal override SqlEngine Engine => SqlEngine.MySql;
 
-   internal override string Description => new MySqlConnectionStringBuilder(MasterConnectionString) is var builder ? $"MySQL at {builder.Server}:{builder.Port}" : "";
+   internal override string Address => new MySqlConnectionStringBuilder(MasterConnectionString) is var builder ? $"{builder.Server}:{builder.Port}" : "";
+
+   internal override string Description => $"MySQL at {Address}";
 
    internal override DbConnection NewOwnershipConnection(string lockName) =>
       new MySqlConnection(new MySqlConnectionStringBuilder(MasterConnectionString) { Pooling = false, Keepalive = 5, ApplicationName = NameOfTheOwnershipConnection(lockName) }.ConnectionString);

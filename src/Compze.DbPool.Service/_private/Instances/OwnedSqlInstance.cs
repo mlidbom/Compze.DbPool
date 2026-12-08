@@ -114,6 +114,7 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
    {
       Engine = _instance.Engine,
       Server = _instance.Description,
+      Address = _instance.Address,
       WhyNotOwned = _ownership is null ? _whyNotOwned : null,
       Databases = _ownership?.SnapshotOfTheDatabases() ?? [],
       Pools = _ownership?.SnapshotOfThePools() ?? [],
