@@ -1,3 +1,5 @@
+using System.Data.Common;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Compze.DbPool.ServiceClient._internal.Protocol;
 using Compze.DbPool.Tests.Infrastructure.XUnit;
@@ -46,6 +48,55 @@ public partial class A_service_that_lent_a_database : DbPoolServiceSpecification
                               .Contain($" {Holder.Id} ")
                               .Contain($" {Holder.MachineName} ")
                               .Satisfy(it => ATime().IsMatch(it));
+   }
+
+   ///<summary><c>status --json</c>: the service's snapshot as JSON, which a program reads by the names of the snapshot's properties.</summary>
+   public class whose_status_command_is_run_with_json : A_service_that_lent_a_database
+   {
+      CommandOfTheServicesProgram _status = null!;
+      JsonNode _snapshot = null!;
+
+      protected override async Task InitializeAsyncInternal()
+      {
+         await base.InitializeAsyncInternal();
+         _status = await CommandOfTheServicesProgram.RunAsync(PoolName, "status", "--service", ServiceAddress.ToString(), "--json");
+         _snapshot = JsonNode.Parse(_status.StandardOutput) ?? throw new InvalidOperationException($"The status command printed no JSON object: {_status.StandardOutput}");
+      }
+
+      JsonNode TheInstance => _snapshot["Instances"]!.AsArray().Single()!;
+
+      JsonNode TheReservationOfTheDatabaseLent => TheInstance["Databases"]!.AsArray().Single(it => (string)it!["Name"]! == _lent)!["Reservation"]!;
+
+      [PCT] public void it_exits_with_0_writing_no_error() => new { _status.ExitCode, _status.StandardError }.Must().Be(new { ExitCode = 0, StandardError = "" });
+
+      [PCT] public void the_instance_names_its_engine_and_the_address_the_service_reaches_it_at() =>
+         new { Engine = (string)TheInstance["Engine"]!, Address = (string)TheInstance["Address"]! }
+            .Must().Be(new { Engine = Instance.Served().Engine.ToString(), Instance.Served().Address });
+
+      [PCT] public void the_reservation_of_the_database_lent_names_its_name_and_the_holding_process_its_id_and_machine() =>
+         new
+         {
+            Name = (string)TheReservationOfTheDatabaseLent["Name"]!,
+            Holder = new
+            {
+               Name = (string)TheReservationOfTheDatabaseLent["Holder"]!["Name"]!,
+               Id = (int)TheReservationOfTheDatabaseLent["Holder"]!["Id"]!,
+               MachineName = (string)TheReservationOfTheDatabaseLent["Holder"]!["MachineName"]!
+            }
+         }.Must().Be(new { Name = Reservation, Holder = new { Holder.Name, Holder.Id, Holder.MachineName } });
+
+      [PCT] public void it_holds_neither_the_master_connection_string_of_the_instance_nor_its_password() =>
+         _status.StandardOutput.Must()
+                .NotContain(Instance.MasterConnectionString)
+                .Satisfy(it => PasswordOf(Instance.MasterConnectionString) is not {} password || !it.Contains(password, StringComparison.Ordinal));
+
+      ///<summary>The password <paramref name="connectionString"/> logs in with, under the key any of the three drivers gives it, or null for a<br/>
+      /// login with none, such as SQL Server's Windows authentication.</summary>
+      static string? PasswordOf(string connectionString) =>
+         new DbConnectionStringBuilder { ConnectionString = connectionString } is var builder
+         && (builder.TryGetValue("Password", out var password) || builder.TryGetValue("Pwd", out password))
+            ? (string)password
+            : null;
    }
 
    ///<summary>The service's web pages, which a browser opens at their overview, and moves between by the links of the link bar on top of each.</summary>

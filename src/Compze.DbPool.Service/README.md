@@ -134,6 +134,34 @@ its databases in the last whole minute. `--service <host:port>` asks the one on 
 `--service threadripper:7531`. It reaches the service as the pools do, at the port the service lends at. A service of
 0.26.1-alpha or earlier can't answer it.
 
+`--json`, alone or with `--service`, prints the same as JSON, for a program to read: the service's snapshot, each property
+under the name it has in the service's code. Times are in UTC, in ISO 8601; durations are `[d.]hh:mm:ss[.fffffff]`;
+engines and states are by name. It holds no credentials: an instance is named by its server and port alone.
+
+- **The service:** `TakenAt`, `Version`, `MachineName`, `RunningSince`, `Address`, where the pools reach it, `WebPage`,
+  null without one, `Configuration` and `Instances`.
+- **`Configuration`:** `PoolName`, `MaximumNumberOfDatabases`, `HowLongAPoolWaits`,
+  `HowLongAReservationWaitsForADatabaseItsProcessKeeps`, `HowLongTheServiceKeepsAnIdleSessionInADatabase` and
+  `MicrosoftSqlWindowsAuthenticationOnThisMachine`.
+- **Each of `Instances`:** `Engine`, `PostgreSql`, `MySql` or `MicrosoftSql`; `Server`, as the text names it, such as
+  `PostgreSQL at localhost:5432`; `Address`, where the service reaches it, `host:port` for PostgreSQL and MySQL and SQL
+  Server's data source, null from a service of 0.28.1-alpha or earlier; `WhyNotOwned`, null when the service owns it;
+  `Databases`; `Pools`; `RequestsWaiting`; and `LastMinute`, null before a whole minute has passed.
+- **Each of `Databases`:** `Name`; `State`, `Ready`, `Reserved` while lent, `Retired`, or one of those on the way to
+  ready, `Preparing`, `BeingChecked`, `NeedsEmptying`, `BeingEmptied`, `NeedsReset` or `BeingReset`; `Schema`, the start
+  of the hash of the tables it is set up with, null for none; and `Reservation`, null unless it is lent: `Name`, `PoolId`,
+  `Holder`, `Since` and `Until`.
+- **A process,** a reservation's `Holder` and a pool's `OpenedBy`: `Id`, `Name`, `MachineName` and `RunsOnWindows`. Null
+  for a pool whose client, of 0.25.0-alpha or earlier, didn't say.
+- **Each of `Pools`:** `Id`, `OpenedBy`, `OpenedAt`, `ReservationLength` and `DatabasesHeld`.
+- **`LastMinute`:** `From` and `To`, and a count of each thing the service did with the instance's databases between
+  them, such as `Lent`, `Created`, `EmptiedKeepingTheirTables` and `MostPoolsOpen`.
+
+```powershell
+(compze-dbpool-service status --service threadripper:7531 --json | ConvertFrom-Json).Instances |
+   Select-Object Engine, Address, @{ Name = 'Lent'; Expression = { @($_.Databases | Where-Object State -eq Reserved).Count } }
+```
+
 The web pages show the same, from `http://<ListenOn>:<WebPagePort>/`, such as `http://192.168.0.11:7532/`: an overview
 of the configuration, each SQL instance's counts and the lending of the last minute, a page of the databases lent, and a
 page of the pools open, joined by a link bar on top of each. The overview's counts of the databases lent and the pools
