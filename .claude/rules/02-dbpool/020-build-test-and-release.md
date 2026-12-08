@@ -51,8 +51,9 @@ or the one `--service` names. It is the installed tool, and needs no module.
 ## CI
 
 `.github/workflows/ci.yml` runs `build-and-test.yml` on pushes to main and on pull requests: one Linux job per SQL layer,
-each with its database in a service container, and a Windows job using the runner's installed PostgreSQL. A push to another
-branch starts none: `gh workflow run ci.yml --ref <branch>` does.
+each with its database in a service container, and Windows jobs for PostgreSQL and SQL Server, using the servers the runner
+has installed. SQL Server's is LocalDB, and its service lends the tests Windows logins, as on Magnus's machines. A push to
+another branch starts none: `gh workflow run ci.yml --ref <branch>` does.
 
 ## Releasing
 
@@ -61,7 +62,8 @@ A merge to main that changes a package is released, as in Compze:
 1. **Prepare on the work branch** after its last merge of main: raise `Version` in `Directory.Build.props`, minor by
    default, and give it a section in `CHANGELOG.md`, `## [<version>] - <date>`, saying what changed for a consumer of
    each package. All six packages are released at that version, whatever changed.
-2. **Verify:** zero warnings; the specifications on all three layers; a CI run of the commit.
+2. **Verify:** push, then run `C-Verify-ReleaseCommit`: full CI on the pushed commit, ending with one verdict, that it
+   passed with no build warnings. It runs nothing on this machine or threadripper.
 3. **The go:** send `compze-owner-rep` the SHA and the evidence. On its go, fast-forward main to the SHA, push main, then
    push the tag `v<version>` on it. That tag starts `.github/workflows/publish.yml`, which checks that a CI run of the commit
    passed, publishes to the shared feed and nuget.org, and makes the GitHub release once the shared feed serves the version.

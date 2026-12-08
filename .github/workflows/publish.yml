@@ -26,18 +26,18 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       actions: read
+      contents: read
     steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts
+
+      # The gate C-Verify-ReleaseCommit ends with too. Once a CI run of the commit passes, push the tag again.
       - name: Require a passed CI run of the tagged commit
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          # GitHub's status filter can omit a run whose conclusion already says success.
-          passing_runs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&per_page=100" \
-            --jq '.workflow_runs[] | select(.conclusion == "success") | .id')
-          if [ -z "$passing_runs" ]; then
-            echo "::error::No CI run of $GITHUB_SHA has passed: run ci.yml on it, then push the tag again."
-            exit 1
-          fi
+        shell: pwsh
+        run: .github/scripts/Assert-CiPassedForCommit.ps1 -Repository '${{ github.repository }}' -CommitSha '${{ github.sha }}'
 
   pack:
     needs: ci-passed
