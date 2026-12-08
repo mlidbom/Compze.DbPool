@@ -30,6 +30,11 @@ A change takes a restart. `run --configuration <file>` reads another file. A pro
 rather than ignored: `PoolName`, which version 0.1.0 read, and `RegistryServerPort`, which versions before 0.5.0 read for
 the port, too. Unless `ListenOn` is a loopback address, the service listens on every address of the machine, IPv6 and IPv4.
 
+Two more properties are optional. `MaximumNumberOfDatabases` is how many databases of its pool the service may have on each
+instance: 100 unless set. Each database the service creates stays, to be lent again, so a higher limit takes more of the
+servers' disk for good. `HowLongAPoolWaits` is how long a reservation waits for a ready database before the service
+refuses it: `"00:00:30"` unless set, and at most 35 seconds.
+
 **As a Windows service that starts with Windows:** `compze-dbpool-service install-windows-service [--configuration <file>]`,
 in an elevated prompt, with the configuration filled in. It registers the service, which reads that file each time it
 starts, and starts it; its log goes to `service.log` beside the configuration file. `uninstall-windows-service` stops it and

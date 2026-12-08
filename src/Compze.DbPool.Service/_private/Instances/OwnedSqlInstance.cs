@@ -227,7 +227,7 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
 #pragma warning restore CA2000
          _ownership = ownership;
          _dropsUnderWay.Clear();
-         ServiceLog.Info($"The DbPool service owns {_instance.Description} under the pool name '{_poolName}'. It resets the {ownership.Databases.Count()} databases of the pool it found there, and lends each again once empty.");
+         ServiceLog.Info($"The DbPool service owns {_instance.Description} under the pool name '{_poolName}'. It resets the {ownership.Databases.Count()} databases of the pool it found there, of the {_maximumNumberOfDatabases} it may have, and lends each again once empty.");
          _started.TrySetResult();
       }
 #pragma warning disable CA1031 // The guard around one attempt to take the lock: whatever it failed with is why the service doesn't own the instance, which a refusal tells, and it tries again.
