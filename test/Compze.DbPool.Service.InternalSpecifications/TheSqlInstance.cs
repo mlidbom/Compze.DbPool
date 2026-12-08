@@ -42,8 +42,10 @@ public sealed class TheSqlInstance
       _ => throw new ArgumentOutOfRangeException()
    };
 
-   ///<summary>A configuration of a service whose only instance is this one, with <paramref name="builtInSettings"/>.</summary>
-   internal DbPoolServiceConfiguration ConfigurationOwningOnlyThis(DbPoolServiceBuiltInSettings builtInSettings, int port, int maximumNumberOfDatabases, TimeSpan howLongAPoolWaits) => new()
+   ///<summary>A configuration of a service whose only instance is this one, with <paramref name="builtInSettings"/>, and a web page at<br/>
+   /// <paramref name="webPagePort"/>, or none.</summary>
+   internal DbPoolServiceConfiguration ConfigurationOwningOnlyThis(DbPoolServiceBuiltInSettings builtInSettings, int port, int maximumNumberOfDatabases, TimeSpan howLongAPoolWaits,
+                                                                   int? webPagePort = null) => new()
    {
       ListenOn = IPAddress.Loopback,
       Port = port,
@@ -54,7 +56,8 @@ public sealed class TheSqlInstance
       MySql = _layer == SqlLayer.MySql ? MasterConnectionString : null,
       MicrosoftSql = _layer == SqlLayer.MsSql ? MasterConnectionString : null,
       MaximumNumberOfDatabases = maximumNumberOfDatabases,
-      HowLongAPoolWaits = howLongAPoolWaits
+      HowLongAPoolWaits = howLongAPoolWaits,
+      WebPagePort = webPagePort
    };
 
    ///<summary>The text of a configuration file of a service whose only instance is this one: listening on the loopback address, at<br/>

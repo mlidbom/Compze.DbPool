@@ -9,4 +9,10 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Compze.DbPool.Service\Compze.DbPool.Service.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The service runs on the ASP.NET Core runtime, for its web page. Named here too, so that restore leaves out the packages that
+         runtime has, as it does for the service: such as SqlClient's System.Security.Cryptography.Pkcs 9.0.4, which has known
+         vulnerabilities. -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
 </Project>

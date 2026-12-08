@@ -25,6 +25,7 @@ sealed class StatusReport
    [
       new("Version", _snapshot.Version),
       new("Pools reach it at", _snapshot.Address),
+      new("Web page", _snapshot.WebPage ?? $"none: its configuration names no {nameof(DbPoolServiceConfiguration.WebPagePort)}"),
       new("Running since", $"{DateAndTimeOf(_snapshot.RunningSince)}, for {Readable(_snapshot.HasRunFor)}"),
       new("Snapshot taken", DateAndTimeOf(_snapshot.TakenAt)),
       new("Pool name", _snapshot.Configuration.PoolName),

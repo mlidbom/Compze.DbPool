@@ -33,6 +33,9 @@ public abstract class DbPoolServiceSpecification : UniversalTestBase
 
    protected virtual TimeSpan HowLongAPoolWaits => TimeSpan.FromSeconds(30);
 
+   ///<summary>The port of the specification's service's web page: none unless the specification needs one, 0 for one the operating system picks.</summary>
+   protected virtual int? WebPagePort => null;
+
    ///<summary>How long a reservation waits for a database its process keeps connections to: the default every service a consumer starts has,<br/>
    /// unless the specification needs another.</summary>
    protected virtual TimeSpan HowLongAReservationWaitsForADatabaseItsProcessKeeps => DbPoolServiceBuiltInSettings.Default.HowLongAReservationWaitsForADatabaseItsProcessKeeps;
@@ -54,7 +57,7 @@ public abstract class DbPoolServiceSpecification : UniversalTestBase
    ///<summary>Starts the specification's service, at the port it had before when it is restarted, and points the pools of this process at it.</summary>
    protected async Task StartTheServiceAsync()
    {
-      _service = await DbPoolService.StartAsync(Instance.ConfigurationOwningOnlyThis(BuiltInSettings, _port, MaximumNumberOfDatabases, HowLongAPoolWaits));
+      _service = await DbPoolService.StartAsync(Instance.ConfigurationOwningOnlyThis(BuiltInSettings, _port, MaximumNumberOfDatabases, HowLongAPoolWaits, WebPagePort));
       _port = _service.Address.Port;
       PointThePoolsAt(_service.Address);
    }
@@ -74,6 +77,9 @@ public abstract class DbPoolServiceSpecification : UniversalTestBase
 
    ///<summary>Where the specification's service listens.</summary>
    protected IPEndPoint ServiceAddress => TheService.Address;
+
+   ///<summary>Where a browser opens the specification's service's web page: see <see cref="WebPagePort"/>.</summary>
+   protected Uri WebPage => TheService.WebPage ?? throw new InvalidOperationException($"The specification's service has no web page: its {nameof(WebPagePort)} is null.");
 
    DbPoolService TheService => _service ?? throw new InvalidOperationException("The specification's service isn't running.");
 
