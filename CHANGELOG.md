@@ -8,6 +8,18 @@ Each package's history before it moved here, from Compze's repository, is in its
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.27.1-alpha] - 2026-12-08
+
+- **Compze.DbPool.Service's web page is now three pages,** joined by a link bar on top of each, so that what a page
+  shows no longer runs off below what its reload every two seconds brings back to the top:
+  - `/`, an overview: the configuration, each SQL instance's counts, and the lending of the last minute. The counts of
+    the databases lent and the pools open link to their pages.
+  - `/databases-lent`: each database lent, with its reservation, the process holding it, its id and machine, since when,
+    and until when.
+  - `/pools-open`: each pool open.
+  Still plain HTML with no script. `compze-dbpool-service status` prints the same as before.
+- The other packages are unchanged but for their version.
+
 ## [0.27.0-alpha] - 2026-12-08
 
 - **`compze-dbpool-service status` shows what a running Compze.DbPool.Service is doing:** its configuration; for each
