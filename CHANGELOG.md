@@ -8,6 +8,27 @@ Each package's history before it moved here, from Compze's repository, is in its
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.28.0-alpha] - 2026-12-08
+
+- **Compze.DbPool.Service can have the tests on its own machine log in to SQL Server as their Windows accounts:**
+  `"MicrosoftSqlWindowsAuthenticationOnThisMachine": true` in its configuration file has it lend a pool whose process runs
+  on Windows on its machine a connection string with Windows authentication and no password. Pools on other machines keep
+  the master connection string's login, as do the service's own connections. Off unless set: nothing changes without it.
+  SQL Server 2025 checks a password with PBKDF2 at each login, about 144 ms of processor time on threadripper, against
+  2.4 ms for a Windows login; logins were two-thirds of its processor time in a run of Compze's suite there.
+  - For a SQL Server on the service's machine, where each account the tests there run as has a login with rights in the
+    pool's databases, such as a sysadmin's.
+  - The service knows a pool's process runs there when the connection that opened the pool came from the machine, and the
+    pool's client says its process runs on Windows on a machine of the service's name.
+  - The status command and web page show the setting.
+- **Compze.DbPool.ServiceClient** tells the service whether a pool's process runs on Windows. A client of 0.27.0-alpha or
+  earlier doesn't, and keeps the password login with any service; clients and services of 0.25.0-alpha on still work
+  together in either order of upgrade.
+- **Compze.DbPool.MicrosoftSql:** when SQL Server refuses a Windows login the service lent, opening the connection throws
+  an exception that names the account, the server and the database, says the service lent a Windows login, and what to
+  do, with SqlClient's "Login failed" inside. It never falls back to the password.
+- The other packages are unchanged but for their version.
+
 ## [0.27.0-alpha] - 2026-12-08
 
 - **`compze-dbpool-service status` shows what a running Compze.DbPool.Service is doing:** its configuration; for each
