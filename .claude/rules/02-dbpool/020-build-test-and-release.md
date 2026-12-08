@@ -26,10 +26,13 @@ dotnet test Compze.DbPool.slnx --no-build
   looks for sessions holding locks.
 - `C-Measure-CompzeOnThreadripper -Checkouts <Compze worktrees>`: Compze's suite on PostgreSQL and MySQL in each checkout,
   interleaved, on threadripper alone: each run's time, its server's sessions and processor time, as for a DbPool change.
-- `C-Set-TestDatabaseServerSettings [-Computer <machine>]`: gives a machine's SQL Server, PostgreSQL and MySQL the
+- `C-Set-TestDatabaseServerSettings [-Session <session>]`: gives a machine's SQL Server, PostgreSQL and MySQL the
   settings of a test database server, which the service's README explains: commits that don't wait for the disk, room for
   2,000 connections, and PostgreSQL's `lc_messages = 'C'`, and shows each as the server reports it after: for a new or
-  rebuilt machine. Both of Magnus's machines have them since 2026-12-08; CI's servers keep production's.
+  rebuilt machine. It also makes you a sysadmin Windows login of the machine's SQL Server, and turns on the installed
+  service's `MicrosoftSqlWindowsAuthenticationOnThisMachine`, restarting it once no pool is connected: the tests on the
+  machine then log in as you, which costs SQL Server a sixtieth of what a password login does. Both of Magnus's machines
+  have them since 2026-12-08; CI's servers keep production's.
 - `C-Set-InstalledDbPoolServiceConfiguration -MaximumNumberOfDatabases <n> -WebPagePort <port>`: sets how many databases the
   installed service of a machine may have on each instance, the port of its web page, or both, and restarts it at a moment no
   pool is connected. `-Session` as below. Magnus's two machines have 300 databases since 2026-12-08; CI keeps the default,

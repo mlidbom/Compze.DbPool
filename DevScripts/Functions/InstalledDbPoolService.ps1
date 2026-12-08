@@ -38,6 +38,34 @@ function Invoke-InstalledDbPoolServiceCommandThrough([System.Management.Automati
     }
 }
 
+# Sets the property $Name of the service's configuration file $File to $JsonValue, as JSON writes it, such as 300 or true, keeping
+# the rest of the file as it is, comments included: a number, true or false already there is replaced, and a property not there
+# yet goes first, ending in a comma, which the service accepts before the next property and as the last one.
+function Set-ValueInTheDbPoolServiceConfiguration([string]$File, [string]$Name, [string]$JsonValue) {
+    $text = [IO.File]::ReadAllText($File)
+    $existing = [regex]::new("(`"$Name`"\s*:\s*)(\d+|true|false)", 'IgnoreCase')
+    $text = if ($existing.IsMatch($text)) { $existing.Replace($text, "`${1}$JsonValue", 1) }
+            else { ([regex]'\{').Replace($text, "{`r`n  `"$Name`": $JsonValue,", 1) }
+    [IO.File]::WriteAllText($File, $text, [Text.UTF8Encoding]::new($false))
+}
+
+# The version of the installed service's tool, such as 0.28.0-alpha, as the .NET SDK lists the tools where it is installed.
+function Get-VersionOfTheInstalledDbPoolService($Installed) {
+    Push-Location $HOME
+    try {
+        # An array passed as a variable reaches dotnet as one argument each: splatting a one-element array, as @('-g'), passed 'g'.
+        [string[]]$whereItIsInstalled = if ($Installed.ToolFolder -eq (Join-Path $HOME '.dotnet\tools')) { '-g' } else { '--tool-path', $Installed.ToolFolder }
+        $arguments = @('tool', 'list') + $whereItIsInstalled + @('--format', 'json')
+        $listed = dotnet $arguments 2>&1
+        if ($LASTEXITCODE -ne 0) { throw "Listing the installed .NET tools failed: $listed" }
+    } finally {
+        Pop-Location
+    }
+    $tool = ($listed | Out-String | ConvertFrom-Json).data | Where-Object packageId -eq 'compze.dbpool.service'
+    if (-not $tool) { throw "The .NET SDK lists no tool Compze.DbPool.Service at $($Installed.ToolFolder)." }
+    $tool.version
+}
+
 # The installed service: its process, if it runs, the folder of its tool, the configuration file it reads as it starts, and how
 # to stop and start it.
 function Get-InstalledDbPoolService {

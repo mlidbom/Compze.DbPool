@@ -152,7 +152,7 @@ sealed class DbPoolServiceListener : IAsyncDisposable
    /// open until the client ends it, and then has the pool taken back, unless the service stops first.</summary>
    async Task AnswerTheRequestOverAsync(Socket connection)
    {
-      var ofTheRequest = new ConnectionOfARequest();
+      var ofTheRequest = new ConnectionOfARequest((IPEndPoint)connection.RemoteEndPoint!, (IPEndPoint)connection.LocalEndPoint!);
       try
       {
          connection.NoDelay = true;

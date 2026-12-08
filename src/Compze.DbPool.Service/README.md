@@ -24,7 +24,7 @@ dotnet tool install --global Compze.DbPool.Service --prerelease
 compze-dbpool-service run
 ```
 
-The service runs on the ASP.NET Core runtime, which serves its web page. The .NET SDK includes it; a machine with only the
+The service runs on the ASP.NET Core runtime, which serves its web pages. The .NET SDK includes it; a machine with only the
 .NET runtime needs the ASP.NET Core runtime of the same version too.
 
 The first run writes a configuration file to fill in, `%ProgramData%\Compze.DbPool.Service\configuration.json`: the address
@@ -61,6 +61,21 @@ terminal. Ending the task ends that console host, and the service, finding its c
 
 Each master connection string's login must be allowed to create and drop databases. The tests connect with it too, so its
 host must be a name they can reach.
+
+**On SQL Server, the tests on the service's own machine can log in as themselves:** with
+`"MicrosoftSqlWindowsAuthenticationOnThisMachine": true`, a pool whose process runs on Windows on the service's machine
+connects with Windows authentication, as the process's Windows account, and a pool on another machine with the master
+connection string's login, as before. It is off unless set. SQL Server 2025 checks a password with PBKDF2 at each login: on
+one machine a password login cost the server 144 ms of processor time, a Windows login 2.4 ms, and logins were two-thirds
+of its processor time in a run of Compze's suite.
+
+- **For a SQL Server on the service's machine,** where each account the tests there run as has a login with rights in the
+  pool's databases, such as a sysadmin's. A login the server refuses fails the connection, naming the account, the server
+  and the setting: it never falls back to the password.
+- **How the service knows a pool's process runs there:** the connection that opened the pool came from the machine, and
+  the pool's client, of 0.28.0-alpha or later, says its process runs on Windows on a machine of the service's name. Other
+  machines keep the password login: Windows authentication between two machines with no domain fails.
+- **The service's own connections** keep the master connection string's login: they are few, and their driver keeps them.
 
 **A PostgreSQL server on Windows wants `lc_messages = 'C'`:** otherwise each new connection's backend walks every Windows
 locale to resolve the locale's name, which took about a third of PostgreSQL's processor time in Compze's specifications. It

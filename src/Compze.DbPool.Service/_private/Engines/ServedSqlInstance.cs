@@ -24,7 +24,7 @@ abstract class ServedSqlInstance
       var served = new List<ServedSqlInstance>();
       if(configuration.PostgreSql is {} postgreSql) served.Add(new ServedPgSqlInstance(postgreSql, configuration.HowLongTheServiceKeepsAnIdleSessionInADatabase));
       if(configuration.MySql is {} mySql) served.Add(new ServedMySqlInstance(mySql));
-      if(configuration.MicrosoftSql is {} microsoftSql) served.Add(new ServedMsSqlInstance(microsoftSql));
+      if(configuration.MicrosoftSql is {} microsoftSql) served.Add(new ServedMsSqlInstance(microsoftSql, configuration.MicrosoftSqlWindowsAuthenticationOnThisMachine));
       return served;
    }
 
@@ -75,8 +75,12 @@ abstract class ServedSqlInstance
    /// did and 0 when another session holds it.</summary>
    protected abstract string SqlThatTriesToTakeTheLock(string lockName);
 
-   ///<summary>The connection string a pool's users connect to <paramref name="databaseName"/> with.</summary>
-   internal abstract string ConnectionStringFor(string databaseName);
+   ///<summary>The connection string the users of a pool whose process runs <paramref name="borrower"/> connect to <paramref name="databaseName"/><br/>
+   /// with: by default, with the master connection string's login, wherever the process runs.</summary>
+   internal virtual string ConnectionStringFor(string databaseName, WhereTheBorrowerRuns borrower) => ConnectionStringWithTheMasterLoginTo(databaseName);
+
+   ///<summary>The connection string to <paramref name="databaseName"/> with the master connection string's login.</summary>
+   protected abstract string ConnectionStringWithTheMasterLoginTo(string databaseName);
 
    ///<summary>Creates the database, or empties it if it exists.</summary>
    internal abstract Task CreateEmptyDatabaseAsync(string databaseName, CancellationToken cancellationToken);

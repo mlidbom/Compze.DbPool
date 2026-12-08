@@ -28,6 +28,8 @@ sealed class DatabaseLentByTheService<TConnection> : LentDatabase<TConnection> w
 
    internal override void Opened(TConnection connection, ConnectionSettings settings) => _driverPools.Opened(_connectionString, ConnectionStringWith(settings), connection);
 
+   internal override Exception? ExplainedFailureToOpen(Exception failure) => _driverPools.Driver.ExplainedFailureToOpen(_connectionString, failure);
+
    ///<summary>Has the server reset the sessions its driver pools keep, as its pool returns it: see <see cref="DriverPoolsOfLentDatabases{TConnection}.Returning"/>.</summary>
    internal void Returning() => _driverPools.Returning(Name, _connectionString);
 

@@ -38,6 +38,12 @@ abstract class Driver<TConnection> where TConnection : DbConnection
    ///<summary>A new connection of the driver's, not yet open.</summary>
    internal abstract TConnection NewConnection(string connectionString);
 
+   ///<summary>The exception to throw for <paramref name="failure"/>, a connection with <paramref name="connectionString"/>, which a DbPool<br/>
+   /// service lent, failing to open, with <paramref name="failure"/> inside: when the driver's exception leaves out why, as when the server<br/>
+   /// refused the Windows login a service lends a process on its own machine. Else null, and the driver's exception stands: by default,<br/>
+   /// as only SQL Server's connections log in as a Windows account.</summary>
+   internal virtual Exception? ExplainedFailureToOpen(string connectionString, Exception failure) => null;
+
    ///<summary>What names the session of the driver's pool that <paramref name="openConnection"/> got, for as long as the driver keeps it: a new<br/>
    /// session has a name never seen before. Read without a round trip.</summary>
    internal abstract string SessionOf(TConnection openConnection);

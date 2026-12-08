@@ -17,4 +17,9 @@ abstract class LentDatabase<TConnection> where TConnection : DbConnection
    ///<summary><paramref name="connection"/>, which <see cref="NewConnection"/> made with <paramref name="settings"/>, has opened: the lender notes the<br/>
    /// session of the driver's pool it got, which it has the server reset before it returns the database.</summary>
    internal abstract void Opened(TConnection connection, ConnectionSettings settings);
+
+   ///<summary>The exception to throw for <paramref name="failure"/>, a connection that <see cref="NewConnection"/> made failing to open, with<br/>
+   /// <paramref name="failure"/> inside: when the lender knows why better than the driver says, such as that the server refused a Windows login<br/>
+   /// the lender lent. Else null, and the driver's exception stands.</summary>
+   internal abstract Exception? ExplainedFailureToOpen(Exception failure);
 }

@@ -97,7 +97,7 @@ sealed class ServedPgSqlInstance : ServedSqlInstance
    ///<summary>The locks of <c>pg_locks</c>, as <c>locks</c>, that a session holds in the database <paramref name="databaseName"/>.</summary>
    static string LocksOfTheDatabase(string databaseName) => $"locks.database = (SELECT oid FROM pg_database WHERE datname = '{databaseName}')";
 
-   internal override string ConnectionStringFor(string databaseName) =>
+   protected override string ConnectionStringWithTheMasterLoginTo(string databaseName) =>
       new NpgsqlConnectionStringBuilder(MasterConnectionString) { Database = databaseName, MinPoolSize = 1, ConnectionIdleLifetime = 10 }.ConnectionString;
 
    internal override async Task CreateEmptyDatabaseAsync(string databaseName, CancellationToken cancellationToken)

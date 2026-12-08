@@ -8,7 +8,12 @@ namespace Compze.DbPool.Service._private.Engines;
 ///<summary>A SQL Server instance the service lends databases on. Its lock is an application lock in <c>master</c>, owned by the session.</summary>
 sealed class ServedMsSqlInstance : ServedSqlInstanceWhoseSessionsSwitchDatabases
 {
-   internal ServedMsSqlInstance(string masterConnectionString) : base(masterConnectionString) {}
+   ///<summary>Whether a pool whose process runs on Windows on this machine is lent a connection with Windows authentication: see<br/>
+   /// <see cref="DbPoolServiceConfiguration.MicrosoftSqlWindowsAuthenticationOnThisMachine"/>.</summary>
+   readonly bool _windowsAuthenticationOnThisMachine;
+
+   internal ServedMsSqlInstance(string masterConnectionString, bool windowsAuthenticationOnThisMachine) : base(masterConnectionString) =>
+      _windowsAuthenticationOnThisMachine = windowsAuthenticationOnThisMachine;
 
    internal override SqlEngine Engine => SqlEngine.MicrosoftSql;
 
@@ -86,9 +91,27 @@ sealed class ServedMsSqlInstance : ServedSqlInstanceWhoseSessionsSwitchDatabases
    static string LocksOfTheDatabase(string databaseName) =>
       $"locks.resource_database_id = DB_ID('{databaseName}') AND NOT (locks.resource_type = 'DATABASE' AND locks.request_mode = 'S')";
 
+   ///<summary>With Windows authentication, and no user or password, for a pool whose process runs on Windows on this machine, when the service<br/>
+   /// is configured to: it logs in as the process's Windows account. With the master connection string's login otherwise.</summary>
+   internal override string ConnectionStringFor(string databaseName, WhereTheBorrowerRuns borrower) =>
+      _windowsAuthenticationOnThisMachine && borrower == WhereTheBorrowerRuns.OnWindowsOnThisMachine
+         ? WithWindowsAuthentication(new SqlConnectionStringBuilder(ConnectionStringWithTheMasterLoginTo(databaseName))).ConnectionString
+         : ConnectionStringWithTheMasterLoginTo(databaseName);
+
    ///<summary>With the driver's pool of up to 100 connections, as production code gets, and as the databases on PostgreSQL and MySQL have.</summary>
-   internal override string ConnectionStringFor(string databaseName) =>
+   protected override string ConnectionStringWithTheMasterLoginTo(string databaseName) =>
       new SqlConnectionStringBuilder(MasterConnectionString) { InitialCatalog = databaseName }.ConnectionString;
+
+   ///<summary><paramref name="connectionString"/>, logging in as the Windows account of the process that connects with it, rather than as the<br/>
+   /// login it names, with whatever authentication it names.</summary>
+   static SqlConnectionStringBuilder WithWindowsAuthentication(SqlConnectionStringBuilder connectionString)
+   {
+      connectionString.Remove("User ID");
+      connectionString.Remove("Password");
+      connectionString.Remove("Authentication");
+      connectionString.IntegratedSecurity = true;
+      return connectionString;
+   }
 
    internal override async Task CreateEmptyDatabaseAsync(string databaseName, CancellationToken cancellationToken)
    {
