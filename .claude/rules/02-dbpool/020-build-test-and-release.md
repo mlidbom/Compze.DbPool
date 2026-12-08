@@ -29,6 +29,9 @@ dotnet test Compze.DbPool.slnx --no-build
   settings of a test database server, which the service's README explains: commits that don't wait for the disk, room for
   2,000 connections, and PostgreSQL's `lc_messages = 'C'`, and shows each as the server reports it after: for a new or
   rebuilt machine. Both of Magnus's machines have them since 2026-12-08; CI's servers keep production's.
+- `C-Set-InstalledDbPoolServiceConfiguration -MaximumNumberOfDatabases <n>`: sets how many databases the installed service
+  of a machine may have on each instance, and restarts it at a moment no client is connected. `-Session` as below. Magnus's
+  two machines have 300 since 2026-12-08; CI keeps the default, 100.
 - `C-Update-InstalledDbPoolService -Version <version>`: upgrades the installed service of a machine to a released version.
   `-Session` upgrades another machine's, through a remoting session the caller opens: threadripper's as
   `-Session (New-SessionOnThreadripper)`, from `~/.claude/src/Threadripper.psm1`.
