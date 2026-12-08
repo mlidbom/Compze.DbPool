@@ -118,6 +118,7 @@ sealed partial class DbPoolServiceConfiguration
                 PostgreSql = read.PostgreSql,
                 MySql = read.MySql,
                 MicrosoftSql = read.MicrosoftSql,
+                //review-naming: MicrosoftSqlWindowsAuthenticationOnThisMachine, the configuration file's property, chosen by Claude, 2026-12-08.
                 MicrosoftSqlWindowsAuthenticationOnThisMachine = read.MicrosoftSqlWindowsAuthenticationOnThisMachine ?? false,
                 MaximumNumberOfDatabases = read.MaximumNumberOfDatabases ?? 100,
                 HowLongAPoolWaits = read.HowLongAPoolWaits ?? DefaultWait,
