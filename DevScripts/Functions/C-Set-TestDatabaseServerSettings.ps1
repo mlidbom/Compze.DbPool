@@ -21,6 +21,9 @@ function C-Set-TestDatabaseServerSettings {
     - Room for the idle connections each test process keeps: max_connections = 2000 on PostgreSQL and MySQL. PostgreSQL
       takes it only at its next restart: the command says so, and leaves the restart to you, for when no tests run.
     - PostgreSQL's lc_messages = 'C': on Windows, each new session otherwise walks every locale Windows knows.
+    - PostgreSQL's autovacuum_naptime = 600 seconds: autovacuum otherwise starts a worker process for each database every
+      minute, about 145 process starts a minute for the pool's 118 databases on an idle machine, each one scanned by
+      Defender. Databases the DbPool resets need no vacuum that often.
     - Windows logins for the tests on the machine: you, as an account of the SQL Server's machine, get a Windows login that is
       a sysadmin, and the DbPool service installed on the machine lends a pool of a process on Windows there a connection
       with Windows authentication (MicrosoftSqlWindowsAuthenticationOnThisMachine): SQL Server 2025 checks a password with
@@ -176,7 +179,7 @@ function Set-WindowsAuthenticationInTheInstalledDbPoolService([TimeSpan]$Patienc
 
 function Set-TestSettingsOfPostgreSql($machine) {
     $psql = Get-TheClientProgram 'psql' 'C:\Program Files\PostgreSQL\*\bin\psql.exe'
-    $wanted = [ordered]@{ synchronous_commit = 'off'; lc_messages = 'C'; max_connections = '2000' }
+    $wanted = [ordered]@{ synchronous_commit = 'off'; lc_messages = 'C'; max_connections = '2000'; autovacuum_naptime = '600' }
     # Each -c is a statement of its own: ALTER SYSTEM refuses to run in the transaction that one string of several would be.
     Invoke-PsqlOn $machine $psql (@($wanted.GetEnumerator() | ForEach-Object { '-c', "ALTER SYSTEM SET $($_.Key) = '$($_.Value)'" }) + @('-c', 'SELECT pg_reload_conf()')) | Out-Null
     # Read back in a session of its own, which starts with the reloaded configuration.
