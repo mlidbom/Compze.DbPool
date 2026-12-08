@@ -1,0 +1,15 @@
+@attribute [Route(Address)]
+@using Compze.DbPool.Service._private.Status
+@using Microsoft.AspNetCore.Components.Web
+@*
+   A page of the DbPoolServiceWebPages: each pool open, a row each, with the process that opened it, its id and machine, when, the databases
+   it holds, and how long its reservations last.
+*@
+<PageTitle>@Report.PoolsOpen.Title: @Report.Title</PageTitle>
+@StatusTableMarkup.Of(Report.PoolsOpen)
+
+@code {
+   internal const string Address = "/pools-open";
+
+   [CascadingParameter] StatusReport Report { get; set; } = null!;
+}

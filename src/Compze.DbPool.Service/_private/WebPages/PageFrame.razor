@@ -1,0 +1,66 @@
+@using Compze.DbPool.Service._private.Status
+@using Microsoft.AspNetCore.Components.Routing
+@using Microsoft.AspNetCore.Components.Web
+@*
+   What every page of the DbPoolServiceWebPages has around it: the HTML document, its style, the request to the browser to load it again
+   every SecondsBetweenLoads, the link bar on top, and the service's title. Rendered on the server for each request, it takes the snapshot
+   of the StatusReport, and the page the address names shows its part of that report.
+
+   review: Razor makes each component a public class, and a code-behind can't make it internal: public types under _private, which DbPool's
+   design rules keep out of _private sections. The service is a program nothing compiles against. The pages' code is in @code, not a
+   code-behind, so that no hand-written public declaration draws CA1515 or CS1591.
+*@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+   <meta charset="utf-8" />
+   <meta http-equiv="refresh" content="@SecondsBetweenLoads" />
+   <HeadOutlet />
+   <style>
+      body { font-family: system-ui, sans-serif; margin: 1.5em; color: #222; }
+      nav { margin-bottom: 1em; }
+      nav a { margin-right: 1.5em; }
+      nav a.active { font-weight: bold; color: #222; text-decoration: none; }
+      h1 { font-size: 1.4em; }
+      h2 { font-size: 1.1em; margin: 1.6em 0 0.4em; }
+      table { border-collapse: collapse; }
+      th, td { padding: 0.15em 0.8em; text-align: left; white-space: pre; }
+      thead th { border-bottom: 1px solid #999; }
+      tbody tr:nth-child(even) { background: #f2f2f2; }
+      .number { text-align: right; }
+      .facts th { font-weight: normal; color: #555; }
+      .note { color: #555; margin: 0.3em 0 0 0.8em; }
+   </style>
+</head>
+<body>
+   <nav>
+      <NavLink href="@OverviewPage.Address" Match="NavLinkMatch.All">Overview</NavLink>
+      <NavLink href="@DatabasesLentPage.Address">@_report.DatabasesLent.Title</NavLink>
+      <NavLink href="@PoolsOpenPage.Address">@_report.PoolsOpen.Title</NavLink>
+   </nav>
+   <h1>@_report.Title</h1>
+   <CascadingValue Value="_report" IsFixed="true">
+      <Router AppAssembly="typeof(PageFrame).Assembly">
+         <Found Context="page">
+            <RouteView RouteData="page" />
+         </Found>
+      </Router>
+   </CascadingValue>
+</body>
+</html>
+
+@code {
+   const int SecondsBetweenLoads = 2;
+
+   [Inject] DbPoolService Service { get; set; } = null!;
+
+   StatusReport _report = null!;
+
+   ///<summary>Takes the snapshot before the frame renders: a component renders as soon as its OnInitializedAsync waits, and neither the frame<br/>
+   /// nor its page has anything to show without the report.</summary>
+   public override async Task SetParametersAsync(ParameterView parameters)
+   {
+      _report = new StatusReport(await Service.SnapshotAsync());
+      await base.SetParametersAsync(parameters);
+   }
+}

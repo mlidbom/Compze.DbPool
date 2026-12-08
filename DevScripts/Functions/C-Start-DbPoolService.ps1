@@ -32,7 +32,7 @@ function C-Start-DbPoolService {
     machine. Any other has it listen on every address of the machine.
 
     .PARAMETER WebPagePort
-    The port of the service's web page, which shows what it is doing, at http://<ListenOn>:<WebPagePort>/: none unless given.
+    The port of the service's web pages, which show what it is doing, from http://<ListenOn>:<WebPagePort>/: none unless given.
 
     .PARAMETER PoolName
     The name of the service's pool of databases, rather than the one every installed service has: letters a-z, digits and

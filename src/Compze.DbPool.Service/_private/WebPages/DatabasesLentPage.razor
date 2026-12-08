@@ -1,0 +1,15 @@
+@attribute [Route(Address)]
+@using Compze.DbPool.Service._private.Status
+@using Microsoft.AspNetCore.Components.Web
+@*
+   A page of the DbPoolServiceWebPages: each database lent, a row each, with its reservation, the process holding it, with its id and
+   machine, since when, and until when.
+*@
+<PageTitle>@Report.DatabasesLent.Title: @Report.Title</PageTitle>
+@StatusTableMarkup.Of(Report.DatabasesLent)
+
+@code {
+   internal const string Address = "/databases-lent";
+
+   [CascadingParameter] StatusReport Report { get; set; } = null!;
+}

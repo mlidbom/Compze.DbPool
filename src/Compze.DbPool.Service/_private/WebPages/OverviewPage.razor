@@ -1,0 +1,29 @@
+@attribute [Route(Address)]
+@using Compze.DbPool.Service._private.Status
+@using Microsoft.AspNetCore.Components.Web
+@*
+   The first page of the DbPoolServiceWebPages: the service's facts and configuration, each SQL instance's counts, and the lending of the
+   last minute. The counts of the databases lent and the pools open link to the pages that list them, DatabasesLentPage and PoolsOpenPage.
+*@
+<PageTitle>@Report.Title</PageTitle>
+<table class="facts">
+   @foreach(var fact in Report.Facts)
+   {
+      <tr><th>@fact.What</th><td>@fact.Value</td></tr>
+   }
+</table>
+@StatusTableMarkup.Of(Report.SqlInstances, PageListing)
+@StatusTableMarkup.Of(Report.LendingInTheLastMinute)
+
+@code {
+   internal const string Address = "/";
+
+   [CascadingParameter] StatusReport Report { get; set; } = null!;
+
+   ///<summary>The address of the page that lists what <paramref name="column"/> of <see cref="StatusReport.SqlInstances"/> counts, a row each,<br/>
+   /// or null for a column whose count no page lists.</summary>
+   string? PageListing(StatusColumn column) =>
+      column.ListedIn == Report.DatabasesLent ? DatabasesLentPage.Address
+    : column.ListedIn == Report.PoolsOpen     ? PoolsOpenPage.Address
+    : null;
+}

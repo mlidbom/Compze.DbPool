@@ -1,0 +1,58 @@
+@using Compze.DbPool.Service._private.Status
+@*
+   How a page of the DbPoolServiceWebPages shows a StatusTable: its title, its rows, or what stands in for them when there are none, and its
+   notes. A static RenderFragment, Of, rather than a component of its own: a component's parameters are public, as Razor makes every
+   component, and so can't be of the internal StatusTable.
+*@
+
+@code {
+   ///<summary><paramref name="table"/> as HTML. A cell of a column whose <see cref="StatusColumn.ListedIn"/> table has a page, which<br/>
+   /// <paramref name="pageListing"/> gives the address of, links to that page.</summary>
+   internal static RenderFragment Of(StatusTable table, Func<StatusColumn, string?>? pageListing = null) =>
+      @<section>
+         <h2>@table.Title</h2>
+         @if(table.Rows.Count == 0)
+         {
+            <p class="note">@table.WhenEmpty</p>
+         }
+         else
+         {
+            <table>
+               <thead>
+                  <tr>
+                     @foreach(var column in table.Columns)
+                     {
+                        <th class="@ClassOf(column)">@column.Header</th>
+                     }
+                  </tr>
+               </thead>
+               <tbody>
+                  @foreach(var row in table.Rows)
+                  {
+                     <tr>
+                        @for(var at = 0; at < row.Count; at++)
+                        {
+                           var column = table.Columns[at];
+                           var value = row[at];
+                           @if(pageListing?.Invoke(column) is {} address)
+                           {
+                              <td class="@ClassOf(column)"><a href="@address">@value</a></td>
+                           }
+                           else
+                           {
+                              <td class="@ClassOf(column)">@value</td>
+                           }
+                        }
+                     </tr>
+                  }
+               </tbody>
+            </table>
+         }
+         @foreach(var note in table.Notes)
+         {
+            <p class="note">@note</p>
+         }
+      </section>;
+
+   static string? ClassOf(StatusColumn column) => column.IsANumber ? "number" : null;
+}

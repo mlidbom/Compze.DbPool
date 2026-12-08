@@ -38,7 +38,7 @@ instance: 100 unless set. Each database the service creates stays, to be lent ag
 servers' disk for good. `HowLongAPoolWaits` is how long a reservation waits for a ready database before the service
 refuses it: `"00:00:30"` unless set, and at most 35 seconds.
 
-`WebPagePort` is the port of the service's web page (below). The service serves no page unless it is set; the file the
+`WebPagePort` is the port of the service's web pages (below). The service serves none unless it is set; the file the
 first run writes sets 7532. Like the port the service lends at, it listens on `ListenOn` alone when that is a loopback
 address, and on every address of the machine otherwise.
 
@@ -119,11 +119,13 @@ its databases in the last whole minute. `--service <host:port>` asks the one on 
 `--service threadripper:7531`. It reaches the service as the pools do, at the port the service lends at. A service of
 0.26.1-alpha or earlier can't answer it.
 
-The web page shows the same, at `http://<ListenOn>:<WebPagePort>/`, such as `http://192.168.0.11:7532/`, and loads
-itself again every two seconds. The service renders it as plain HTML, with no script. Both are read-only, and show no
-credentials, but they name the machines and processes that use the service and the reservations they make: the network
-must be trusted with those too. Another machine reaches the page only through a firewall that lets it in, as it does the
-port the service lends at.
+The web pages show the same, from `http://<ListenOn>:<WebPagePort>/`, such as `http://192.168.0.11:7532/`: an overview
+of the configuration, each SQL instance's counts and the lending of the last minute, a page of the databases lent, and a
+page of the pools open, joined by a link bar on top of each. The overview's counts of the databases lent and the pools
+open link to their pages. Each page loads itself again every two seconds. The service renders them as plain HTML, with no
+script. The command and the pages are read-only, and show no credentials, but they name the machines and processes that
+use the service and the reservations they make: the network must be trusted with those too. Another machine reaches the
+pages only through a firewall that lets it in, as it does the port the service lends at.
 
 ## Running it as a child process of your own
 

@@ -42,6 +42,9 @@ dotnet test Compze.DbPool.slnx --no-build
 - `C-Test-DbPoolServiceLending -Service <host:port> -EarlierReleases <version>`: a new client and an older one reserving
   from a service on each engine, as after its upgrade.
 
+`compze-dbpool-service status [--service threadripper:7531]` shows what a service lends now, and to whom: this machine's,
+or the one `--service` names. It is the installed tool, and needs no module.
+
 ## CI
 
 `.github/workflows/ci.yml` runs `build-and-test.yml` on pushes to main and on pull requests: one Linux job per SQL layer,

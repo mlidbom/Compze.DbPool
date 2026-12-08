@@ -4,9 +4,10 @@ using Compze.DbPool.ServiceClient._internal.Protocol;
 
 namespace Compze.DbPool.Service._private.Status;
 
-///<summary>What the service's <c>status</c> command and its web page show of a <see cref="DbPoolServiceSnapshot"/>: a title, the facts of the<br/>
+///<summary>What the service's <c>status</c> command and its web pages show of a <see cref="DbPoolServiceSnapshot"/>: a title, the facts of the<br/>
 /// service and its configuration, and tables of the SQL instances, the databases lent and who holds them, the pools open, and the lending<br/>
-/// of the last minute. Both show the same report, the command as text (<see cref="WriteAsText"/>), the page as HTML.</summary>
+/// of the last minute. Both show the same report: the command all of it as text (<see cref="WriteAsText"/>), the web pages as HTML, a page<br/>
+/// for the databases lent, another for the pools open, and an overview of the rest.</summary>
 ///<remarks>Times are this machine's local times, and ages are counted to the moment the snapshot was taken.</remarks>
 sealed class StatusReport
 {
@@ -17,7 +18,14 @@ sealed class StatusReport
 
    readonly DbPoolServiceSnapshot _snapshot;
 
-   internal StatusReport(DbPoolServiceSnapshot snapshot) => _snapshot = snapshot;
+   internal StatusReport(DbPoolServiceSnapshot snapshot)
+   {
+      _snapshot = snapshot;
+      DatabasesLent = TableOfTheDatabasesLent();
+      PoolsOpen = TableOfThePoolsOpen();
+      SqlInstances = TableOfTheSqlInstances(DatabasesLent, PoolsOpen);
+      LendingInTheLastMinute = TableOfTheLendingInTheLastMinute();
+   }
 
    internal string Title => $"The DbPool service on {_snapshot.MachineName}";
 
@@ -35,15 +43,33 @@ sealed class StatusReport
       new("How long the service keeps an idle PostgreSQL session", Readable(_snapshot.Configuration.HowLongTheServiceKeepsAnIdleSessionInADatabase))
    ];
 
-   internal IReadOnlyList<StatusTable> Tables => [TableOfTheInstances, TableOfTheDatabasesLent, TableOfThePoolsOpen, TableOfTheLendingInTheLastMinute];
+   ///<summary>Each SQL instance's counts: its databases, those lent, free, becoming ready and retired, its pools open and the requests waiting<br/>
+   /// there. The counts of the databases lent and the pools open are listed in <see cref="DatabasesLent"/> and <see cref="PoolsOpen"/>.</summary>
+   internal StatusTable SqlInstances { get; }
+
+   ///<summary>Each database lent: its reservation, the process holding it, with its id and machine, since when, and until when.</summary>
+   internal StatusTable DatabasesLent { get; }
+
+   ///<summary>Each pool open: the process that opened it, with its id and machine, when, the databases it holds, and how long its<br/>
+   /// reservations last.</summary>
+   internal StatusTable PoolsOpen { get; }
+
+   ///<summary>How each instance lent its databases in the last whole minute.</summary>
+   internal StatusTable LendingInTheLastMinute { get; }
+
+   ///<summary>Every table, in the order the <c>status</c> command prints them.</summary>
+   internal IReadOnlyList<StatusTable> Tables => [SqlInstances, DatabasesLent, PoolsOpen, LendingInTheLastMinute];
 
    IReadOnlyList<SqlInstanceSnapshot> Instances => _snapshot.Instances;
 
-   StatusTable TableOfTheInstances => new(
+   ///<summary>The table of the SQL instances, whose counts of the databases lent and the pools open <paramref name="databasesLent"/> and<br/>
+   /// <paramref name="poolsOpen"/> list.</summary>
+   StatusTable TableOfTheSqlInstances(StatusTable databasesLent, StatusTable poolsOpen) => new(
       "SQL instances",
       [
-         new("Server"), new("Owned"), new("Databases", isANumber: true), new("Lent", isANumber: true), new("Free", isANumber: true),
-         new("Becoming ready", isANumber: true), new("Retired", isANumber: true), new("Pools open", isANumber: true), new("Requests waiting", isANumber: true)
+         new("Server"), new("Owned"), new("Databases", isANumber: true), new("Lent", isANumber: true, listedIn: databasesLent), new("Free", isANumber: true),
+         new("Becoming ready", isANumber: true), new("Retired", isANumber: true), new("Pools open", isANumber: true, listedIn: poolsOpen),
+         new("Requests waiting", isANumber: true)
       ],
       [..Instances.Select(RowOf)],
       [..Instances.Where(it => !it.IsOwned).Select(it => $"{it.Server} isn't owned, so the service lends nothing there: {it.WhyNotOwned}")],
@@ -55,7 +81,7 @@ sealed class StatusReport
       Number(instance.BecomingReady.Count()), Number(instance.Retired.Count()), Number(instance.Pools.Count), Number(instance.RequestsWaiting)
    ];
 
-   StatusTable TableOfTheDatabasesLent => new(
+   StatusTable TableOfTheDatabasesLent() => new(
       "Databases lent",
       [
          new("Engine"), new("Database"), new("Reservation"), new("Process"), new("Process id", isANumber: true), new("Machine"),
@@ -79,7 +105,7 @@ sealed class StatusReport
       ];
    }
 
-   StatusTable TableOfThePoolsOpen => new(
+   StatusTable TableOfThePoolsOpen() => new(
       "Pools open",
       [
          new("Engine"), new("Process"), new("Process id", isANumber: true), new("Machine"), new("Opened"), new("Open for"),
@@ -99,7 +125,7 @@ sealed class StatusReport
    static IReadOnlyList<string> ColumnsOfTheProcess(ClientProcess? process) =>
       process is null ? [NotIdentified, "", ""] : [process.Name, Number(process.Id), process.MachineName];
 
-   StatusTable TableOfTheLendingInTheLastMinute => new(
+   StatusTable TableOfTheLendingInTheLastMinute() => new(
       "Lending in the last minute",
       [new("Databases"), ..Instances.Select(it => new StatusColumn(it.EngineName, isANumber: true))],
       [
@@ -124,7 +150,7 @@ sealed class StatusReport
       [..Instances.Select(WhichMinute)],
       WhenNoInstanceIsConfigured);
 
-   ///<summary>A row of <see cref="TableOfTheLendingInTheLastMinute"/>: <paramref name="what"/>, and what <paramref name="count"/> counts of each<br/>
+   ///<summary>A row of <see cref="LendingInTheLastMinute"/>: <paramref name="what"/>, and what <paramref name="count"/> counts of each<br/>
    /// instance's last minute.</summary>
    IReadOnlyList<string> Counted(string what, Func<LendingTallySnapshot, int> count) =>
       [what, ..Instances.Select(it => it.LastMinute is {} minute ? Number(count(minute)) : "")];

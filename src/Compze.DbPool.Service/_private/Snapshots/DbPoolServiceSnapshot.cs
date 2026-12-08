@@ -23,7 +23,7 @@ sealed class DbPoolServiceSnapshot
    /// <see cref="DbPoolService.Address"/>.</summary>
    public required string Address { get; init; }
 
-   ///<summary>Where a browser opens the service's web page, or null when its configuration names no<br/>
+   ///<summary>Where a browser opens the service's web pages, at their overview, or null when its configuration names no<br/>
    /// <see cref="DbPoolServiceConfiguration.WebPagePort"/>.</summary>
    public required string? WebPage { get; init; }
 

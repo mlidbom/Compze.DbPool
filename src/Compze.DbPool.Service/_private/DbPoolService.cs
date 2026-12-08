@@ -3,7 +3,7 @@ using System.Reflection;
 using Compze.DbPool.Service._private.Instances;
 using Compze.DbPool.Service._private.Listening;
 using Compze.DbPool.Service._private.Snapshots;
-using Compze.DbPool.Service._private.WebPage;
+using Compze.DbPool.Service._private.WebPages;
 using Compze.DbPool.ServiceClient._internal.Protocol;
 using Compze.Threading.Tasks;
 
@@ -22,8 +22,8 @@ sealed class DbPoolService : IAsyncDisposable
    readonly DbPoolServiceListener _listener;
    readonly DateTime _runningSince = DateTime.UtcNow;
 
-   ///<summary>The service's web page, or null when its configuration names no <see cref="DbPoolServiceConfiguration.WebPagePort"/>.</summary>
-   DbPoolServiceWebPage? _webPage;
+   ///<summary>The service's web pages, or null when its configuration names no <see cref="DbPoolServiceConfiguration.WebPagePort"/>.</summary>
+   DbPoolServiceWebPages? _webPages;
 
    DbPoolService(DbPoolServiceConfiguration configuration, OwnedSqlInstances instances)
    {
@@ -33,7 +33,7 @@ sealed class DbPoolService : IAsyncDisposable
    }
 
    ///<summary>Starts the service as <paramref name="configuration"/> says: first its ownership of each SQL instance, then its listener, then its<br/>
-   /// web page, if it has one. An instance it can't reach yet, as when its server hasn't started, it goes on trying to own in the background.</summary>
+   /// web pages, if it has them. An instance it can't reach yet, as when its server hasn't started, it goes on trying to own in the background.</summary>
    ///<exception cref="AnotherServiceOwnsTheInstanceException">Another service owns one of the instances: a SQL instance has one service.</exception>
    internal static async Task<DbPoolService> StartAsync(DbPoolServiceConfiguration configuration)
    {
@@ -45,7 +45,7 @@ sealed class DbPoolService : IAsyncDisposable
       {
          await instances.StartedAsync().caf();
          service = new DbPoolService(configuration, instances);
-         await service.StartTheWebPageAsync().caf();
+         await service.StartTheWebPagesAsync().caf();
          return service;
       }
       catch
@@ -56,10 +56,10 @@ sealed class DbPoolService : IAsyncDisposable
       }
    }
 
-   async Task StartTheWebPageAsync()
+   async Task StartTheWebPagesAsync()
    {
-#pragma warning disable CA2000 // Kept as _webPage, which DisposeAsync disposes.
-      if(_configuration.WhereTheWebPageListens is {} listenAt) _webPage = await DbPoolServiceWebPage.StartAsync(this, listenAt, reachedAt: _configuration.ListenOn).caf();
+#pragma warning disable CA2000 // Kept as _webPages, which DisposeAsync disposes.
+      if(_configuration.WhereTheWebPagesListen is {} listenAt) _webPages = await DbPoolServiceWebPages.StartAsync(this, listenAt, reachedAt: _configuration.ListenOn).caf();
 #pragma warning restore CA2000
    }
 
@@ -71,9 +71,9 @@ sealed class DbPoolService : IAsyncDisposable
    ///<summary>Completes when the service has stopped taking requests: when it is disposed, or on a failure of its listener, which it then holds.</summary>
    internal Task Stopped => _listener.Stopped;
 
-   ///<summary>Where a browser opens the service's web page, or null when its configuration names no<br/>
+   ///<summary>Where a browser opens the service's web pages, at their overview, or null when its configuration names no<br/>
    /// <see cref="DbPoolServiceConfiguration.WebPagePort"/>.</summary>
-   internal Uri? WebPage => _webPage?.Address;
+   internal Uri? WebPage => _webPages?.Address;
 
    ///<summary>The version of the service's package, such as <c>0.27.0-alpha+a1b2c3d</c>: its assembly's informational version, which the build<br/>
    /// gives the package's version, and the commit it was built from.</summary>
@@ -106,12 +106,12 @@ sealed class DbPoolService : IAsyncDisposable
       _                      => throw new ArgumentOutOfRangeException(nameof(request), request, "The DbPool service's protocol has the requests of a pool and TakeSnapshot.")
    };
 
-   ///<summary>Stops the service: it stops serving its web page, takes no more requests, refuses those still waiting, answers those it was<br/>
+   ///<summary>Stops the service: it stops serving its web pages, takes no more requests, refuses those still waiting, answers those it was<br/>
    /// answering, and gives up its ownership of each instance, whose lock it releases. The databases stay on the instances, for the next service<br/>
    /// to own them to reset and lend.</summary>
    public async ValueTask DisposeAsync()
    {
-      if(_webPage is not null) await _webPage.DisposeAsync().caf();
+      if(_webPages is not null) await _webPages.DisposeAsync().caf();
       await _listener.StopAcceptingAsync().caf();
       await _instances.DisposeAsync().caf();
       await _listener.DisposeAsync().caf();

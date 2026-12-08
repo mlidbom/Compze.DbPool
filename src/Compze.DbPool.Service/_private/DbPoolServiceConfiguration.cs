@@ -31,13 +31,13 @@ sealed partial class DbPoolServiceConfiguration
    /// every address of this machine, IPv6 and IPv4 alike, so that a machine's name that resolves to its IPv6 addresses first connects at once.</summary>
    internal IPEndPoint WhereItListens => ListeningAt(Port);
 
-   ///<summary>The port of the service's web page, which shows what the service is doing, as its <c>status</c> command does, or null for no web<br/>
-   /// page: the page is served only where the configuration names a port. Port 0 has the operating system pick a free one.</summary>
+   ///<summary>The port of the service's web pages, which show what the service is doing, as its <c>status</c> command does, or null for no web<br/>
+   /// pages: they are served only where the configuration names a port. Port 0 has the operating system pick a free one.</summary>
    ///<remarks>No port by default, so that services run side by side, as a test run's child processes are, don't contend for one.</remarks>
    internal int? WebPagePort { get; init; }
 
-   ///<summary>Where the web page listens, as the service does (<see cref="WhereItListens"/>), at <see cref="WebPagePort"/>; or null for no page.</summary>
-   internal IPEndPoint? WhereTheWebPageListens => WebPagePort is {} port ? ListeningAt(port) : null;
+   ///<summary>Where the web pages listen, as the service does (<see cref="WhereItListens"/>), at <see cref="WebPagePort"/>; or null for none.</summary>
+   internal IPEndPoint? WhereTheWebPagesListen => WebPagePort is {} port ? ListeningAt(port) : null;
 
    IPEndPoint ListeningAt(int port) => new(IPAddress.IsLoopback(ListenOn) ? ListenOn
                                            : Socket.OSSupportsIPv6 ? IPAddress.IPv6Any
