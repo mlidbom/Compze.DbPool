@@ -19,4 +19,8 @@ sealed class ConfigurationSnapshot
 
    ///<summary>See <see cref="DbPoolServiceConfiguration.HowLongTheServiceKeepsAnIdleSessionInADatabase"/>.</summary>
    public required TimeSpan HowLongTheServiceKeepsAnIdleSessionInADatabase { get; init; }
+
+   ///<summary>See <see cref="DbPoolServiceConfiguration.MicrosoftSqlWindowsAuthenticationOnThisMachine"/>. False from a service of 0.27.0-alpha,<br/>
+   /// which hasn't the setting.</summary>
+   public bool MicrosoftSqlWindowsAuthenticationOnThisMachine { get; init; }
 }

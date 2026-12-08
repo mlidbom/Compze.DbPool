@@ -32,7 +32,8 @@ sealed class StatusReport
       new("Most databases on each instance", Number(_snapshot.Configuration.MaximumNumberOfDatabases)),
       new("How long a reservation waits for a ready database", Readable(_snapshot.Configuration.HowLongAPoolWaits)),
       new("How long it waits for a database its process keeps", Readable(_snapshot.Configuration.HowLongAReservationWaitsForADatabaseItsProcessKeeps)),
-      new("How long the service keeps an idle PostgreSQL session", Readable(_snapshot.Configuration.HowLongTheServiceKeepsAnIdleSessionInADatabase))
+      new("How long the service keeps an idle PostgreSQL session", Readable(_snapshot.Configuration.HowLongTheServiceKeepsAnIdleSessionInADatabase)),
+      new("SQL Server pools on Windows on this machine log in", _snapshot.Configuration.MicrosoftSqlWindowsAuthenticationOnThisMachine ? "as their processes' Windows accounts" : "with the master connection string's login")
    ];
 
    internal IReadOnlyList<StatusTable> Tables => [TableOfTheInstances, TableOfTheDatabasesLent, TableOfThePoolsOpen, TableOfTheLendingInTheLastMinute];

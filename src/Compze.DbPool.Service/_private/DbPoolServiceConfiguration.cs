@@ -143,7 +143,8 @@ sealed partial class DbPoolServiceConfiguration
       MaximumNumberOfDatabases = MaximumNumberOfDatabases,
       HowLongAPoolWaits = HowLongAPoolWaits,
       HowLongAReservationWaitsForADatabaseItsProcessKeeps = HowLongAReservationWaitsForADatabaseItsProcessKeeps,
-      HowLongTheServiceKeepsAnIdleSessionInADatabase = HowLongTheServiceKeepsAnIdleSessionInADatabase
+      HowLongTheServiceKeepsAnIdleSessionInADatabase = HowLongTheServiceKeepsAnIdleSessionInADatabase,
+      MicrosoftSqlWindowsAuthenticationOnThisMachine = MicrosoftSqlWindowsAuthenticationOnThisMachine
    };
 
    internal DbPoolServiceConfiguration AssertValid()
