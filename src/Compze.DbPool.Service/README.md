@@ -123,7 +123,9 @@ It gives each process's id, machine, database count and pool count. Pools opened
 a separate total because those clients omit the process from the request.
 
 **The service authenticates nobody and encrypts nothing,** and its answers carry the SQL connection strings, credentials
-included. Run it only on a network where that is acceptable.
+included. It also runs the statements that create a pool's tables, which each client sends, with the master connection
+string's login. So whoever reaches its port has that login on every instance it owns, and can run any SQL there. Run it
+only on a network where that is acceptable.
 
 ## Seeing what it does
 

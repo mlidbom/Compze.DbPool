@@ -296,7 +296,7 @@ abstract class ServedSqlInstance
    static DbCommand CommandOn(DbConnection connection, string sql)
    {
       var command = connection.CreateCommand();
-#pragma warning disable CA2100 //review: Where the service runs its SQL: built from constants, the pool's name, which DbPoolServiceConfiguration requires to match ^[a-z][a-z0-9_]{0,39}$, and its databases' names, which it makes from that; and, by design, the schema statements a pool's clients send, which run in that pool's own databases.
+#pragma warning disable CA2100 //rationale:violation-approved:Magnus-2026-12-10: Where the service runs its SQL: built from constants, the pool's name, which DbPoolServiceConfiguration requires to match ^[a-z][a-z0-9_]{0,39}$, and its databases' names, which it makes from that; and, by design, the schema statements a pool's clients send, which run with the master login and so can reach the whole instance. The service trusts whoever reaches its port, as its README says.
       command.CommandText = sql;
 #pragma warning restore CA2100
       command.CommandTimeout = (int)PatienceWithAStatement.TotalSeconds;
