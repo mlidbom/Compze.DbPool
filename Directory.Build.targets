@@ -6,9 +6,10 @@
   <!-- The specifications on Magnus's machines reserve their server databases from the DbPool service on threadripper, which owns
        the SQL Server, PostgreSQL and MySQL they test against. Not in CI, which runs a service of its own, nor in a project that
        names its own. Only test projects, which Microsoft.NET.Test.Sdk marks by the time this file is read: a packable project or
-       tool keeps it out of its runtimeconfig.json. -->
+       tool keeps it out of its runtimeconfig.json. By threadripper's address, as the master connection strings name its servers:
+       its name resolves through mDNS, which at times took longer than the 5 seconds the client gives a connect. -->
   <PropertyGroup Condition="'$(IsTestProject)' == 'true' And '$(GITHUB_ACTIONS)' != 'true' And '$(CompzeDbPoolService)' == ''">
-    <CompzeDbPoolService>threadripper:7531</CompzeDbPoolService>
+    <CompzeDbPoolService>192.168.0.11:7531</CompzeDbPoolService>
   </PropertyGroup>
   <!-- Runtime async: since .NET 11 the runtime, instead of state machines the compiler generates, can suspend and resume async
        methods, and live stack traces then show the real call chain. Here, where the project's target framework is known. -->
