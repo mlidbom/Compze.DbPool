@@ -13,6 +13,7 @@ using Microsoft.Data.SqlClient;
 using MySqlConnector;
 using Npgsql;
 using Xunit;
+using System.Diagnostics;
 
 namespace Compze.DbPool.Service.InternalSpecifications;
 
@@ -42,7 +43,7 @@ public sealed class TheSqlInstance
       SqlLayer.PgSql => Environment.GetEnvironmentVariable("COMPOSABLE_PGSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING") ?? "Host=localhost;Database=postgres;Username=postgres;Password=Development!1;",
       SqlLayer.MySql => Environment.GetEnvironmentVariable("COMPOSABLE_MYSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING") ?? "Server=localhost;Database=mysql;Uid=root;Pwd=Development!1;",
       SqlLayer.MsSql => Environment.GetEnvironmentVariable("COMPOSABLE_MSSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING") ?? "Data Source=localhost;Initial Catalog=master;User Id=sa;Password=Development!1;TrustServerCertificate=True;",
-      _ => throw new ArgumentOutOfRangeException()
+      _ => throw new UnreachableException($"{_layer} is not a {nameof(SqlLayer)}.")
    };
 
    ///<summary>A configuration of a service whose only instance is this one, with <paramref name="builtInSettings"/>, a web page at<br/>
@@ -76,7 +77,7 @@ public sealed class TheSqlInstance
          SqlLayer.PgSql => nameof(DbPoolServiceConfiguration.PostgreSql),
          SqlLayer.MySql => nameof(DbPoolServiceConfiguration.MySql),
          SqlLayer.MsSql => nameof(DbPoolServiceConfiguration.MicrosoftSql),
-         _ => throw new ArgumentOutOfRangeException()
+         _ => throw new UnreachableException($"{_layer} is not a {nameof(SqlLayer)}.")
       }] = MasterConnectionString
    });
 
@@ -86,7 +87,7 @@ public sealed class TheSqlInstance
       SqlLayer.PgSql => new ServedPgSqlInstance(MasterConnectionString, DbPoolServiceBuiltInSettings.Default.HowLongTheServiceKeepsAnIdleSessionInADatabase),
       SqlLayer.MySql => new ServedMySqlInstance(MasterConnectionString),
       SqlLayer.MsSql => new ServedMsSqlInstance(MasterConnectionString, windowsAuthenticationOnThisMachine: false),
-      _ => throw new ArgumentOutOfRangeException()
+      _ => throw new UnreachableException($"{_layer} is not a {nameof(SqlLayer)}.")
    };
 
    ///<summary>The id of one of the server's own sessions, which its background work runs on: a test that needs one is skipped on a MySQL<br/>
@@ -101,7 +102,7 @@ public sealed class TheSqlInstance
          SqlLayer.PgSql => "SELECT pid FROM pg_stat_activity WHERE backend_type <> 'client backend' LIMIT 1",
          SqlLayer.MySql => "SELECT PROCESSLIST_ID FROM performance_schema.threads WHERE TYPE = 'BACKGROUND' AND PROCESSLIST_ID IS NOT NULL LIMIT 1",
          SqlLayer.MsSql => "SELECT TOP 1 session_id FROM sys.dm_exec_sessions WHERE is_user_process = 0",
-         _ => throw new ArgumentOutOfRangeException()
+         _ => throw new UnreachableException($"{_layer} is not a {nameof(SqlLayer)}.")
       };
       var id = await command.ExecuteScalarAsync();
       if(id is null or DBNull) Assert.Skip("The server has none of its own sessions with an id that ends a session.");
@@ -114,7 +115,7 @@ public sealed class TheSqlInstance
       SqlLayer.PgSql => IDbPool.PgSql(reservationLength),
       SqlLayer.MySql => IDbPool.MySql(reservationLength),
       SqlLayer.MsSql => IDbPool.MsSql(reservationLength),
-      _ => throw new ArgumentOutOfRangeException()
+      _ => throw new UnreachableException($"{_layer} is not a {nameof(SqlLayer)}.")
    };
 
    ///<summary>Limits the driver's pool to a single physical connection, so that reuse of a session can be checked by its identity.</summary>
@@ -123,7 +124,7 @@ public sealed class TheSqlInstance
       SqlLayer.MsSql => ((IReservedDatabase<SqlConnection>)database).WithConnectionSettings(it => { it.MinPoolSize = 0; it.MaxPoolSize = 1; }),
       SqlLayer.PgSql => ((IReservedDatabase<NpgsqlConnection>)database).WithConnectionSettings(it => { it.MinPoolSize = 0; it.MaxPoolSize = 1; }),
       SqlLayer.MySql => ((IReservedDatabase<MySqlConnection>)database).WithConnectionSettings(it => { it.MinimumPoolSize = 0; it.MaximumPoolSize = 1; }),
-      _ => throw new ArgumentOutOfRangeException()
+      _ => throw new UnreachableException($"{_layer} is not a {nameof(SqlLayer)}.")
    };
 
    internal DbConnection ConnectionTo(string connectionString) => _layer switch
@@ -131,7 +132,7 @@ public sealed class TheSqlInstance
       SqlLayer.PgSql => new NpgsqlConnection(connectionString),
       SqlLayer.MySql => new MySqlConnection(connectionString),
       SqlLayer.MsSql => new SqlConnection(connectionString),
-      _ => throw new ArgumentOutOfRangeException()
+      _ => throw new UnreachableException($"{_layer} is not a {nameof(SqlLayer)}.")
    };
 
    ///<summary>A connection string to the database <paramref name="databaseName"/>, with the master login: what the service lends.</summary>
@@ -140,7 +141,7 @@ public sealed class TheSqlInstance
       SqlLayer.PgSql => new NpgsqlConnectionStringBuilder(MasterConnectionString) { Database = databaseName }.ConnectionString,
       SqlLayer.MySql => new MySqlConnectionStringBuilder(MasterConnectionString) { Database = databaseName }.ConnectionString,
       SqlLayer.MsSql => new SqlConnectionStringBuilder(MasterConnectionString) { InitialCatalog = databaseName }.ConnectionString,
-      _ => throw new ArgumentOutOfRangeException()
+      _ => throw new UnreachableException($"{_layer} is not a {nameof(SqlLayer)}.")
    };
 
    ///<summary>The name of the database <paramref name="connectionString"/> connects to.</summary>
@@ -174,7 +175,7 @@ public sealed class TheSqlInstance
       {
          SqlLayer.PgSql => $"SELECT '{table}'::regclass::oid",
          SqlLayer.MsSql => $"SELECT OBJECT_ID('{table}')",
-         _ => throw new ArgumentOutOfRangeException()
+         _ => throw new UnreachableException($"{_layer} is not a {nameof(SqlLayer)}.")
       };
       return Convert.ToString(await command.ExecuteScalarAsync(), System.Globalization.CultureInfo.InvariantCulture)!;
 
@@ -238,7 +239,7 @@ public sealed class TheSqlInstance
       SqlLayer.PgSql => new NpgsqlConnection(new NpgsqlConnectionStringBuilder(MasterConnectionString) { Pooling = false }.ConnectionString),
       SqlLayer.MySql => new MySqlConnection(new MySqlConnectionStringBuilder(MasterConnectionString) { Pooling = false }.ConnectionString),
       SqlLayer.MsSql => new SqlConnection(new SqlConnectionStringBuilder(MasterConnectionString) { Pooling = false }.ConnectionString),
-      _ => throw new ArgumentOutOfRangeException()
+      _ => throw new UnreachableException($"{_layer} is not a {nameof(SqlLayer)}.")
    };
 
    ///<summary>The names of the databases on the instance whose names start with <paramref name="prefix"/>.</summary>
@@ -252,7 +253,7 @@ public sealed class TheSqlInstance
          SqlLayer.PgSql => "SELECT datname FROM pg_database",
          SqlLayer.MySql => "SELECT SCHEMA_NAME FROM information_schema.SCHEMATA",
          SqlLayer.MsSql => "SELECT name FROM sys.databases",
-         _ => throw new ArgumentOutOfRangeException()
+         _ => throw new UnreachableException($"{_layer} is not a {nameof(SqlLayer)}.")
       };
       await using var reader = await command.ExecuteReaderAsync();
       var names = new List<string>();
@@ -293,7 +294,7 @@ public sealed class TheSqlInstance
          SqlLayer.PgSql => "SELECT pg_advisory_lock(4242)",
          SqlLayer.MySql => "SELECT GET_LOCK('a lock a test took', 0)",
          SqlLayer.MsSql => "EXEC sp_getapplock @Resource = 'a lock a test took', @LockMode = 'Exclusive', @LockOwner = 'Session'",
-         _ => throw new ArgumentOutOfRangeException()
+         _ => throw new UnreachableException($"{_layer} is not a {nameof(SqlLayer)}.")
       };
       await command.ExecuteNonQueryAsync();
       return new LeakedConnection(connection, session);
@@ -360,7 +361,7 @@ public sealed class TheSqlInstance
          SqlLayer.PgSql => $"SELECT count(*) FROM pg_stat_activity WHERE pid = {session.Id} AND CAST(backend_start AS text) = '{session.Began}'",
          SqlLayer.MySql => $"SELECT COUNT(*) FROM information_schema.PROCESSLIST WHERE ID = {session.Id}",
          SqlLayer.MsSql => $"SELECT COUNT(*) FROM sys.dm_exec_connections WHERE session_id = {session.Id} AND parent_connection_id IS NULL AND CONVERT(varchar(30), connect_time, 126) = '{session.Began}'",
-         _ => throw new ArgumentOutOfRangeException()
+         _ => throw new UnreachableException($"{_layer} is not a {nameof(SqlLayer)}.")
       };
       return Convert.ToInt64(await command.ExecuteScalarAsync(), System.Globalization.CultureInfo.InvariantCulture) > 0;
    }
@@ -373,7 +374,7 @@ public sealed class TheSqlInstance
          SqlLayer.PgSql => (DbConnection)new NpgsqlConnection(new NpgsqlConnectionStringBuilder(connectionString) { Pooling = false }.ConnectionString),
          SqlLayer.MySql => new MySqlConnection(new MySqlConnectionStringBuilder(connectionString) { Pooling = false }.ConnectionString),
          SqlLayer.MsSql => new SqlConnection(new SqlConnectionStringBuilder(connectionString) { Pooling = false }.ConnectionString),
-         _ => throw new ArgumentOutOfRangeException()
+         _ => throw new UnreachableException($"{_layer} is not a {nameof(SqlLayer)}.")
       };
       await connection.OpenAsync();
       return (connection, await SessionOfAsync(connection));
@@ -402,7 +403,7 @@ public sealed class TheSqlInstance
          SqlLayer.PgSql => "SELECT pg_backend_pid(), CAST(backend_start AS text) FROM pg_stat_activity WHERE pid = pg_backend_pid()",
          SqlLayer.MySql => "SELECT CONNECTION_ID(), ''", //MySQL never gives a later connection the id of an earlier one.
          SqlLayer.MsSql => "SELECT @@SPID, CONVERT(varchar(30), connect_time, 126) FROM sys.dm_exec_connections WHERE session_id = @@SPID AND parent_connection_id IS NULL", //A pooled session's login_time is that of its last reuse.
-         _ => throw new ArgumentOutOfRangeException()
+         _ => throw new UnreachableException($"{_layer} is not a {nameof(SqlLayer)}.")
       };
       await using var reader = await command.ExecuteReaderAsync();
       await reader.ReadAsync();
@@ -482,7 +483,7 @@ public sealed class TheSqlInstance
          SqlLayer.PgSql => $"SELECT activity.pid, CAST(activity.backend_start AS text) FROM pg_stat_activity activity JOIN pg_locks locks ON locks.pid = activity.pid WHERE locks.locktype = 'advisory' AND locks.granted AND activity.application_name LIKE '{lockName} on %'",
          SqlLayer.MySql => $"SELECT IS_USED_LOCK('{lockName}'), ''", //MySQL never gives a later connection the id of an earlier one.
          SqlLayer.MsSql => $"SELECT sessions.session_id, CONVERT(varchar(30), connections.connect_time, 126) FROM sys.dm_exec_sessions sessions JOIN sys.dm_exec_connections connections ON connections.session_id = sessions.session_id AND connections.parent_connection_id IS NULL WHERE sessions.program_name LIKE '{lockName} on %' AND EXISTS (SELECT 1 FROM sys.dm_tran_locks locks WHERE locks.request_session_id = sessions.session_id AND locks.resource_type = 'APPLICATION' AND locks.request_status = 'GRANT')",
-         _ => throw new ArgumentOutOfRangeException()
+         _ => throw new UnreachableException($"{_layer} is not a {nameof(SqlLayer)}.")
       };
       await using var reader = await command.ExecuteReaderAsync();
       if(!await reader.ReadAsync() || await reader.IsDBNullAsync(0)) return null;
@@ -509,7 +510,7 @@ public sealed class TheSqlInstance
                             FROM sys.dm_exec_sessions sessions JOIN sys.dm_exec_connections connections ON connections.session_id = sessions.session_id AND connections.parent_connection_id IS NULL
                             WHERE sessions.database_id = DB_ID('{databaseName}') AND sessions.program_name = 'Compze.DbPool.Service'
                             """,
-         _ => throw new ArgumentOutOfRangeException()
+         _ => throw new UnreachableException($"{_layer} is not a {nameof(SqlLayer)}.")
       };
       await using var reader = await command.ExecuteReaderAsync();
       var sessions = new List<SqlSession>();
@@ -537,7 +538,7 @@ public sealed class TheSqlInstance
    {
       SqlLayer.PgSql => $"SELECT pg_terminate_backend({session.Id})",
       SqlLayer.MySql or SqlLayer.MsSql => $"KILL {session.Id}",
-      _ => throw new ArgumentOutOfRangeException()
+      _ => throw new UnreachableException($"{_layer} is not a {nameof(SqlLayer)}.")
    });
 
    ///<summary>Drops the databases of each specification's pool on the instance that no service owns, as its lock tells: those a run killed<br/>
@@ -577,7 +578,7 @@ public sealed class TheSqlInstance
             SqlLayer.PgSql => $"DROP DATABASE IF EXISTS {database} WITH (FORCE)",
             SqlLayer.MySql => $"DROP DATABASE IF EXISTS {database}",
             SqlLayer.MsSql => $"IF DB_ID(N'{database}') IS NOT NULL BEGIN ALTER DATABASE [{database}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{database}] END",
-            _ => throw new ArgumentOutOfRangeException()
+            _ => throw new UnreachableException($"{_layer} is not a {nameof(SqlLayer)}.")
          }, PatienceWithADrop);
    }
 

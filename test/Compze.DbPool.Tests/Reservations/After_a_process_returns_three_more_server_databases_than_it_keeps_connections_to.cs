@@ -74,7 +74,7 @@ public class After_a_process_returns_three_more_server_databases_than_it_keeps_c
             SELECT c.connection_id FROM sys.dm_exec_sessions s JOIN sys.dm_exec_connections c ON s.session_id = c.session_id
             WHERE s.is_user_process = 1 AND s.database_id = DB_ID(@database)
             """,
-         _ => throw new ArgumentOutOfRangeException()
+         _ => throw new UnreachableException($"{TestEnv.SqlLayer} is not a {nameof(SqlLayer)}.")
       };
       var parameter = command.CreateParameter();
       parameter.ParameterName = "@database";
@@ -124,7 +124,7 @@ public class After_a_process_returns_three_more_server_databases_than_it_keeps_c
             SqlLayer.PgSql => "SELECT pg_backend_pid()",
             SqlLayer.MySql => "SELECT CONNECTION_ID()",
             SqlLayer.MsSql => "SELECT connection_id FROM sys.dm_exec_connections WHERE session_id = @@SPID",
-            _ => throw new ArgumentOutOfRangeException()
+            _ => throw new UnreachableException($"{TestEnv.SqlLayer} is not a {nameof(SqlLayer)}.")
          };
          return Convert.ToString(command.ExecuteScalar(), CultureInfo.InvariantCulture)!;
       }

@@ -16,7 +16,7 @@ static class SessionsOfTheServer
          SqlLayer.MsSql => "SELECT @@SPID",
          SqlLayer.PgSql => "SELECT pg_backend_pid()",
          SqlLayer.MySql => "SELECT CONNECTION_ID()",
-         _ => throw new ArgumentOutOfRangeException()
+         _ => throw new UnreachableException($"{TestEnv.SqlLayer} is not a {nameof(SqlLayer)}.")
       }), CultureInfo.InvariantCulture);
 
    ///<summary>What tells the physical connection <paramref name="connection"/> is open on from every other, the server's own id of it: a session<br/>
@@ -27,7 +27,7 @@ static class SessionsOfTheServer
          SqlLayer.MsSql => "SELECT connection_id FROM sys.dm_exec_connections WHERE session_id = @@SPID",
          SqlLayer.PgSql => "SELECT pg_backend_pid() || ' since ' || backend_start FROM pg_stat_activity WHERE pid = pg_backend_pid()",
          SqlLayer.MySql => "SELECT CONNECTION_ID()",
-         _ => throw new ArgumentOutOfRangeException()
+         _ => throw new UnreachableException($"{TestEnv.SqlLayer} is not a {nameof(SqlLayer)}.")
       }), CultureInfo.InvariantCulture)!;
 
    ///<summary>Whether the physical connection <paramref name="physicalConnection"/>, as <see cref="PhysicalConnectionOf"/> tells it, is still open<br/>
@@ -52,7 +52,7 @@ static class SessionsOfTheServer
          SqlLayer.MsSql => $"SELECT COUNT(*) FROM sys.dm_exec_connections WHERE connection_id = '{physicalConnection}'",
          SqlLayer.PgSql => $"SELECT COUNT(*) FROM pg_stat_activity WHERE pid || ' since ' || backend_start = '{physicalConnection}'",
          SqlLayer.MySql => $"SELECT COUNT(*) FROM information_schema.PROCESSLIST WHERE ID = {physicalConnection}",
-         _ => throw new ArgumentOutOfRangeException()
+         _ => throw new UnreachableException($"{TestEnv.SqlLayer} is not a {nameof(SqlLayer)}.")
       }), CultureInfo.InvariantCulture) != 0;
 
    ///<summary>Has the session of <paramref name="connection"/> take a lock it holds until it ends, as Compze's process locks are taken, and<br/>
@@ -72,7 +72,7 @@ static class SessionsOfTheServer
                  SqlLayer.MySql => [$"CREATE TABLE {table} (id int)",
                                     $"SELECT GET_LOCK('taken by closed connection {locksNumber}', 0)",
                                     $"BEGIN; INSERT INTO {table} (id) VALUES (1)"],
-                 _ => throw new ArgumentOutOfRangeException()
+                 _ => throw new UnreachableException($"{TestEnv.SqlLayer} is not a {nameof(SqlLayer)}.")
               })
          Scalar(connection, statement);
    }
@@ -86,7 +86,7 @@ static class SessionsOfTheServer
          SqlLayer.MsSql => $"KILL {session}",
          SqlLayer.PgSql => $"SELECT pg_terminate_backend({session})",
          SqlLayer.MySql => $"KILL {session}",
-         _ => throw new ArgumentOutOfRangeException()
+         _ => throw new UnreachableException($"{TestEnv.SqlLayer} is not a {nameof(SqlLayer)}.")
       });
       var patience = Stopwatch.StartNew();
       while(IsRunning(session, observer) && patience.Elapsed < TimeSpan.FromSeconds(10)) Thread.Sleep(20);
@@ -98,7 +98,7 @@ static class SessionsOfTheServer
          SqlLayer.MsSql => $"SELECT COUNT(*) FROM sys.dm_exec_sessions WHERE session_id = {session}",
          SqlLayer.PgSql => $"SELECT COUNT(*) FROM pg_stat_activity WHERE pid = {session}",
          SqlLayer.MySql => $"SELECT COUNT(*) FROM information_schema.PROCESSLIST WHERE ID = {session}",
-         _ => throw new ArgumentOutOfRangeException()
+         _ => throw new UnreachableException($"{TestEnv.SqlLayer} is not a {nameof(SqlLayer)}.")
       }), CultureInfo.InvariantCulture) != 0;
 
    ///<summary>The locks the session <paramref name="session"/> holds, as <paramref name="observer"/>, a connection of another session, sees them,<br/>
@@ -127,7 +127,7 @@ static class SessionsOfTheServer
                             SELECT (SELECT COUNT(*) FROM performance_schema.metadata_locks locks JOIN performance_schema.threads threads ON locks.OWNER_THREAD_ID = threads.THREAD_ID WHERE threads.PROCESSLIST_ID = {session})
                                  + (SELECT COUNT(*) FROM performance_schema.data_locks locks JOIN performance_schema.threads threads ON locks.THREAD_ID = threads.THREAD_ID WHERE threads.PROCESSLIST_ID = {session})
                             """,
-         _ => throw new ArgumentOutOfRangeException()
+         _ => throw new UnreachableException($"{TestEnv.SqlLayer} is not a {nameof(SqlLayer)}.")
       }), CultureInfo.InvariantCulture);
 
    static object? Scalar(DbConnection connection, string sql)

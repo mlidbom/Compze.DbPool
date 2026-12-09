@@ -56,7 +56,9 @@ abstract class ServedSqlInstance
    internal async Task<string> DescriptionOfTheSessionHoldingTheLockAsync(DbConnection connection, string lockName, CancellationToken cancellationToken)
    {
       using var command = connection.CreateCommand();
+#pragma warning disable CA2100 //review: The lock's name is the pool's name, which DbPoolServiceConfiguration requires to match ^[a-z][a-z0-9_]{0,39}$, after a constant prefix.
       command.CommandText = SqlThatSelectsTheSessionHoldingTheLock(lockName);
+#pragma warning restore CA2100
       using var reader = await command.ExecuteReaderAsync(cancellationToken).caf();
       if(!await reader.ReadAsync(cancellationToken).caf()) return "a connection that has ended since";
       var connectionName = await reader.IsDBNullAsync(0, cancellationToken).caf() ? "a connection that goes by no name" : $"the connection '{reader.GetString(0)}'";
@@ -72,7 +74,9 @@ abstract class ServedSqlInstance
    internal async Task<bool> TryTakeTheLockAsync(DbConnection ownershipConnection, string lockName, CancellationToken cancellationToken)
    {
       using var command = ownershipConnection.CreateCommand();
+#pragma warning disable CA2100 //review: The lock's name is the pool's name, which DbPoolServiceConfiguration requires to match ^[a-z][a-z0-9_]{0,39}$, after a constant prefix.
       command.CommandText = SqlThatTriesToTakeTheLock(lockName);
+#pragma warning restore CA2100
       return Convert.ToInt64(await command.ExecuteScalarAsync(cancellationToken).caf(), CultureInfo.InvariantCulture) == 1;
    }
 
@@ -292,7 +296,9 @@ abstract class ServedSqlInstance
    static DbCommand CommandOn(DbConnection connection, string sql)
    {
       var command = connection.CreateCommand();
+#pragma warning disable CA2100 //review: Where the service runs its SQL: built from constants, the pool's name, which DbPoolServiceConfiguration requires to match ^[a-z][a-z0-9_]{0,39}$, and its databases' names, which it makes from that; and, by design, the schema statements a pool's clients send, which run in that pool's own databases.
       command.CommandText = sql;
+#pragma warning restore CA2100
       command.CommandTimeout = (int)PatienceWithAStatement.TotalSeconds;
       return command;
    }

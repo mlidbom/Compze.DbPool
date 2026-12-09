@@ -5,6 +5,7 @@ using Compze.Must;
 using Compze.DbPool.Tests.Infrastructure;
 using Compze.DbPool.Tests.Infrastructure.Matrix;
 using Compze.DbPool.Tests.Infrastructure.XUnit;
+using System.Diagnostics;
 
 #pragma warning disable IDE1006 //Reviewed OK: Test Naming Styles
 
@@ -82,7 +83,7 @@ public abstract class A_pool_of_a_project_whose_setting_names_its_DbPool_service
       SqlLayer.PgSql => IDbPool.PgSql(reservationLength),
       SqlLayer.MySql => IDbPool.MySql(reservationLength),
       SqlLayer.MsSql => IDbPool.MsSql(reservationLength),
-      _ => throw new ArgumentOutOfRangeException()
+      _ => throw new UnreachableException($"{TestEnv.SqlLayer} is not a {nameof(SqlLayer)}.")
    };
 
    public class as_the_project_sets_it : A_pool_of_a_project_whose_setting_names_its_DbPool_service

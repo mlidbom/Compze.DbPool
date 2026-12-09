@@ -8,6 +8,7 @@ using Microsoft.Data.SqlClient;
 using MySqlConnector;
 using Npgsql;
 using Xunit;
+using System.Diagnostics;
 
 namespace Compze.DbPool.Tests;
 
@@ -22,7 +23,7 @@ public abstract class DbPoolTestBase : UniversalTestBase
       SqlLayer.MsSql => IDbPool.MsSql(reservationLength),
       SqlLayer.PgSql => IDbPool.PgSql(reservationLength),
       SqlLayer.MySql => IDbPool.MySql(reservationLength),
-      _ => throw new ArgumentOutOfRangeException()
+      _ => throw new UnreachableException($"{TestEnv.SqlLayer} is not a {nameof(SqlLayer)}.")
    };
 
    ///<summary>Opens a connection to the database <paramref name="pool"/> holds for <paramref name="reservationName"/>, runs<br/>
@@ -59,7 +60,7 @@ public abstract class DbPoolTestBase : UniversalTestBase
       SqlLayer.MsSql => ((IReservedDatabase<SqlConnection>)database).WithConnectionSettings(settings),
       SqlLayer.PgSql => ((IReservedDatabase<NpgsqlConnection>)database).WithConnectionSettings(settings),
       SqlLayer.MySql => ((IReservedDatabase<MySqlConnection>)database).WithConnectionSettings(settings),
-      _ => throw new ArgumentOutOfRangeException()
+      _ => throw new UnreachableException($"{TestEnv.SqlLayer} is not a {nameof(SqlLayer)}.")
    };
 
    ///<summary>Runs <paramref name="commands"/> synchronous commands on <paramref name="connection"/>, one after the other, each selecting<br/>
