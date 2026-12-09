@@ -457,6 +457,18 @@ public sealed class TheSqlInstance
       return (bool)(await command.ExecuteScalarAsync())!;
    }
 
+   ///<summary>Whether AUTO_CLOSE is on in the SQL Server database <paramref name="connectionString"/> connects to: whether SQL Server shuts<br/>
+   /// the database down as its last connection closes.</summary>
+   internal async Task<bool> AutoCloseIsOnInAsync(string connectionString)
+   {
+      if(_layer != SqlLayer.MsSql) throw new InvalidOperationException($"AUTO_CLOSE is a setting of SQL Server's databases, not of {_layer}'s.");
+      await using var connection = ConnectionTo(connectionString);
+      await connection.OpenAsync();
+      await using var command = connection.CreateCommand();
+      command.CommandText = "SELECT is_auto_close_on FROM sys.databases WHERE database_id = DB_ID()";
+      return (bool)(await command.ExecuteScalarAsync())!;
+   }
+
    ///<summary>The session of the connection that holds the lock of the service with the pool name <paramref name="poolName"/> on the instance,<br/>
    /// its ownership connection, which goes by the lock's name, followed by the service's machine and process: null while none holds it.</summary>
    internal async Task<SqlSession?> SessionHoldingTheLockOfAsync(string poolName)

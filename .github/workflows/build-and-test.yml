@@ -171,12 +171,13 @@ jobs:
           retention-days: 7
 
   # What the jobs above can't run: a test logging in to SQL Server as its own Windows account, which only a server on the test's
-  # own Windows machine takes. So this job runs only the specifications of the logins a DbPool service lends, on the SQL Server
-  # LocalDB that GitHub's Windows image has, and fails unless the test that logs in as its Windows account passed, rather than
-  # skipped. Only these: the rest of the suite on LocalDB took longer than any other job, and the specifications that give the
-  # service 2 seconds to create a database failed there when it took longer.
-  windows-logins:
-    name: Windows logins on SQL Server
+  # own Windows machine takes, and a database of SQL Server Express, which LocalDB is, created with AUTO_CLOSE on unless the
+  # service turns it off. So this job runs only the specifications of the logins a DbPool service lends and of the databases it
+  # creates on SQL Server, on the SQL Server LocalDB that GitHub's Windows image has, and fails unless the test that logs in as
+  # its Windows account passed, rather than skipped. Only these: the rest of the suite on LocalDB took longer than any other
+  # job, and the specifications that give the service 2 seconds to create a database failed there when it took longer.
+  sql-server-localdb-on-windows:
+    name: SQL Server LocalDB on Windows
     runs-on: windows-latest
     timeout-minutes: 15
 
@@ -202,7 +203,8 @@ jobs:
       - name: Test
         run: >-
           dotnet test test/Compze.DbPool.Service.InternalSpecifications --configuration Debug --no-build
-          --filter "FullyQualifiedName~.InternalSpecifications.Logins." --results-directory TestResults --logger trx
+          --filter "FullyQualifiedName~.InternalSpecifications.Logins.|FullyQualifiedName~.InternalSpecifications.Lending.A_SQL_Server_database_the_service_created"
+          --results-directory TestResults --logger trx
 
       - name: Require that a test logged in as its Windows account
         shell: pwsh
@@ -216,7 +218,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: dbpool-test-results-windows-logins
+          name: dbpool-test-results-sql-server-localdb-on-windows
           path: TestResults/**
           if-no-files-found: ignore
           retention-days: 7

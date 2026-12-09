@@ -115,6 +115,10 @@ sealed class ServedMsSqlInstance : ServedSqlInstanceWhoseSessionsSwitchDatabases
       return connectionString;
    }
 
+   ///<remarks>With AUTO_CLOSE off, which SQL Server Express, and so LocalDB, turns on for each database it creates, whatever the model<br/>
+   /// database has: it then shuts the database down as its last connection closes, and the next login waits while it starts it up again.<br/>
+   /// On a GitHub Windows runner's LocalDB, Compze's suite had each database started up again up to 6 times, and a login timed out after<br/>
+   /// 15 seconds in its post-login phase, where that wait is (2026-12-09).</remarks>
    internal override async Task CreateEmptyDatabaseAsync(string databaseName, CancellationToken cancellationToken)
    {
       if(await ScalarOnMasterAsync($"SELECT COUNT(*) FROM sys.databases WHERE name = '{databaseName}'", cancellationToken).caf() != 0)
@@ -123,6 +127,7 @@ sealed class ServedMsSqlInstance : ServedSqlInstanceWhoseSessionsSwitchDatabases
          await ExecuteOnMasterAsync($"""
                                    CREATE DATABASE [{databaseName}]
                                    ALTER DATABASE [{databaseName}] SET RECOVERY SIMPLE;
+                                   ALTER DATABASE [{databaseName}] SET AUTO_CLOSE OFF;
                                    ALTER DATABASE [{databaseName}] SET READ_COMMITTED_SNAPSHOT ON
                                    """, cancellationToken).caf();
    }
