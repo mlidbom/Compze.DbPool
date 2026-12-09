@@ -8,6 +8,16 @@ Each package's history before it moved here, from Compze's repository, is in its
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.29.1-alpha] - 2026-12-09
+
+- **Compze.DbPool.Service creates its SQL Server databases with AUTO_CLOSE off.** SQL Server Express, and so LocalDB,
+  creates each database with it on, whatever the model database has: it then shut a pool's database down as its last
+  connection closed, and the next login waited while it started it up again. On a GitHub Windows runner's LocalDB,
+  Compze's suite had each database started up again up to 6 times, and a login timed out after 15 seconds in its
+  post-login phase, where that wait is. Other editions create databases with it off, so nothing changes on them. A
+  database that an earlier service created keeps its setting.
+- The other packages are unchanged but for their version.
+
 ## [0.29.0-alpha] - 2026-12-08
 
 - **`compze-dbpool-service status --json` prints the service's snapshot as JSON,** for a program to read, alone or with
