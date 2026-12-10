@@ -16,6 +16,16 @@ sealed class ServedMsSqlInstance : ServedSqlInstanceWhoseSessionsSwitchDatabases
    /// <see cref="DbPoolServiceConfiguration.MicrosoftSqlDatabaseFolder"/>.</summary>
    readonly string? _databaseFolder;
 
+   ///<summary>Lets the creations of databases on SQL Server, <see cref="CreateAsync"/>, run one at a time in this process: the service serves<br/>
+   /// one SQL Server instance, and the services the specifications start in one process share one.</summary>
+   ///<remarks>SQL Server's CREATE DATABASE copies the model database while it holds a lock on it, and a CREATE DATABASE that can't take that<br/>
+   /// lock in time fails, with error 1807, "Could not obtain exclusive lock on database 'model'". On a GitHub Windows runner's LocalDB,<br/>
+   /// whose model is on a slow drive, one creation took 38 seconds, the creations begun beside it waited for one another, and one failed so<br/>
+   /// after 27 seconds: the service retired its database, and refused a test one (2026-12-10). The ALTER DATABASE statements of the<br/>
+   /// creations that had succeeded waited for those under way too, up to 76 seconds. One at a time, a creation waits here, where nothing<br/>
+   /// times out, rather than on model's lock.</remarks>
+   static readonly SemaphoreSlim OneCreationAtATime = new(1, 1);
+
    internal ServedMsSqlInstance(string masterConnectionString, bool windowsAuthenticationOnThisMachine, string? databaseFolder) : base(masterConnectionString)
    {
       _windowsAuthenticationOnThisMachine = windowsAuthenticationOnThisMachine;
@@ -122,21 +132,36 @@ sealed class ServedMsSqlInstance : ServedSqlInstanceWhoseSessionsSwitchDatabases
       return connectionString;
    }
 
-   ///<remarks>With AUTO_CLOSE off, which SQL Server Express, and so LocalDB, turns on for each database it creates, whatever the model<br/>
-   /// database has: it then shuts the database down as its last connection closes, and the next login waits while it starts it up again.<br/>
-   /// On a GitHub Windows runner's LocalDB, Compze's suite had each database started up again up to 6 times, and a login timed out after<br/>
-   /// 15 seconds in its post-login phase, where that wait is (2026-12-09).</remarks>
    internal override async Task CreateEmptyDatabaseAsync(string databaseName, CancellationToken cancellationToken)
    {
       if(await ScalarOnMasterAsync($"SELECT COUNT(*) FROM sys.databases WHERE name = '{databaseName}'", cancellationToken).caf() != 0)
          await ResetDatabaseAsync(databaseName, cancellationToken).caf();
       else
+         await CreateAsync(databaseName, cancellationToken).caf();
+   }
+
+   ///<summary>Creates the database <paramref name="databaseName"/>, with the options of the service's databases, once no other creation of<br/>
+   /// the service's runs: see <see cref="OneCreationAtATime"/>.</summary>
+   ///<remarks>With AUTO_CLOSE off, which SQL Server Express, and so LocalDB, turns on for each database it creates, whatever the model<br/>
+   /// database has: it then shuts the database down as its last connection closes, and the next login waits while it starts it up again.<br/>
+   /// On a GitHub Windows runner's LocalDB, Compze's suite had each database started up again up to 6 times, and a login timed out after<br/>
+   /// 15 seconds in its post-login phase, where that wait is (2026-12-09).</remarks>
+   async Task CreateAsync(string databaseName, CancellationToken cancellationToken)
+   {
+      await OneCreationAtATime.WaitAsync(cancellationToken).caf();
+      try
+      {
          await ExecuteOnMasterAsync($"""
                                    CREATE DATABASE [{databaseName}]{InTheDatabaseFolder(databaseName)}
                                    ALTER DATABASE [{databaseName}] SET RECOVERY SIMPLE;
                                    ALTER DATABASE [{databaseName}] SET AUTO_CLOSE OFF;
                                    ALTER DATABASE [{databaseName}] SET READ_COMMITTED_SNAPSHOT ON
                                    """, cancellationToken).caf();
+      }
+      finally
+      {
+         OneCreationAtATime.Release();
+      }
    }
 
    ///<summary>The clause of CREATE DATABASE that names the files of the database <paramref name="databaseName"/> in<br/>

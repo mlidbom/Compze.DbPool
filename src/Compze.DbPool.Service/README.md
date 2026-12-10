@@ -85,6 +85,11 @@ whatever its default folder is set to: on a GitHub Windows runner, that is C:, t
 to 23 ms on average in Compze's CI against under 1 ms on its D:, and eight databases created at once there took up to 21
 seconds as the tests started. A database the service created before keeps its files where they are.
 
+**On SQL Server, the service creates one database at a time:** CREATE DATABASE copies the model database under a lock on it,
+and one that can't take that lock in time fails, with error 1807. On a GitHub Windows runner's LocalDB, whose model is on the
+slow system drive, one creation took 38 seconds, and one begun beside it failed so after 27 (2026-12-10). A creation waits in
+the service for the one before it instead.
+
 **A PostgreSQL server on Windows wants `lc_messages = 'C'`:** otherwise each new connection's backend walks every Windows
 locale to resolve the locale's name, which took about a third of PostgreSQL's processor time in Compze's specifications. It
 changes only the language of the server's messages, and needs no restart:
