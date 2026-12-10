@@ -8,6 +8,25 @@ Each package's history before it moved here, from Compze's repository, is in its
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.31.0-alpha] - 2026-12-10
+
+- **Compze.DbPool.Service creates its SQL Server databases one at a time,** so that no CREATE DATABASE fails for want of
+  the model database's lock. SQL Server's CREATE DATABASE copies model while it holds a lock on it, and one that can't
+  take that lock in time fails, with error 1807, "Could not obtain exclusive lock on database 'model'": the service then
+  retired the database. On a GitHub Windows runner's LocalDB, whose model is on a slow drive, one creation took 38 s, one
+  begun beside it failed so after 27 s, and a test was refused a database. A creation now waits in the service for the
+  one before it. Where creations are quick, those that ran side by side run one after another: about half a second to a
+  second and a half each on that runner's LocalDB, 0.8 s at the median.
+- **A connection open that its cancellation token cancels throws an `OperationCanceledException`,** as any cancelled
+  open does, also when the cancellation comes just as the open looks up the database server's host name: .NET on Windows
+  then throws a `SocketException` (WSA_E_CANCELLED, 10111), which Npgsql passes on. For `OpenConnectionAsync` of a
+  database that a PostgreSQL pool reserved, and for Compze.DbPool.Service, whose stop could fail with that exception as
+  the service took its lock on a PostgreSQL instance.
+- **Requires a newer minor version of Compze.Threading:** 0.26.0-alpha (was 0.20.0-alpha), whose API added to what
+  0.20.0-alpha had and changed none of it. Every package of the DbPool family takes it through Compze.DbPool, and runs
+  its blocking work on a thread of its own with Compze.Threading's `Task.RunOnDedicatedThreadAsync`, in place of a copy
+  of its own. Upgrading to this version upgrades Compze.Threading too, so its changelog applies to this upgrade as well.
+
 ## [0.30.0-alpha] - 2026-12-10
 
 - **Compze.DbPool.Service can create its SQL Server databases' files in a folder of your choosing:**
