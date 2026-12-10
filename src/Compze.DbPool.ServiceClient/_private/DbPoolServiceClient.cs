@@ -2,7 +2,6 @@ using System.Diagnostics;
 using System.Net.Sockets;
 using Compze.DbPool.ServiceClient._internal;
 using Compze.DbPool.ServiceClient._internal.Protocol;
-using Compze.DbPool._internal.Tasks;
 using Compze.Threading.Tasks;
 using Compze.Threading.ResourceAccess;
 
@@ -176,7 +175,7 @@ sealed class DbPoolServiceClient
    async Task<AnswerAndItsConnection<TAnswer>> ExchangeOnceAsync<TAnswer>(RequestAnsweredWith<TAnswer> request, TimeSpan patienceForTheConnect, CancellationToken cancellationToken) where TAnswer : AnswerOfTheDbPoolService
    {
       //The connect is a blocking one: it waits on a thread of its own, so that the caller's thread is free meanwhile.
-      var connection = await DedicatedThread.RunAsync(() => Connected(patienceForTheConnect, cancellationToken)).caf();
+      var connection = await Task.RunOnDedicatedThreadAsync(() => Connected(patienceForTheConnect, cancellationToken)).caf();
       try
       {
          return new AnswerAndItsConnection<TAnswer>(await ExchangeOverAsync(connection, request, cancellationToken).caf(), connection);
