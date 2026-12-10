@@ -8,6 +8,18 @@ Each package's history before it moved here, from Compze's repository, is in its
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.30.0-alpha] - 2026-12-10
+
+- **Compze.DbPool.Service can create its SQL Server databases' files in a folder of your choosing:**
+  `"MicrosoftSqlDatabaseFolder"` in its configuration file names a folder on the SQL Server's machine, which must exist,
+  and each database the service creates has its data file and its log there. Unless set, they go to the instance's
+  default folder, as before. SQL Server LocalDB puts a database whose files CREATE DATABASE doesn't name in its Windows
+  account's profile folder, whatever its default folder is set to: on a GitHub Windows runner that is C:, the
+  operating-system disk, whose writes took 4 to 23 ms on average in Compze's CI against under 1 ms on D:. Eight
+  databases created at once there took up to 21 s as the tests started, and in three jobs no database was ready within
+  the 30 s a reservation waits. A database the service created before keeps its files where they are.
+- The other packages are unchanged but for their version.
+
 ## [0.29.1-alpha] - 2026-12-09
 
 - **Compze.DbPool.Service creates its SQL Server databases with AUTO_CLOSE off.** SQL Server Express, and so LocalDB,

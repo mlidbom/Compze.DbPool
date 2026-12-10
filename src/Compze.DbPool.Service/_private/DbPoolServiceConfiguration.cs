@@ -92,9 +92,9 @@ sealed partial class DbPoolServiceConfiguration
    /// folder when null. It must exist, and the instance's account must be allowed to write in it.</summary>
    ///<remarks>A database created without the names of its files gets the instance's default folder: for SQL Server LocalDB, the profile folder<br/>
    /// of the Windows account that runs it, on the system drive, whatever the instance's default folder says. On a GitHub Windows runner that<br/>
-   /// is C:, the runner's operating-system disk, whose writes took 6 to 15 ms on average and up to 225 ms within a second, against under 1 ms<br/>
-   /// on its D:. Eight databases created at once on a fresh runner took 21 seconds there, and more than the 30 seconds a reservation waits<br/>
-   /// in three of Compze's CI runs of 2026-12-09.</remarks>
+   /// is C:, the runner's operating-system disk, whose writes took 4 to 23 ms on average in Compze's CI, against under 1 ms on its D:. Eight<br/>
+   /// databases created at once there took up to 21 seconds as the tests started, and more than the 30 seconds a reservation waits in three<br/>
+   /// of its jobs of 2026-12-09.</remarks>
    internal string? MicrosoftSqlDatabaseFolder { get; init; }
 
    ///<summary>How many databases of its pool the service may have on each instance. Once that many exist, those it found as it started<br/>
