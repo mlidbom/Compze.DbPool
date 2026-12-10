@@ -47,10 +47,11 @@ public sealed class TheSqlInstance
    };
 
    ///<summary>A configuration of a service whose only instance is this one, with <paramref name="builtInSettings"/>, a web page at<br/>
-   /// <paramref name="webPagePort"/>, or none, and on SQL Server <paramref name="windowsAuthenticationOnThisMachine"/>: see<br/>
-   /// <see cref="DbPoolServiceConfiguration.MicrosoftSqlWindowsAuthenticationOnThisMachine"/>.</summary>
+   /// <paramref name="webPagePort"/>, or none, and on SQL Server <paramref name="windowsAuthenticationOnThisMachine"/> and<br/>
+   /// <paramref name="databaseFolder"/>: see <see cref="DbPoolServiceConfiguration.MicrosoftSqlWindowsAuthenticationOnThisMachine"/> and<br/>
+   /// <see cref="DbPoolServiceConfiguration.MicrosoftSqlDatabaseFolder"/>.</summary>
    internal DbPoolServiceConfiguration ConfigurationOwningOnlyThis(DbPoolServiceBuiltInSettings builtInSettings, int port, int maximumNumberOfDatabases, TimeSpan howLongAPoolWaits,
-                                                                   int? webPagePort = null, bool windowsAuthenticationOnThisMachine = false) => new()
+                                                                   int? webPagePort = null, bool windowsAuthenticationOnThisMachine = false, string? databaseFolder = null) => new()
    {
       ListenOn = IPAddress.Loopback,
       Port = port,
@@ -61,6 +62,7 @@ public sealed class TheSqlInstance
       MySql = _layer == SqlLayer.MySql ? MasterConnectionString : null,
       MicrosoftSql = _layer == SqlLayer.MsSql ? MasterConnectionString : null,
       MicrosoftSqlWindowsAuthenticationOnThisMachine = _layer == SqlLayer.MsSql && windowsAuthenticationOnThisMachine,
+      MicrosoftSqlDatabaseFolder = _layer == SqlLayer.MsSql ? databaseFolder : null,
       MaximumNumberOfDatabases = maximumNumberOfDatabases,
       HowLongAPoolWaits = howLongAPoolWaits,
       WebPagePort = webPagePort
@@ -86,7 +88,7 @@ public sealed class TheSqlInstance
    {
       SqlLayer.PgSql => new ServedPgSqlInstance(MasterConnectionString, DbPoolServiceBuiltInSettings.Default.HowLongTheServiceKeepsAnIdleSessionInADatabase),
       SqlLayer.MySql => new ServedMySqlInstance(MasterConnectionString),
-      SqlLayer.MsSql => new ServedMsSqlInstance(MasterConnectionString, windowsAuthenticationOnThisMachine: false),
+      SqlLayer.MsSql => new ServedMsSqlInstance(MasterConnectionString, windowsAuthenticationOnThisMachine: false, databaseFolder: null),
       _ => throw new UnreachableException($"{_layer} is not a {nameof(SqlLayer)}.")
    };
 
@@ -460,6 +462,36 @@ public sealed class TheSqlInstance
 
    ///<summary>Whether AUTO_CLOSE is on in the SQL Server database <paramref name="connectionString"/> connects to: whether SQL Server shuts<br/>
    /// the database down as its last connection closes.</summary>
+   ///<summary>The folder <paramref name="name"/> below the SQL Server instance's default folder for databases, on the instance's machine, which<br/>
+   /// this creates there unless it exists: a folder other than the default, for a service to create its databases in.</summary>
+   internal async Task<string> FolderBelowTheDefaultDatabaseFolderAsync(string name)
+   {
+      if(_layer != SqlLayer.MsSql) throw new InvalidOperationException($"A folder for a service's databases is a setting of SQL Server, not of {_layer}.");
+      await using var connection = ConnectionTo(MasterConnectionString);
+      await connection.OpenAsync();
+      await using var command = connection.CreateCommand();
+      command.CommandText = "SELECT CAST(SERVERPROPERTY('InstanceDefaultDataPath') AS nvarchar(400))";
+      var folder = (string)(await command.ExecuteScalarAsync())! + name;
+      command.CommandText = "EXEC master.dbo.xp_create_subdir @folder";
+      command.Parameters.Add(new SqlParameter("@folder", folder));
+      await command.ExecuteNonQueryAsync();
+      return folder;
+   }
+
+   ///<summary>The full path of each file, its data and its log, of the SQL Server database <paramref name="connectionString"/> connects to.</summary>
+   internal async Task<IReadOnlyList<string>> FilesOfTheDatabaseAsync(string connectionString)
+   {
+      if(_layer != SqlLayer.MsSql) throw new InvalidOperationException($"A database's files are read here from SQL Server's catalog, not from {_layer}'s.");
+      await using var connection = ConnectionTo(connectionString);
+      await connection.OpenAsync();
+      await using var command = connection.CreateCommand();
+      command.CommandText = "SELECT physical_name FROM sys.database_files";
+      await using var reader = await command.ExecuteReaderAsync();
+      var files = new List<string>();
+      while(await reader.ReadAsync()) files.Add(reader.GetString(0));
+      return files;
+   }
+
    internal async Task<bool> AutoCloseIsOnInAsync(string connectionString)
    {
       if(_layer != SqlLayer.MsSql) throw new InvalidOperationException($"AUTO_CLOSE is a setting of SQL Server's databases, not of {_layer}'s.");

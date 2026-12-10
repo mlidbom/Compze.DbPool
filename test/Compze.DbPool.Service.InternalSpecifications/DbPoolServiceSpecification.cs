@@ -42,6 +42,10 @@ public abstract class DbPoolServiceSpecification : UniversalTestBase
    /// specification needs it, as no service does unless its configuration says so.</summary>
    protected virtual bool MicrosoftSqlWindowsAuthenticationOnThisMachine => false;
 
+   ///<summary>The folder in which the service creates the files of its SQL Server databases: the instance's default folder unless the<br/>
+   /// specification needs another, as no service does unless its configuration says so.</summary>
+   protected virtual string? MicrosoftSqlDatabaseFolder => null;
+
    ///<summary>How long a reservation waits for a database its process keeps connections to: the default every service a consumer starts has,<br/>
    /// unless the specification needs another.</summary>
    protected virtual TimeSpan HowLongAReservationWaitsForADatabaseItsProcessKeeps => DbPoolServiceBuiltInSettings.Default.HowLongAReservationWaitsForADatabaseItsProcessKeeps;
@@ -64,7 +68,7 @@ public abstract class DbPoolServiceSpecification : UniversalTestBase
    protected async Task StartTheServiceAsync()
    {
       _service = await DbPoolService.StartAsync(Instance.ConfigurationOwningOnlyThis(BuiltInSettings, _port, MaximumNumberOfDatabases, HowLongAPoolWaits, WebPagePort,
-                                                                                    MicrosoftSqlWindowsAuthenticationOnThisMachine));
+                                                                                    MicrosoftSqlWindowsAuthenticationOnThisMachine, MicrosoftSqlDatabaseFolder));
       _port = _service.Address.Port;
       PointThePoolsAt(_service.Address);
    }

@@ -77,6 +77,14 @@ of its processor time in a run of Compze's suite.
   machines keep the password login: Windows authentication between two machines with no domain fails.
 - **The service's own connections** keep the master connection string's login: they are few, and their driver keeps them.
 
+**On SQL Server, the service can create its databases' files in a folder of your choosing:** with
+`"MicrosoftSqlDatabaseFolder": "D:\\SqlData"`, a folder on the SQL Server's machine, which must exist and which the server
+may write in, each database the service creates has its data file and its log there. Unless set, they go to the instance's
+default folder. SQL Server LocalDB's default is the profile folder of the Windows account that runs it, on the system drive,
+whatever its default folder is set to: on a GitHub Windows runner, that is C:, the operating-system disk, whose writes took 6
+to 15 ms on average against under 1 ms on its D:, and eight databases created at once on a fresh runner took up to 21
+seconds. A database the service created before keeps its files where they are.
+
 **A PostgreSQL server on Windows wants `lc_messages = 'C'`:** otherwise each new connection's backend walks every Windows
 locale to resolve the locale's name, which took about a third of PostgreSQL's processor time in Compze's specifications. It
 changes only the language of the server's messages, and needs no restart:

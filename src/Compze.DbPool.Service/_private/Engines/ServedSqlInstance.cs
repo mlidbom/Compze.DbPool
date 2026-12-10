@@ -24,7 +24,7 @@ abstract class ServedSqlInstance
       var served = new List<ServedSqlInstance>();
       if(configuration.PostgreSql is {} postgreSql) served.Add(new ServedPgSqlInstance(postgreSql, configuration.HowLongTheServiceKeepsAnIdleSessionInADatabase));
       if(configuration.MySql is {} mySql) served.Add(new ServedMySqlInstance(mySql));
-      if(configuration.MicrosoftSql is {} microsoftSql) served.Add(new ServedMsSqlInstance(microsoftSql, configuration.MicrosoftSqlWindowsAuthenticationOnThisMachine));
+      if(configuration.MicrosoftSql is {} microsoftSql) served.Add(new ServedMsSqlInstance(microsoftSql, configuration.MicrosoftSqlWindowsAuthenticationOnThisMachine, configuration.MicrosoftSqlDatabaseFolder));
       return served;
    }
 

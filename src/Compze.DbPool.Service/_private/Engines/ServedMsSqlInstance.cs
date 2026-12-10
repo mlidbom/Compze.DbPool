@@ -12,8 +12,15 @@ sealed class ServedMsSqlInstance : ServedSqlInstanceWhoseSessionsSwitchDatabases
    /// <see cref="DbPoolServiceConfiguration.MicrosoftSqlWindowsAuthenticationOnThisMachine"/>.</summary>
    readonly bool _windowsAuthenticationOnThisMachine;
 
-   internal ServedMsSqlInstance(string masterConnectionString, bool windowsAuthenticationOnThisMachine) : base(masterConnectionString) =>
+   ///<summary>The folder in which the service creates its databases' files, or null for the instance's default folder: see<br/>
+   /// <see cref="DbPoolServiceConfiguration.MicrosoftSqlDatabaseFolder"/>.</summary>
+   readonly string? _databaseFolder;
+
+   internal ServedMsSqlInstance(string masterConnectionString, bool windowsAuthenticationOnThisMachine, string? databaseFolder) : base(masterConnectionString)
+   {
       _windowsAuthenticationOnThisMachine = windowsAuthenticationOnThisMachine;
+      _databaseFolder = databaseFolder;
+   }
 
    internal override SqlEngine Engine => SqlEngine.MicrosoftSql;
 
@@ -125,11 +132,22 @@ sealed class ServedMsSqlInstance : ServedSqlInstanceWhoseSessionsSwitchDatabases
          await ResetDatabaseAsync(databaseName, cancellationToken).caf();
       else
          await ExecuteOnMasterAsync($"""
-                                   CREATE DATABASE [{databaseName}]
+                                   CREATE DATABASE [{databaseName}]{InTheDatabaseFolder(databaseName)}
                                    ALTER DATABASE [{databaseName}] SET RECOVERY SIMPLE;
                                    ALTER DATABASE [{databaseName}] SET AUTO_CLOSE OFF;
                                    ALTER DATABASE [{databaseName}] SET READ_COMMITTED_SNAPSHOT ON
                                    """, cancellationToken).caf();
+   }
+
+   ///<summary>The clause of CREATE DATABASE that names the files of the database <paramref name="databaseName"/> in<br/>
+   /// <see cref="_databaseFolder"/>: none, for the instance's default folder, when no folder is configured. The folder's own separator, a<br/>
+   /// slash for SQL Server on Linux, joins it to the files' names.</summary>
+   string InTheDatabaseFolder(string databaseName)
+   {
+      if(_databaseFolder == null) return "";
+      var separator = _databaseFolder.Contains('/', StringComparison.Ordinal) && !_databaseFolder.Contains('\\', StringComparison.Ordinal) ? '/' : '\\';
+      var prefix = _databaseFolder.TrimEnd('/', '\\').Replace("'", "''", StringComparison.Ordinal) + separator + databaseName;
+      return $" ON (NAME = [{databaseName}], FILENAME = N'{prefix}.mdf') LOG ON (NAME = [{databaseName}_log], FILENAME = N'{prefix}_log.ldf')";
    }
 
    ///<summary>Drops every object of the database: see <see cref="ServedSqlInstanceWhoseSessionsSwitchDatabases.InTheDatabaseAsync"/>.</summary>

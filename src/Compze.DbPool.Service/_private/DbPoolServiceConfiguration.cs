@@ -88,6 +88,15 @@ sealed partial class DbPoolServiceConfiguration
    /// login still. The service's own connections keep the login of <see cref="MicrosoftSql"/>: they are few, and their driver keeps them.</remarks>
    internal bool MicrosoftSqlWindowsAuthenticationOnThisMachine { get; init; }
 
+   ///<summary>The folder, on the SQL Server instance's machine, in which the service creates its databases' files: the instance's default<br/>
+   /// folder when null. It must exist, and the instance's account must be allowed to write in it.</summary>
+   ///<remarks>A database created without the names of its files gets the instance's default folder: for SQL Server LocalDB, the profile folder<br/>
+   /// of the Windows account that runs it, on the system drive, whatever the instance's default folder says. On a GitHub Windows runner that<br/>
+   /// is C:, the runner's operating-system disk, whose writes took 6 to 15 ms on average and up to 225 ms within a second, against under 1 ms<br/>
+   /// on its D:. Eight databases created at once on a fresh runner took 21 seconds there, and more than the 30 seconds a reservation waits<br/>
+   /// in three of Compze's CI runs of 2026-12-09.</remarks>
+   internal string? MicrosoftSqlDatabaseFolder { get; init; }
+
    ///<summary>How many databases of its pool the service may have on each instance. Once that many exist, those it found as it started<br/>
    /// included, and none is ready, a reservation waits for one.</summary>
    internal int MaximumNumberOfDatabases { get; init; } = 100;
@@ -120,6 +129,8 @@ sealed partial class DbPoolServiceConfiguration
                 MicrosoftSql = read.MicrosoftSql,
                 //review-naming: MicrosoftSqlWindowsAuthenticationOnThisMachine, the configuration file's property, chosen by Claude, 2026-12-08.
                 MicrosoftSqlWindowsAuthenticationOnThisMachine = read.MicrosoftSqlWindowsAuthenticationOnThisMachine ?? false,
+                //review-naming: MicrosoftSqlDatabaseFolder, the configuration file's property, chosen by Claude, 2026-12-10.
+                MicrosoftSqlDatabaseFolder = read.MicrosoftSqlDatabaseFolder,
                 MaximumNumberOfDatabases = read.MaximumNumberOfDatabases ?? 100,
                 HowLongAPoolWaits = read.HowLongAPoolWaits ?? DefaultWait,
                 WebPagePort = read.WebPagePort
@@ -163,6 +174,10 @@ sealed partial class DbPoolServiceConfiguration
       if(WebPagePort is < 0 or > 65535) throw new ArgumentException($"{nameof(WebPagePort)} is {WebPagePort}: a port is from 0 to 65535, 0 for one the system chooses.");
       if(MicrosoftSqlWindowsAuthenticationOnThisMachine && MicrosoftSql == null)
          throw new ArgumentException($"{nameof(MicrosoftSqlWindowsAuthenticationOnThisMachine)} is on, and the configuration names no SQL Server instance, {nameof(MicrosoftSql)}, for it to be on for.");
+      if(MicrosoftSqlDatabaseFolder != null && MicrosoftSql == null)
+         throw new ArgumentException($"{nameof(MicrosoftSqlDatabaseFolder)} is '{MicrosoftSqlDatabaseFolder}', and the configuration names no SQL Server instance, {nameof(MicrosoftSql)}, to create databases in it.");
+      if(MicrosoftSqlDatabaseFolder is {} folder && string.IsNullOrWhiteSpace(folder))
+         throw new ArgumentException($"{nameof(MicrosoftSqlDatabaseFolder)} is '{folder}', which names no folder: leave it out for the instance's default folder.");
       return this;
    }
 
@@ -179,6 +194,7 @@ sealed partial class DbPoolServiceConfiguration
       public string? MySql { get; init; }
       public string? MicrosoftSql { get; init; }
       public bool? MicrosoftSqlWindowsAuthenticationOnThisMachine { get; init; }
+      public string? MicrosoftSqlDatabaseFolder { get; init; }
       public int? MaximumNumberOfDatabases { get; init; }
       public TimeSpan? HowLongAPoolWaits { get; init; }
       public int? WebPagePort { get; init; }
