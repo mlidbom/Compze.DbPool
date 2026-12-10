@@ -4,6 +4,7 @@ using Compze.DbPool.Service._private.Engines;
 using Compze.DbPool.Service._private.Listening;
 using Compze.DbPool.Service._private.Snapshots;
 using Compze.DbPool.ServiceClient._internal.Protocol;
+using Compze.DbPool._internal.Connections;
 using Compze.Threading.Tasks;
 
 namespace Compze.DbPool.Service._private.Instances;
@@ -236,7 +237,7 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
       Ownership? ownership = null;
       try
       {
-         await ownershipConnection.OpenAsync(_stopping.Token).caf();
+         await ownershipConnection.OpenReportingCancellationAsSuchAsync(_stopping.Token).caf();
          if(!await _instance.TryTakeTheLockAsync(ownershipConnection, LockName, _stopping.Token).caf())
          {
             var sessionHoldingTheLock = await _instance.DescriptionOfTheSessionHoldingTheLockAsync(ownershipConnection, LockName, _stopping.Token).caf();

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Transactions;
 using Compze.DbPool.ServiceClient._internal;
+using Compze.DbPool._internal.Connections;
 using Compze.Threading.Tasks;
 using Npgsql;
 
@@ -74,7 +75,7 @@ sealed class PgSqlDriver : Driver<NpgsqlConnection>
          while(toCheck.Count > 0)
          {
             var connection = NewConnection(connectionString);
-            await connection.OpenAsync(cancellationToken).caf();
+            await connection.OpenReportingCancellationAsSuchAsync(cancellationToken).caf();
             var session = SessionOf(connection);
             held.Add((connection, session));
             if(!toCheck.Remove(session)) break; //A new session: Npgsql had no idle one left.

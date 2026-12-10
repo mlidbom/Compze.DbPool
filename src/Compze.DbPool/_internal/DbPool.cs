@@ -1,4 +1,5 @@
 using System.Data.Common;
+using Compze.DbPool._internal.Connections;
 using Compze.DbPool._private;
 using Compze.Threading.Tasks;
 using Compze.Threading;
@@ -98,7 +99,7 @@ sealed partial class DbPool<TConnection> : IDbPool<TConnection> where TConnectio
          ConnectionHandedOut.Track(connection, reservation, settings, _reservations);
          try
          {
-            await connection.OpenAsync(cancellationToken).caf();
+            await connection.OpenReportingCancellationAsSuchAsync(cancellationToken).caf();
          }
          catch(Exception failure)
          {

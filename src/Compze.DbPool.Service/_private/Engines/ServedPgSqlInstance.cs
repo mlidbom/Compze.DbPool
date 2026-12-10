@@ -2,6 +2,7 @@ using System.Data.Common;
 using System.Security.Cryptography;
 using System.Text;
 using Compze.DbPool.ServiceClient._internal;
+using Compze.DbPool._internal.Connections;
 using Compze.Threading.Tasks;
 using Npgsql;
 
@@ -163,12 +164,12 @@ sealed class ServedPgSqlInstance : ServedSqlInstance
    async Task<NpgsqlConnection> OpenAndCheckedSessionOfTheServiceInAsync(string databaseName, CancellationToken cancellationToken)
    {
       var connection = NewConnectionOfTheServiceTo(databaseName);
-      await connection.OpenAsync(cancellationToken).caf();
+      await connection.OpenReportingCancellationAsSuchAsync(cancellationToken).caf();
       if(await Driver<NpgsqlConnection>.TryToRunAStatementOnAsync(connection, cancellationToken).caf()) return connection;
 
       await connection.DisposeAsync().caf();
       var replacement = NewConnectionOfTheServiceTo(databaseName);
-      await replacement.OpenAsync(cancellationToken).caf();
+      await replacement.OpenReportingCancellationAsSuchAsync(cancellationToken).caf();
       return replacement;
    }
 

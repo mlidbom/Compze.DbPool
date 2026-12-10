@@ -1,6 +1,7 @@
 using System.Data.Common;
 using System.Globalization;
 using Compze.DbPool.ServiceClient._internal;
+using Compze.DbPool._internal.Connections;
 using Compze.Threading.Tasks;
 
 namespace Compze.DbPool.Service._private.Engines;
@@ -199,7 +200,7 @@ abstract class ServedSqlInstance
       var connection = NewConnectionToTheMasterDatabase();
       await using(connection.caf())
       {
-         await connection.OpenAsync(cancellationToken).caf();
+         await connection.OpenReportingCancellationAsSuchAsync(cancellationToken).caf();
          using var command = CommandOn(connection, SqlThatSelectsTheUserSessionsHoldingLocksIn(databaseName));
          using var reader = await command.ExecuteReaderAsync(cancellationToken).caf();
          while(await reader.ReadAsync(cancellationToken).caf())
@@ -247,7 +248,7 @@ abstract class ServedSqlInstance
       var connection = NewConnectionToTheMasterDatabase();
       await using(connection.caf())
       {
-         await connection.OpenAsync(cancellationToken).caf();
+         await connection.OpenReportingCancellationAsSuchAsync(cancellationToken).caf();
          using var command = CommandOn(connection, SelectTheNameOfEveryDatabase);
          using var reader = await command.ExecuteReaderAsync(cancellationToken).caf();
          var names = new List<string>();
@@ -266,7 +267,7 @@ abstract class ServedSqlInstance
    ///<summary>Runs <paramref name="sql"/> on <paramref name="connection"/>, which it opens.</summary>
    protected static async Task ExecuteAsync(DbConnection connection, string sql, CancellationToken cancellationToken)
    {
-      await connection.OpenAsync(cancellationToken).caf();
+      await connection.OpenReportingCancellationAsSuchAsync(cancellationToken).caf();
       using var command = CommandOn(connection, sql);
       await command.ExecuteNonQueryAsync(cancellationToken).caf();
    }
@@ -287,7 +288,7 @@ abstract class ServedSqlInstance
       var connection = NewConnectionToTheMasterDatabase();
       await using(connection.caf())
       {
-         await connection.OpenAsync(cancellationToken).caf();
+         await connection.OpenReportingCancellationAsSuchAsync(cancellationToken).caf();
          using var command = CommandOn(connection, sql);
          return Convert.ToInt64(await command.ExecuteScalarAsync(cancellationToken).caf(), CultureInfo.InvariantCulture);
       }

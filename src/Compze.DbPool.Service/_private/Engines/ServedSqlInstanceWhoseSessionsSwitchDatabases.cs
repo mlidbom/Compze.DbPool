@@ -1,4 +1,5 @@
 using System.Data.Common;
+using Compze.DbPool._internal.Connections;
 using Compze.Threading.Tasks;
 
 namespace Compze.DbPool.Service._private.Engines;
@@ -23,7 +24,7 @@ abstract class ServedSqlInstanceWhoseSessionsSwitchDatabases : ServedSqlInstance
       {
          try
          {
-            await connection.OpenAsync(cancellationToken).caf();
+            await connection.OpenReportingCancellationAsSuchAsync(cancellationToken).caf();
             await ExecuteEachAsync(connection, [StatementSwitchingInto(databaseName)], cancellationToken).caf();
             await work(connection).caf();
             await ExecuteEachAsync(connection, [StatementSwitchingInto(MasterDatabase)], cancellationToken).caf();
