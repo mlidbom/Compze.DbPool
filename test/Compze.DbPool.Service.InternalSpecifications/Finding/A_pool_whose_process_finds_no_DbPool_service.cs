@@ -17,10 +17,6 @@ namespace Compze.DbPool.Service.InternalSpecifications.Finding;
 /// <see cref="DbPoolServiceNotFoundException"/>, whatever a reservation would wait for a database, and the message says what it found.</summary>
 public abstract class A_pool_whose_process_finds_no_DbPool_service : UniversalTestBase
 {
-   //todo:compze: Compze.xUnitMatrix discovers a matrix theory, as [PCT] is, only in the class that declares it, so one declared in this
-   //   abstract class would run nowhere, as the_message_says_how_to_start_a_service did until 2026-12-11: each class derived from it
-   //   declares it. Once a matrix theory declared in an abstract class runs in each class derived from it, as xUnit's [Fact] does, declare
-   //   it once, here.
    ///<summary>How long the first search for the service may take.</summary>
    static readonly TimeSpan PatienceWhileFindingTheService = TimeSpan.FromSeconds(5);
 

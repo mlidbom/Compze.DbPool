@@ -12,9 +12,6 @@ namespace Compze.DbPool.Service.InternalSpecifications.Lending;
 /// pool that reserves meanwhile is refused the only database, which the pool still holds.</remarks>
 public abstract class A_pool_whose_answers_from_the_service_are_lost : DbPoolServiceSpecification
 {
-   //todo:compze: Compze.xUnitMatrix discovers a matrix theory, as [PCT] is, only in the class that declares it, so one declared in this
-   //   abstract class would run nowhere, as these three did until 2026-12-11: each class derived from it declares them. Once a matrix theory
-   //   declared in an abstract class runs in each class derived from it, as xUnit's [Fact] does, declare them once, here.
    AProxyInFrontOfTheService _proxy = null!;
    string _returnedBeforehand = "";
 
