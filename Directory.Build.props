@@ -2,7 +2,7 @@
   <!-- The one version of the DbPool family: its packages are released together, under one tag, and each depends on the others at
        exactly this version, since they use each other's internals. -->
   <PropertyGroup>
-    <Version>0.31.1-alpha</Version>
+    <Version>0.32.0-alpha</Version>
   </PropertyGroup>
   <!-- Every project targets .NET 11 and compiles with the newest C# its compiler has, which is the same everywhere because
        global.json pins the SDK. -->

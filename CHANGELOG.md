@@ -8,6 +8,25 @@ Each package's history before it moved here, from Compze's repository, is in its
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.32.0-alpha] - 2026-12-11
+
+- **Compze.DbPool.Service, run by the scheduled task `install-logon-task` registers, runs at normal priority** for the
+  processor, memory and the disk, as a process started from a console. The task named no priority, and Task Scheduler's
+  default, 7, starts a task's process at below-normal priority for the processor, memory priority 2 and low I/O priority.
+  On a busy machine the service's memory went to the pagefile first, and its threads waited for their pages to be read
+  back behind every other process's reads and writes: it answered nothing for minutes while it listened, and tests
+  failed with no answer within 45 seconds. **A task registered by an earlier version keeps its priority: raise it,** as
+  `$task = Get-ScheduledTask Compze.DbPool.Service; $task.Settings.Priority = 4; Set-ScheduledTask -InputObject $task`
+  does, and restart the task. A Windows service runs at normal priority already.
+- **The service's line saying that it runs names its process id,** with which to find or dump it.
+- **Compze.DbPool.ServiceClient says what it saw when a request got no answer:** that the connection was made and the
+  request sent, and that no answer came within 45 seconds. It no longer guesses that an older DbPool service or another
+  program listens there, nor says how to start a service, which may run and be too busy to answer: the service that
+  went silent so was told of as both. A process's first request still ends with `DbPoolServiceNotFoundException`, now
+  "No DbPool service answered: …". An answer of another protocol is still told of as from an older service or another
+  program, with how to start a service.
+- The other packages are unchanged but for their version.
+
 ## [0.31.1-alpha] - 2026-12-11
 
 - **Compze.DbPool.ServiceClient says on the standard error when a lend or a join of a database took two seconds or more,**
