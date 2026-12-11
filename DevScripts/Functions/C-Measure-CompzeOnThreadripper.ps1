@@ -75,7 +75,7 @@ function C-Measure-CompzeOnThreadripper {
         if ($LASTEXITCODE -ne 0) { throw "Cannot find Compze's main checkout from $firstCheckout." }
         $MeasurementCheckout = Split-Path $gitDirectory -Parent
     }
-    Import-Module (Join-Path $env:USERPROFILE '.claude/src/Threadripper.psm1')
+    Import-Module 'C:\Dev\MachineStalls\src\Threadripper.psm1'
     $summaryFile = "obj/database-server-round-means-$([guid]::NewGuid()).md"
     $parameters = @{
         Checkouts = $Checkouts

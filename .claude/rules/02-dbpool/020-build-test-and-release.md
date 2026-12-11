@@ -39,7 +39,7 @@ dotnet test Compze.DbPool.slnx --no-build
   100.
 - `C-Update-InstalledDbPoolService -Version <version>`: upgrades the installed service of a machine to a released version.
   `-Session` upgrades another machine's, through a remoting session the caller opens: threadripper's as
-  `-Session (New-SessionOnThreadripper)`, from `~/.claude/src/Threadripper.psm1`.
+  `-Session (New-SessionOnThreadripper)`, from `C:\Dev\MachineStalls\src\Threadripper.psm1`.
   Magnus's standing approval covers keeping the services of his machines, this one and threadripper, at the latest
   release, without asking.
 - `C-Test-DbPoolServiceLending -Service <host:port> -EarlierReleases <version>`: a new client and an older one reserving

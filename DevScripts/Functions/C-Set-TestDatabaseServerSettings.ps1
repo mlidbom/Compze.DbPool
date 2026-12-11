@@ -47,7 +47,7 @@ function C-Set-TestDatabaseServerSettings {
     .PARAMETER Session
     An open PowerShell remoting session on another machine, to configure the DbPool service installed there: without it, the
     command sets that machine's servers, and fails for its service. The caller opens it, and removes it. On Magnus's machines,
-    New-SessionOnThreadripper, in ~/.claude/src/Threadripper.psm1, opens the one to threadripper.
+    New-SessionOnThreadripper, in C:\Dev\MachineStalls\src\Threadripper.psm1, opens the one to threadripper.
 
     .PARAMETER PatienceWithClients
     How long to wait for the DbPool service's last client to go before giving up its restart, changing nothing there.

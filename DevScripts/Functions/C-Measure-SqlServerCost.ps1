@@ -26,7 +26,7 @@ function C-Measure-SqlServerCost {
     .PARAMETER Session
     An open PowerShell remoting session on the instance's machine, for the processor time of its sqlservr: without it, this
     machine's. The caller opens it, and removes it. On Magnus's machines, New-SessionOnThreadripper, in
-    ~/.claude/src/Threadripper.psm1, opens the one to threadripper.
+    C:\Dev\MachineStalls\src\Threadripper.psm1, opens the one to threadripper.
 
     .EXAMPLE
     $threadripper = New-SessionOnThreadripper

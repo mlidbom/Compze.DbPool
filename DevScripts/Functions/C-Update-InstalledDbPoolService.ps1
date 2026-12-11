@@ -23,7 +23,7 @@ function C-Update-InstalledDbPoolService {
 
     .PARAMETER Session
     An open PowerShell remoting session on another machine, to update the service installed there instead of this machine's.
-    The caller opens it, and removes it. On Magnus's machines, New-SessionOnThreadripper, in ~/.claude/src/Threadripper.psm1,
+    The caller opens it, and removes it. On Magnus's machines, New-SessionOnThreadripper, in C:\Dev\MachineStalls\src\Threadripper.psm1,
     opens the one to threadripper: remoting there by its name is refused.
 
     .EXAMPLE
