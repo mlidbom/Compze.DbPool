@@ -11,8 +11,8 @@ namespace Compze.DbPool.Service.InternalSpecifications.WithEveryThreadPoolThread
 
 ///<summary>A pool whose process has found its DbPool service, which runs as a child process, through a proxy that then stops answering, as a<br/>
 /// service that hangs: connections to it are made, and wait unanswered. A new pool's first reservation, made with every thread-pool thread<br/>
-/// held, ends once the service has given no answer for the 45 seconds a pool waits for one, saying that the service is unreachable: the<br/>
-/// socket's own receive timeout ends the wait, which needs no thread-pool thread to fire.</summary>
+/// held, ends once the service has given no answer for the 45 seconds a pool waits for one, saying that its request got none, and not how to<br/>
+/// start a service, which runs: the socket's own receive timeout ends the wait, which needs no thread-pool thread to fire.</summary>
 public class A_pool_whose_service_stops_answering : DbPoolServiceSpecification
 {
    static readonly TimeSpan PatienceForAnAnswer = TimeSpan.FromSeconds(45);
@@ -41,9 +41,10 @@ public class A_pool_whose_service_stops_answering : DbPoolServiceSpecification
       await base.DisposeAsyncInternal();
    }
 
-   [PCT] public void a_new_pools_first_reservation_with_every_thread_pool_thread_held_ends_once_no_answer_came_for_45_seconds_saying_that_the_service_is_unreachable() =>
-      HowTheReservationEnded().Must().Satisfy(it => it.Message.Contains("has been unreachable for", StringComparison.Ordinal)
-                                                   && it.Message.Contains("gave no answer within 45 seconds", StringComparison.Ordinal)
+   [PCT] public void a_new_pools_first_reservation_with_every_thread_pool_thread_held_ends_once_no_answer_came_for_45_seconds_saying_that_its_request_got_none_and_not_how_to_start_a_service() =>
+      HowTheReservationEnded().Must().Satisfy(it => it.Message.Contains("has given no answer for", StringComparison.Ordinal)
+                                                   && it.Message.Contains("was made and the request sent, but no answer came within 45 seconds", StringComparison.Ordinal)
+                                                   && !it.Message.Contains("compze-dbpool-service run", StringComparison.Ordinal)
                                                    && it.Took >= PatienceForAnAnswer - TimeSpan.FromMilliseconds(100)
                                                    && it.Took < PatienceForAnAnswer + TimeSpan.FromSeconds(5));
 

@@ -12,7 +12,8 @@ namespace Compze.DbPool.ServiceClient._private;
 /// (<see cref="DbPoolServiceWire"/>). The connection that opened a pool then holds the pool open, for as long as the pool keeps it.</summary>
 ///<remarks>Until the process has had an answer from the service, a request tells at once that no service is there: when its machine's name<br/>
 /// doesn't resolve, nothing listens at the address, nothing answers the connect within <see cref="PatienceWhileFindingTheService"/>, or<br/>
-/// what answers is no DbPool service of this version. Once it has had one, an exchange that fails, as when the service restarts, is made<br/>
+/// what answers is no DbPool service of this version; and, once <see cref="DbPoolServiceWire.PatienceForAnAnswer"/> has passed, that what<br/>
+/// listens gave its request no answer. Once it has had one, an exchange that fails, as when the service restarts, is made<br/>
 /// again until the service has been unreachable for <see cref="PatienceWithAnUnreachableService"/>: making a request twice has the effect<br/>
 /// of making it once.</remarks>
 ///<remarks>The synchronous <see cref="Exchange{TAnswer}"/> needs no thread-pool thread, as a pool's reservations are synchronous, as<br/>
@@ -253,7 +254,7 @@ sealed class DbPoolServiceClient
    ExchangeFailedException TheAnswerWasLost(Exception cause) =>
       new(ExchangeFailedException.Failure.TheAnswerWasLost,
           IsATimeout(cause)
-             ? $"the DbPool service at {ServiceAddress}, {_whereTheAddressComesFrom}, gave no answer within {DbPoolServiceWire.PatienceForAnAnswer.TotalSeconds} seconds."
+             ? $"the connection to {ServiceAddress}, {_whereTheAddressComesFrom}, was made and the request sent, but no answer came within {DbPoolServiceWire.PatienceForAnAnswer.TotalSeconds} seconds."
              : $"the connection to {ServiceAddress}, {_whereTheAddressComesFrom}, ended before an answer came: {cause.Message}",
           cause);
 
@@ -320,22 +321,33 @@ sealed class DbPoolServiceClient
          if(_isASearchForTheService)
          {
             if(failed.ShowsThatNoServiceIsThere || Left(PatienceWhileFindingTheService, _requestStartedAt) <= PauseBeforeTryingAgain)
-               throw new DbPoolServiceNotFoundException($"No DbPool service was found: {failed.Message}{WhatAnswersThere(failed)} {_client.HowToStartAService}", failed);
+               throw new DbPoolServiceNotFoundException(WhyNoServiceWasFound(failed), failed);
          } else
          {
             var unreachableSince = _unreachableSince ??= _attemptStartedAt;
             var firstFailure = _firstFailure ??= failed;
             if(Left(PatienceWithAnUnreachableService, unreachableSince) <= PauseBeforeTryingAgain)
-               throw new DbPoolServiceUnreachableException($"The DbPool service at {_client.ServiceAddress}, {_client._whereTheAddressComesFrom}, has been unreachable for {Stopwatch.GetElapsedTime(unreachableSince).TotalSeconds:0} seconds: {firstFailure.Message} {_client.HowToStartAService}", failed);
+               throw new DbPoolServiceUnreachableException(WhyTheServiceWasLost(failed, firstFailure, Stopwatch.GetElapsedTime(unreachableSince)), failed);
          }
 
          Console.Error.WriteLine($"Compze.DbPool: an exchange with the DbPool service failed: {failed.Message} Trying again.");
       }
 
-      static string WhatAnswersThere(ExchangeFailedException failed) =>
-         failed.WhatFailed == ExchangeFailedException.Failure.TheConnect
-            ? ""
-            : " Something else may listen there: an older DbPool service, which speaks another protocol, or another program.";
+      ///<summary>What the search for the service found, as <paramref name="failed"/> ended it: how to start a service only where nothing<br/>
+      /// listens, or what answered is no DbPool service. What listens and gave no answer may be the service, too busy to answer.</summary>
+      string WhyNoServiceWasFound(ExchangeFailedException failed) => failed.WhatFailed switch
+      {
+         ExchangeFailedException.Failure.TheAnswerWasLost       => $"No DbPool service answered: {failed.Message}",
+         ExchangeFailedException.Failure.TheAnswerWasUnreadable => $"No DbPool service was found: {failed.Message} It may be a DbPool service older than this client, which speaks another protocol, or another program. {_client.HowToStartAService}",
+         _                                                      => $"No DbPool service was found: {failed.Message} {_client.HowToStartAService}"
+      };
+
+      ///<summary>Why the service the process had found was lost: since <paramref name="since"/> ago, by <paramref name="first"/>. The<br/>
+      /// <paramref name="last"/> failure tells whether something answers the connect now: how to start a service only where nothing does.</summary>
+      string WhyTheServiceWasLost(ExchangeFailedException last, ExchangeFailedException first, TimeSpan since) =>
+         last.WhatFailed == ExchangeFailedException.Failure.TheAnswerWasLost
+            ? $"The DbPool service at {_client.ServiceAddress}, {_client._whereTheAddressComesFrom}, has given no answer for {since.TotalSeconds:0} seconds: {first.Message}"
+            : $"The DbPool service at {_client.ServiceAddress}, {_client._whereTheAddressComesFrom}, has been unreachable for {since.TotalSeconds:0} seconds: {first.Message} {_client.HowToStartAService}";
    }
 
    ///<summary>The service's answer to a request, and the connection that carried both, still open, which whoever takes it ends.</summary>
