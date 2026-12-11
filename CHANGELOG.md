@@ -8,6 +8,16 @@ Each package's history before it moved here, from Compze's repository, is in its
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.33.0-alpha] - 2026-12-11
+
+- **Requires a newer minor version of Compze.Threading:** 0.27.0-alpha (was 0.26.0-alpha), which renamed `LazyCE`'s
+  `IsInitialized` to `IsValueCreated` and its `ValueIfInitialized()` to `ValueIfCreated()`: code of yours that reads them
+  must change. Every package of the DbPool family takes it through Compze.DbPool. Upgrading to this version upgrades
+  Compze.Threading too, so its changelog applies to this upgrade as well. Code of yours that also references
+  Compze.Threading.Interprocess needs it at 0.27.0-alpha: each version of it requires exactly its own family's
+  Compze.Threading.
+- Nothing else changed.
+
 ## [0.32.0-alpha] - 2026-12-11
 
 - **Compze.DbPool.Service, run by the scheduled task `install-logon-task` registers, runs at normal priority** for the
