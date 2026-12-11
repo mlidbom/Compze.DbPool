@@ -17,6 +17,10 @@ namespace Compze.DbPool.Service.InternalSpecifications.Finding;
 /// <see cref="DbPoolServiceNotFoundException"/>, whatever a reservation would wait for a database, and the message says what it found.</summary>
 public abstract class A_pool_whose_process_finds_no_DbPool_service : UniversalTestBase
 {
+   //todo:compze: Compze.xUnitMatrix discovers a matrix theory, as [PCT] is, only in the class that declares it, so one declared in this
+   //   abstract class would run nowhere, as the_message_says_how_to_start_a_service did until 2026-12-11: each class derived from it
+   //   declares it. Once a matrix theory declared in an abstract class runs in each class derived from it, as xUnit's [Fact] does, declare
+   //   it once, here.
    ///<summary>How long the first search for the service may take.</summary>
    static readonly TimeSpan PatienceWhileFindingTheService = TimeSpan.FromSeconds(5);
 
@@ -51,8 +55,6 @@ public abstract class A_pool_whose_process_finds_no_DbPool_service : UniversalTe
       return Task.CompletedTask;
    }
 
-   [PCT] public void the_message_says_how_to_start_a_service() => NotFound.Message.Must().Contain("compze-dbpool-service run");
-
    static int APortWhereNothingListens()
    {
       using var listener = new TcpListener(AnAddressNoServiceOfTheSpecificationsListensOn, 0);
@@ -66,6 +68,7 @@ public abstract class A_pool_whose_process_finds_no_DbPool_service : UniversalTe
 
       protected override string WhereThePoolLooks => $"{AnAddressNoServiceOfTheSpecificationsListensOn}:{_portWhereNothingListens}";
 
+      [PCT] public void the_message_says_how_to_start_a_service() => NotFound.Message.Must().Contain("compze-dbpool-service run");
       [PCT] public void it_is_told_that_nothing_listens_there() => NotFound.Message.Must().Contain($"nothing listens at {WhereThePoolLooks}");
       [PCT] public void it_is_told_before_the_search_would_end() => HowLongItTook.Must().BeLessThan(PatienceWhileFindingTheService);
    }
@@ -75,6 +78,7 @@ public abstract class A_pool_whose_process_finds_no_DbPool_service : UniversalTe
       ///<summary>The top-level domain <c>.invalid</c> is reserved never to resolve (RFC 2606).</summary>
       protected override string WhereThePoolLooks => "no-dbpool-service-here.invalid:7531";
 
+      [PCT] public void the_message_says_how_to_start_a_service() => NotFound.Message.Must().Contain("compze-dbpool-service run");
       [PCT] public void it_is_told_that_the_name_doesnt_resolve() => NotFound.Message.Must().Contain($"the machine at {WhereThePoolLooks}, which the project's setting CompzeDbPoolService names, doesn't resolve");
       [PCT] public void it_is_told_before_the_search_would_end() => HowLongItTook.Must().BeLessThan(PatienceWhileFindingTheService);
    }
@@ -105,6 +109,7 @@ public abstract class A_pool_whose_process_finds_no_DbPool_service : UniversalTe
          finally { lookup.Update(() => released = true); }
       }
 
+      [PCT] public void the_message_says_how_to_start_a_service() => NotFound.Message.Must().Contain("compze-dbpool-service run");
       [PCT] public void it_is_told_which_name_timed_out_and_after_how_long() =>
          NotFound.Message.Must().Satisfy(it => Regex.IsMatch(it, $@"Timed out resolving '{Regex.Escape(Host)}' after \d+(?:\D\d+)? seconds\."));
    }
@@ -128,6 +133,7 @@ public abstract class A_pool_whose_process_finds_no_DbPool_service : UniversalTe
          if(_listener != null) await _listener.DisposeAsync();
       }
 
+      [PCT] public void the_message_says_how_to_start_a_service() => NotFound.Message.Must().Contain("compze-dbpool-service run");
       [PCT] public void it_is_told_that_what_answers_there_is_no_DbPool_service() =>
          NotFound.Message.Must().Contain($"what answers at {WhereThePoolLooks}, which the project's setting CompzeDbPoolService names, answered as no DbPool service of this version");
       [PCT] public void it_is_told_before_the_search_would_end() => HowLongItTook.Must().BeLessThan(PatienceWhileFindingTheService);

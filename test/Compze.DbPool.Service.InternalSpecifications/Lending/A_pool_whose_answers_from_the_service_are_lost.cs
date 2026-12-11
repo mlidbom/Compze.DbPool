@@ -12,6 +12,9 @@ namespace Compze.DbPool.Service.InternalSpecifications.Lending;
 /// pool that reserves meanwhile is refused the only database, which the pool still holds.</remarks>
 public abstract class A_pool_whose_answers_from_the_service_are_lost : DbPoolServiceSpecification
 {
+   //todo:compze: Compze.xUnitMatrix discovers a matrix theory, as [PCT] is, only in the class that declares it, so one declared in this
+   //   abstract class would run nowhere, as these three did until 2026-12-11: each class derived from it declares them. Once a matrix theory
+   //   declared in an abstract class runs in each class derived from it, as xUnit's [Fact] does, declare them once, here.
    AProxyInFrontOfTheService _proxy = null!;
    string _returnedBeforehand = "";
 
@@ -69,20 +72,27 @@ public abstract class A_pool_whose_answers_from_the_service_are_lost : DbPoolSer
       await base.DisposeAsyncInternal();
    }
 
-   [PCT] public void the_pool_is_given_the_only_database() => Reserved.Must().Be(_returnedBeforehand);
-
-   [PCT] public void the_answers_to_its_opening_to_its_reservation_and_to_its_return_were_each_lost_once() => AnswersLost.Must().Be(3);
-
-   [PCT] public void once_the_connection_whose_answer_to_its_opening_was_lost_ended_another_pool_is_refused_the_only_database_which_it_still_holds() =>
-      _whyAnotherPoolWasRefused.Must().Contain("1 database was reserved out of a maximum of 1");
-
    public class reserving_synchronously : A_pool_whose_answers_from_the_service_are_lost
    {
       protected override Task<string> ReserveAsync(IDbPool pool, string reservationName) => Task.Run(() => ConnectionStringOfTheDatabaseLent(pool, reservationName));
+
+      [PCT] public void the_pool_is_given_the_only_database() => Reserved.Must().Be(_returnedBeforehand);
+
+      [PCT] public void the_answers_to_its_opening_to_its_reservation_and_to_its_return_were_each_lost_once() => AnswersLost.Must().Be(3);
+
+      [PCT] public void once_the_connection_whose_answer_to_its_opening_was_lost_ended_another_pool_is_refused_the_only_database_which_it_still_holds() =>
+         _whyAnotherPoolWasRefused.Must().Contain("1 database was reserved out of a maximum of 1");
    }
 
    public class reserving_asynchronously : A_pool_whose_answers_from_the_service_are_lost
    {
       protected override Task<string> ReserveAsync(IDbPool pool, string reservationName) => ConnectionStringOfTheDatabaseLentAsync(pool, reservationName);
+
+      [PCT] public void the_pool_is_given_the_only_database() => Reserved.Must().Be(_returnedBeforehand);
+
+      [PCT] public void the_answers_to_its_opening_to_its_reservation_and_to_its_return_were_each_lost_once() => AnswersLost.Must().Be(3);
+
+      [PCT] public void once_the_connection_whose_answer_to_its_opening_was_lost_ended_another_pool_is_refused_the_only_database_which_it_still_holds() =>
+         _whyAnotherPoolWasRefused.Must().Contain("1 database was reserved out of a maximum of 1");
    }
 }
