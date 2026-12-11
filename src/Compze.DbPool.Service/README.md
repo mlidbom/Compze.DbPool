@@ -59,6 +59,12 @@ The task runs the service in a console host with no window of its own, `conhost.
 scheduled task runs directly gets a window, which a hidden window style only minimizes where Windows Terminal is the default
 terminal. Ending the task ends that console host, and the service, finding its console gone, stops.
 
+The task runs the service at normal priority for the processor, memory and the disk, as a process started from a console:
+Task Scheduler's default runs a task's process lower for each, which starves the service on a busy machine until it answers
+nothing for minutes. A task registered by a version before 0.32.0-alpha has that default: raise it, as
+`$task = Get-ScheduledTask Compze.DbPool.Service; $task.Settings.Priority = 4; Set-ScheduledTask -InputObject $task` does,
+and restart the task.
+
 Each master connection string's login must be allowed to create and drop databases. The tests connect with it too, so its
 host must be a name they can reach.
 
