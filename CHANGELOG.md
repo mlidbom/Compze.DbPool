@@ -8,6 +8,13 @@ Each package's history before it moved here, from Compze's repository, is in its
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.31.1-alpha] - 2026-12-11
+
+- **Compze.DbPool.ServiceClient says on the standard error when a lend or a join of a database took two seconds or more,**
+  as it says what else it handled: the reservation, how long it took, the database lent, its engine, and the DbPool
+  service that lent it. One of a database the service had ready takes milliseconds; one that waited seconds, such as for
+  a database server that stalls on its disk, ate much of the time a test that waited for it had, and said nothing of it.
+
 ## [0.31.0-alpha] - 2026-12-10
 
 - **Compze.DbPool.Service creates its SQL Server databases one at a time,** so that no CREATE DATABASE fails for want of
