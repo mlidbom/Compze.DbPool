@@ -8,6 +8,12 @@ Each package's history before it moved here, from Compze's repository, is in its
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.34.0-alpha] - 2026-12-11
+
+- All six DbPool packages now require Compze.Threading 0.28.0 or later, up from 0.27.0-alpha.
+  Compze.Threading now releases independently of Compze.Threading.Interprocess and Compze.Threading.Testing.
+  Consumers that also use Compze.Threading.Interprocess need 0.28.0-alpha to pair with Compze.Threading 0.28.0.
+
 ## [0.33.0-alpha] - 2026-12-11
 
 - **Requires a newer minor version of Compze.Threading:** 0.27.0-alpha (was 0.26.0-alpha), which renamed `LazyCE`'s
