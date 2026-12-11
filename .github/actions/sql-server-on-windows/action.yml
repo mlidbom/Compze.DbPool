@@ -4,12 +4,44 @@ description: >-
   for a DbPool service's master connection string, which COMPOSABLE_MSSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING then names. The
   job's Windows account owns the instance, and so is a sysadmin of it: a test of the job logs in as that account when a DbPool
   service lends it a Windows login. GitHub's service containers, in which the Linux jobs run their database servers, can't run on
-  a Windows runner.
+  a Windows runner. Compze's CI starts its LocalDB the same way (mlidbom/Compze, .github/actions/sql-server-on-windows).
+  It starts the instance with SqlLocalDB.exe before anything connects to it, since a connection that has to start the instance
+  itself waits for the start within its own connection timeout. On 2026-12-11 (Compze's CI run 48781205408, job "Windows Test
+  (MsSql:Microsoft:Tcp)") the first connection timed out that way, "[Pre-Login] initialization=23628" milliseconds, a moment
+  before the instance it was starting became ready; run again, the same step passed in 11 seconds.
 
 runs:
   using: composite
   steps:
+    # It prints how long the start took, and what SqlLocalDB.exe says of the instance and of the LocalDB versions installed. It
+    # fails, with what SqlLocalDB.exe said, when the start takes more than two minutes.
     - name: Start SQL Server LocalDB
+      shell: pwsh
+      run: |
+        $instance = 'MSSQLLocalDB'
+        $limit = [TimeSpan]::FromMinutes(2)
+        $sqlLocalDb = (Get-Command SqlLocalDB.exe).Source
+        $startInfo = [Diagnostics.ProcessStartInfo]::new($sqlLocalDb)
+        $startInfo.ArgumentList.Add('start')
+        $startInfo.ArgumentList.Add($instance)
+        $startInfo.RedirectStandardOutput = $true
+        $startInfo.RedirectStandardError = $true
+        $stopwatch = [Diagnostics.Stopwatch]::StartNew()
+        $start = [Diagnostics.Process]::Start($startInfo)
+        $output = $start.StandardOutput.ReadToEndAsync()
+        $errors = $start.StandardError.ReadToEndAsync()
+        $startedInTime = $start.WaitForExit($limit)
+        $stopwatch.Stop()
+        if (-not $startedInTime) { $start.Kill($true) }
+        $whatItSaid = ($output.Result + $errors.Result).Trim()
+        $took = "$($stopwatch.Elapsed.TotalSeconds.ToString('0.0')) seconds"
+        if (-not $startedInTime) { throw "$sqlLocalDb had not started the LocalDB instance $instance after $took, and was stopped. It said: $whatItSaid" }
+        if ($start.ExitCode -ne 0) { throw "$sqlLocalDb failed to start the LocalDB instance $instance, in $took, with exit code $($start.ExitCode). It said: $whatItSaid" }
+        Write-Host "$sqlLocalDb started the LocalDB instance $instance in $took. It said: $whatItSaid"
+        & $sqlLocalDb versions
+        & $sqlLocalDb info $instance
+
+    - name: Give SQL Server LocalDB a password login for the DbPool service
       shell: pwsh
       run: |
         $instance = '(localdb)\MSSQLLocalDB'
