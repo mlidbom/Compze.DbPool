@@ -50,7 +50,8 @@ sealed class LogonTask
    internal Task<int> DeleteAsync() => SchTasksAsync(echoItsOutput: true, "/Delete", "/TN", Name, "/F");
 
    ///<summary>The task's definition, in Task Scheduler's XML: started at the user's logon, as the user, with no administrator's rights, never<br/>
-   /// ended for running long or for the machine going on battery, and not started again while it runs.</summary>
+   /// ended for running long or for the machine going on battery, not started again while it runs, and run at<br/>
+   /// <see cref="PriorityOfAProcessStartedFromAConsole"/>.</summary>
    XDocument DefinitionRunning(string description, string program, IReadOnlyList<string> arguments)
    {
       var user = $@"{Environment.UserDomainName}\{Environment.UserName}";
@@ -72,6 +73,7 @@ sealed class LogonTask
                                                      new XElement(TaskSchema + "DisallowStartIfOnBatteries", "false"),
                                                      new XElement(TaskSchema + "StopIfGoingOnBatteries", "false"),
                                                      new XElement(TaskSchema + "ExecutionTimeLimit", "PT0S"),
+                                                     new XElement(TaskSchema + "Priority", PriorityOfAProcessStartedFromAConsole),
                                                      new XElement(TaskSchema + "Enabled", "true")),
                                         new XElement(TaskSchema + "Actions",
                                                      new XAttribute("Context", "Author"),
@@ -81,6 +83,14 @@ sealed class LogonTask
 
       static string Quoted(string argument) => $"\"{argument}\"";
    }
+
+   ///<summary>The task priority, from 0 to 10, at which Task Scheduler starts a task's process as a process started from a console runs:<br/>
+   /// normal priority for the processor, memory priority 5 and normal I/O priority.</summary>
+   ///<remarks>A task that names no priority gets 7: below-normal priority for the processor, memory priority 2 and low I/O priority, which<br/>
+   /// its child processes inherit. The DbPool service run so went silent on a busy machine for minutes, while it listened (2026-12-11): most<br/>
+   /// of its memory had gone to the pagefile, the first of any process's, and each of its threads waited for its pages to be read back,<br/>
+   /// behind every other process's reads and writes. Priority 5 gives memory priority 4.</remarks>
+   const int PriorityOfAProcessStartedFromAConsole = 4;
 
    static async Task<int> SchTasksAsync(bool echoItsOutput, params string[] arguments)
    {

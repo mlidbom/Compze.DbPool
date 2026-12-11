@@ -1,5 +1,7 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
+using System.Text.RegularExpressions;
 using Compze.DbPool.Service.InternalSpecifications.AsAChildProcess;
 using Compze.Must;
 using Compze.DbPool.Tests.Infrastructure.XUnit;
@@ -17,6 +19,7 @@ public class A_service_run_by_a_logon_task : DbPoolServiceSpecification
    DirectoryInfo _folder = null!;
    LogonTask _task = null!;
    string _reserved = "";
+   PrioritiesOfAProcess _prioritiesOfTheService = null!;
 
    public A_service_run_by_a_logon_task() => Assert.SkipUnless(OperatingSystem.IsWindows(), "Scheduled tasks and console hosts are Windows'.");
 
@@ -37,6 +40,7 @@ public class A_service_run_by_a_logon_task : DbPoolServiceSpecification
                                                             [ServiceAsAChildProcess.TheServicesProgram(), PoolName, "logon-task", "--configuration", configuration]);
          if(registered != 0) throw new InvalidOperationException($"schtasks.exe failed to register or start the task, with exit code {registered}.");
          await TheServiceRunsAsync();
+         _prioritiesOfTheService = PrioritiesOfAProcess.Of(TheServicesProcessId(await WhatTheLogSaysAsync()));
          PointThePoolsAt(new IPEndPoint(IPAddress.Loopback, port));
          _reserved = await ConnectionStringOfTheDatabaseLentAsync(NewPool(), "reserved from the service the task runs");
       });
@@ -79,6 +83,11 @@ public class A_service_run_by_a_logon_task : DbPoolServiceSpecification
    [PCT] public async Task what_it_writes_goes_to_service_log_beside_its_configuration_file() =>
       (await WhatTheLogSaysAsync()).Must().Satisfy(it => it.Contains(TheLineOfAServiceThatRuns, StringComparison.Ordinal));
 
+   ///<summary>Task Scheduler runs a task that names no priority at below-normal priority for the processor, memory and disk, which starved<br/>
+   /// the service on a busy machine until it answered nothing for minutes.</summary>
+   [PCT] public void the_service_runs_at_normal_priority_for_the_processor_for_memory_and_for_the_disk() =>
+      _prioritiesOfTheService.Must().Satisfy(it => it.AreNormalForEach);
+
    public class once_the_task_is_ended : A_service_run_by_a_logon_task
    {
       SqlSession? _sessionHoldingTheLock;
@@ -109,6 +118,12 @@ public class A_service_run_by_a_logon_task : DbPoolServiceSpecification
    }
 
    const string TheLineOfAServiceThatRuns = "The DbPool service runs";
+
+   ///<summary>The id of the service's process, as the line it writes once it runs names it.</summary>
+   static int TheServicesProcessId(string whatTheLogSays) =>
+      Regex.Match(whatTheLogSays, $@"{TheLineOfAServiceThatRuns}, as process (\d+)") is { Success: true } line
+         ? int.Parse(line.Groups[1].Value, CultureInfo.InvariantCulture)
+         : throw new InvalidOperationException($"The service's log names no process it runs as:{Environment.NewLine}{whatTheLogSays}");
 
    ///<summary>The session holding the lock of the pool once <paramref name="condition"/> holds for it, or when <see cref="PatienceWithAStartOrAStop"/><br/>
    /// has run out.</summary>

@@ -72,7 +72,7 @@ static class AsAWindowsService
          var service = await DbPoolService.StartAsync(DbPoolServiceConfiguration.FromFile(_configurationFile, DbPoolServiceBuiltInSettings.Default)).caf();
 #pragma warning restore CA2000
          await using var _ = service.caf();
-         Console.WriteLine($"The DbPool service runs at {service.Address}.");
+         Console.WriteLine($"The DbPool service runs at {service.Address}, as process {Environment.ProcessId}.");
          await Task.WhenAny(service.Stopped, Task.Delay(Timeout.Infinite, stoppingToken)).caf();
       }
    }

@@ -66,17 +66,18 @@ function Get-VersionOfTheInstalledDbPoolService($Installed) {
     $tool.version
 }
 
-# The installed service: its process, if it runs, the folder of its tool, the configuration file it reads as it starts, and how
-# to stop and start it.
+# The installed service: its process, if it runs, the folder of its tool, the configuration file it reads as it starts, how to
+# stop and start it, and how to bring its registration up to what the service installs now.
 function Get-InstalledDbPoolService {
     $windowsService = Get-CimInstance Win32_Service -Filter "Name='Compze.DbPool.Service'"
     if ($windowsService) {
         return [pscustomobject]@{
-            ProcessId         = [int]$windowsService.ProcessId
-            ToolFolder        = Split-Path (Get-ExecutableOfTheDbPoolService $windowsService.PathName)
-            ConfigurationFile = Get-ConfigurationFileOfTheDbPoolService $windowsService.PathName
-            Stop              = { Stop-Service Compze.DbPool.Service }
-            Start             = { Start-Service Compze.DbPool.Service }
+            ProcessId             = [int]$windowsService.ProcessId
+            ToolFolder            = Split-Path (Get-ExecutableOfTheDbPoolService $windowsService.PathName)
+            ConfigurationFile     = Get-ConfigurationFileOfTheDbPoolService $windowsService.PathName
+            Stop                  = { Stop-Service Compze.DbPool.Service }
+            Start                 = { Start-Service Compze.DbPool.Service }
+            UpdateTheRegistration = {}
         }
     }
     $task = Get-ScheduledTask -TaskName 'Compze.DbPool.Service' -ErrorAction SilentlyContinue
@@ -84,14 +85,25 @@ function Get-InstalledDbPoolService {
         $process = Get-CimInstance Win32_Process -Filter "Name='compze-dbpool-service.exe'" | Select-Object -First 1
         $commandLine = "$($task.Actions[0].Execute) $($task.Actions[0].Arguments)"
         return [pscustomobject]@{
-            ProcessId         = if ($process) { [int]$process.ProcessId } else { 0 }
-            ToolFolder        = Split-Path (Get-ExecutableOfTheDbPoolService $commandLine)
-            ConfigurationFile = Get-ConfigurationFileOfTheDbPoolService $commandLine
-            Stop              = { Stop-ScheduledTask -TaskName 'Compze.DbPool.Service' }
-            Start             = { Start-ScheduledTask -TaskName 'Compze.DbPool.Service' }
+            ProcessId             = if ($process) { [int]$process.ProcessId } else { 0 }
+            ToolFolder            = Split-Path (Get-ExecutableOfTheDbPoolService $commandLine)
+            ConfigurationFile     = Get-ConfigurationFileOfTheDbPoolService $commandLine
+            Stop                  = { Stop-ScheduledTask -TaskName 'Compze.DbPool.Service' }
+            Start                 = { Start-ScheduledTask -TaskName 'Compze.DbPool.Service' }
+            UpdateTheRegistration = { Set-PriorityOfTheDbPoolServicesTask }
         }
     }
     throw 'No DbPool service is installed on this machine: neither the Windows service Compze.DbPool.Service nor the scheduled task of that name.'
+}
+
+# Has the scheduled task run the service at the priority install-logon-task registers it at since 0.32.0-alpha, 4, as a process started from a
+# console: normal priority for the processor, memory and disk. A task registered by an earlier version has Task Scheduler's default, 7,
+# which starved the service on a busy machine until it answered nothing for minutes (2026-12-11). It takes effect as the task next starts.
+function Set-PriorityOfTheDbPoolServicesTask {
+    $task = Get-ScheduledTask -TaskName 'Compze.DbPool.Service'
+    if ($task.Settings.Priority -eq 4) { return }
+    $task.Settings.Priority = 4
+    Set-ScheduledTask -InputObject $task | Out-Null
 }
 
 # The path of compze-dbpool-service.exe in the command line that starts it, quoted or not.

@@ -2,6 +2,8 @@
   <PropertyGroup>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
+    <!-- The code LibraryImport generates for AsALogonTask.PrioritiesOfAProcess's calls into Windows is unsafe code. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
     <!-- Ends the test process when a pool that a test never disposed is finalized, saying where it was created: see

@@ -9,7 +9,8 @@ function C-Update-InstalledDbPoolService {
     Finds the service compze-dbpool-service installed, as the Windows service Compze.DbPool.Service or as the scheduled task
     of that name, and waits until no client is connected to it: a restarted service knows nothing of the reservations made
     before, and resets every database it finds, even one a test still holds. It then stops the service, updates the tool
-    where it is installed, starts the service again, and waits until it listens.
+    where it is installed, brings a scheduled task's registration up to what install-logon-task registers now, starts the
+    service again, and waits until it listens.
 
     A client is a connection to a port the service listens on from anywhere but the service itself: tests of this machine
     and of others. Updating the Windows service needs an elevated prompt, or an elevated remoting session.
@@ -59,5 +60,6 @@ function C-Update-InstalledDbPoolService {
         } finally {
             Pop-Location
         }
+        & $installed.UpdateTheRegistration
     }
 }
