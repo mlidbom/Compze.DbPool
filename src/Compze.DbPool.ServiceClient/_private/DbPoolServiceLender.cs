@@ -17,6 +17,11 @@ sealed class DbPoolServiceLender<TConnection> : IDatabaseLender<TConnection> whe
 {
    static readonly WaitTimeout WaitForAnotherCallOpeningThePool = new(TimeSpan.FromMinutes(2));
 
+   ///<summary>How long a lend or a join may take before the client says so on the standard error: one of a database the service had ready<br/>
+   /// takes milliseconds, and one it waited seconds for, such as for a database server that stalls on its disk, ate much of the time a test<br/>
+   /// or an operation it waited in had.</summary>
+   static TimeSpan LongForALend => TimeSpan.FromSeconds(2);
+
    readonly DbPoolServiceClient _service;
    readonly SqlEngine _engine;
    readonly TimeSpan _reservationLength;
@@ -36,16 +41,22 @@ sealed class DbPoolServiceLender<TConnection> : IDatabaseLender<TConnection> whe
    /// keeps idle connections to, when the service has one ready.</summary>
    public LentDatabase<TConnection> Lend(string reservationName, DatabaseSchema schema, CancellationToken cancellationToken)
    {
+      var startedAt = Stopwatch.GetTimestamp();
       var poolId = OpenedPoolId(cancellationToken);
-      return Lent(DatabaseLentBy(_service.Exchange(RequestToReserve(poolId, reservationName, schema), cancellationToken)), reservationName);
+      var lent = Lent(DatabaseLentBy(_service.Exchange(RequestToReserve(poolId, reservationName, schema), cancellationToken)), reservationName);
+      SayIfItTookLong(startedAt, $"the lend of a database for the reservation '{reservationName}'", lent);
+      return lent;
    }
 
    ///<summary><see cref="Lend"/>, for a caller that awaits it.</summary>
    public async Task<LentDatabase<TConnection>> LendAsync(string reservationName, DatabaseSchema schema, CancellationToken cancellationToken)
    {
+      var startedAt = Stopwatch.GetTimestamp();
       var poolId = await OpenedPoolIdAsync(cancellationToken).caf();
       var reserved = await _service.ExchangeAsync(RequestToReserve(poolId, reservationName, schema), cancellationToken).caf();
-      return Lent(await DatabaseLentByAsync(reserved, cancellationToken).caf(), reservationName);
+      var lent = Lent(await DatabaseLentByAsync(reserved, cancellationToken).caf(), reservationName);
+      SayIfItTookLong(startedAt, $"the lend of a database for the reservation '{reservationName}'", lent);
+      return lent;
    }
 
    ///<summary>The request that reserves a database for <paramref name="reservationName"/>, naming the databases whose idle connections the<br/>
@@ -56,16 +67,33 @@ sealed class DbPoolServiceLender<TConnection> : IDatabaseLender<TConnection> whe
    ///<summary>Joins the reservation another process's pool shares: the service lends this pool its database too.</summary>
    public LentDatabase<TConnection> Join(SharedReservation sharedReservation, CancellationToken cancellationToken)
    {
+      var startedAt = Stopwatch.GetTimestamp();
       var poolId = OpenedPoolId(cancellationToken);
-      return Joined(DatabaseLentBy(_service.Exchange(new JoinReservation(_engine, poolId, sharedReservation.PoolId, sharedReservation.ReservationName), cancellationToken)));
+      var joined = Joined(DatabaseLentBy(_service.Exchange(new JoinReservation(_engine, poolId, sharedReservation.PoolId, sharedReservation.ReservationName), cancellationToken)));
+      SayIfItTookLong(startedAt, $"the join of the shared reservation '{sharedReservation.ReservationName}'", joined);
+      return joined;
    }
 
    ///<summary><see cref="Join"/>, for a caller that awaits it.</summary>
    public async Task<LentDatabase<TConnection>> JoinAsync(SharedReservation sharedReservation, CancellationToken cancellationToken)
    {
+      var startedAt = Stopwatch.GetTimestamp();
       var poolId = await OpenedPoolIdAsync(cancellationToken).caf();
       var reserved = await _service.ExchangeAsync(new JoinReservation(_engine, poolId, sharedReservation.PoolId, sharedReservation.ReservationName), cancellationToken).caf();
-      return Joined(await DatabaseLentByAsync(reserved, cancellationToken).caf());
+      var joined = Joined(await DatabaseLentByAsync(reserved, cancellationToken).caf());
+      SayIfItTookLong(startedAt, $"the join of the shared reservation '{sharedReservation.ReservationName}'", joined);
+      return joined;
+   }
+
+   ///<summary>Says on the standard error, as the client says what it handled, that <paramref name="whatTookLong"/>, which started at<br/>
+   /// <paramref name="startedAt"/> and got <paramref name="database"/>, took longer than <see cref="LongForALend"/>: naming the database's<br/>
+   /// server, by its engine and the service that lends on it, and how long it took. Its time includes opening the pool at the service, for<br/>
+   /// the first, and waiting for the service to have a database ready.</summary>
+   void SayIfItTookLong(long startedAt, string whatTookLong, LentDatabase<TConnection> database)
+   {
+      var took = Stopwatch.GetElapsedTime(startedAt);
+      if(took < LongForALend) return;
+      Console.Error.WriteLine($"Compze.DbPool: {whatTookLong} took {took.TotalSeconds:F1} seconds: the {_engine} database {database.Name}, from the DbPool service at {_service.ServiceAddress}.");
    }
 
    public SharedReservation Sharing(string reservationName) =>

@@ -264,7 +264,7 @@ sealed class DbPoolServiceClient
 
    ///<summary>The address of the service as <see cref="DbPoolServiceAddress.Parse"/> reads it, such as <c>192.168.0.11:7531</c>, for a message to<br/>
    /// name.</summary>
-   string ServiceAddress => _service.ToString();
+   internal string ServiceAddress => _service.ToString();
 
    ///<summary>How to start a DbPool service: first the one installed on this machine, when the service's address is of this machine and a<br/>
    /// service is installed here (<see cref="InstalledDbPoolService"/>).</summary>
