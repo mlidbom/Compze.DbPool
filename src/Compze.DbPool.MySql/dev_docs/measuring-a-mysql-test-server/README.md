@@ -24,7 +24,8 @@ python ddl_capacity.py 127.0.0.1:3399 16 30 --reset delete
 python ddl_capacity.py 127.0.0.1:3399 16 30 --reset delete-and-restart-counters
 ```
 
-For full Compze suites, use `C-Measure-CompzeOnThreadripper` and configure each checkout's `CompzeDbPoolService`.
-The historical `suite_run.py` and `suite_by_engine.py` assume Compze's old repository layout and select databases
-through environment variables the service-based providers no longer read.
-[Suite measurement command](../../../../DevScripts/Functions/C-Measure-CompzeOnThreadripper.ps1) · [Why schema reuse matters on MySQL](../why-resets-take-seconds-on-mysql.md)
+The November suite measurements used `suite_run.py` and `suite_by_engine.py`. The last revision before the
+server providers switched to borrowing from a DbPool service still contains both runners, the four-part test
+combinations and the per-process connection strings they selected. [Compze before service-based reservations](https://github.com/mlidbom/Compze/commit/460464d593052a68a41d6a3e50902719ddc69ffb)
+
+[Why schema reuse matters on MySQL](../why-resets-take-seconds-on-mysql.md)

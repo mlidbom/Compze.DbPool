@@ -31,14 +31,14 @@ function C-Set-InstalledDbPoolServiceConfiguration {
 
     .PARAMETER Session
     An open PowerShell remoting session on another machine, to change the service installed there instead of this machine's.
-    The caller opens it, and removes it. On Magnus's machines, New-SessionOnThreadripper, in C:\Dev\MachineStalls\src\Threadripper.psm1,
-    opens the one to threadripper: remoting there by its name is refused.
+    The caller opens and closes the session.
 
     .EXAMPLE
     C-Set-InstalledDbPoolServiceConfiguration -MaximumNumberOfDatabases 300
 
     .EXAMPLE
-    C-Set-InstalledDbPoolServiceConfiguration -MaximumNumberOfDatabases 300 -Session (New-SessionOnThreadripper)
+    ssh threadripper 'Import-Module C:/Dev/AgentTMP/runs/Compze.DbPool/<branch>/DevScripts/Compze.DbPool.psm1 -DisableNameChecking -ErrorAction Stop; C-Set-InstalledDbPoolServiceConfiguration -MaximumNumberOfDatabases 300'
+    Use the prepared DbPool checkout from the running-on-threadripper skill in place of <branch>.
 
     .EXAMPLE
     C-Set-InstalledDbPoolServiceConfiguration -WebPagePort 7532

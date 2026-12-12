@@ -24,14 +24,14 @@ function C-Update-InstalledDbPoolService {
 
     .PARAMETER Session
     An open PowerShell remoting session on another machine, to update the service installed there instead of this machine's.
-    The caller opens it, and removes it. On Magnus's machines, New-SessionOnThreadripper, in C:\Dev\MachineStalls\src\Threadripper.psm1,
-    opens the one to threadripper: remoting there by its name is refused.
+    The caller opens and closes the session.
 
     .EXAMPLE
     C-Update-InstalledDbPoolService -Version 0.3.4-alpha
 
     .EXAMPLE
-    C-Update-InstalledDbPoolService -Version 0.3.4-alpha -Session (New-SessionOnThreadripper)
+    ssh threadripper 'Import-Module C:/Dev/AgentTMP/runs/Compze.DbPool/<branch>/DevScripts/Compze.DbPool.psm1 -DisableNameChecking -ErrorAction Stop; C-Update-InstalledDbPoolService -Version 0.3.4-alpha'
+    Use the prepared DbPool checkout from the running-on-threadripper skill in place of <branch>.
     #>
     [CmdletBinding()]
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseApprovedVerbs', '')]

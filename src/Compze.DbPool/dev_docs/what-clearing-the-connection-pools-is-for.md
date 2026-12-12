@@ -53,7 +53,6 @@ The higher peak matters on shared servers. At the measured 7 MB of private memor
 A further reduction came from Compze.Sql.Common 0.16.0-alpha. Compze's process locks, type-id interner write lock and
 schema-creation lock each use a driver pool with a distinct application name. Those names let a measurement attribute
 sessions to each kind of lock. In Compze's suite this reduced PostgreSQL starts from about 2,790 to 570 and SQL Server
-logins from about 2,670 to 520. [Compze.Sql.Common changelog](https://github.com/mlidbom/Compze/blob/230cf5f6feb12bd44f5d0897be7976b5e3029c0f/src/Compze.Sql.Common/CHANGELOG.md)
+logins from about 2,670 to 520. [Compze.Sql.Common 0.16.0-alpha](https://www.nuget.org/packages/Compze.Sql.Common/0.16.0-alpha)
 
-To compare checkouts, `C-Measure-CompzeOnThreadripper` interleaves rounds and reports their means. For SQL Server,
-`C-Measure-SqlServerCost` also counts lock searches. [Measurement commands](../../../DevScripts/Functions)
+For SQL Server, `C-Measure-SqlServerCost` counts logins, processor time and lock searches during a workload. [Measurement commands](../../../DevScripts/Functions)

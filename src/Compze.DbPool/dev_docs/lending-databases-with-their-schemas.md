@@ -13,7 +13,7 @@ every statement was already declared. Adding a statement then throws. [IDbPool](
 Compze's SQL testing packages use `TestDatabaseSchemas.SetUpByThePool` by default. They collect the statements before
 reserving and number an endpoint's tables within its test database so different endpoint names can use the same schema.
 Tests that exercise production schema creation use `TestDatabaseSchemas.CreatedByTheirUsers`. They reserve a database
-without declaring a schema and create their own tables. [Compze's production schema specifications](https://github.com/mlidbom/Compze/tree/main/test/Compze.Tests.Integration/ProductionSchemaCreation)
+without declaring a schema and create their own tables.
 
 ## How the service lends and takes it back
 

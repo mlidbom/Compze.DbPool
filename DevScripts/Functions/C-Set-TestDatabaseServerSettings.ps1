@@ -34,7 +34,7 @@ function C-Set-TestDatabaseServerSettings {
     Compze.DbPool.Service's README explains each.
 
     On this machine it logs in to SQL Server with your Windows login; on another, with sa. PostgreSQL and MySQL take postgres
-    and root. Each of those has the development password, Development!1, as Compze's C-Set-TestDatabaseServers expects.
+    and root. Each of those has the development password, Development!1.
     It runs the servers' own command-line clients: sqlcmd, psql and mysql.
 
     It ends by listing each setting as the server now reports it, and fails for a server that doesn't answer or reports a
@@ -46,8 +46,7 @@ function C-Set-TestDatabaseServerSettings {
 
     .PARAMETER Session
     An open PowerShell remoting session on another machine, to configure the DbPool service installed there: without it, the
-    command sets that machine's servers, and fails for its service. The caller opens it, and removes it. On Magnus's machines,
-    New-SessionOnThreadripper, in C:\Dev\MachineStalls\src\Threadripper.psm1, opens the one to threadripper.
+    command sets that machine's servers, and fails for its service. The caller opens and closes the session.
 
     .PARAMETER PatienceWithClients
     How long to wait for the DbPool service's last client to go before giving up its restart, changing nothing there.
@@ -56,7 +55,8 @@ function C-Set-TestDatabaseServerSettings {
     C-Set-TestDatabaseServerSettings
 
     .EXAMPLE
-    C-Set-TestDatabaseServerSettings -Session (New-SessionOnThreadripper)
+    ssh threadripper 'Import-Module C:/Dev/AgentTMP/runs/Compze.DbPool/<branch>/DevScripts/Compze.DbPool.psm1 -DisableNameChecking -ErrorAction Stop; C-Set-TestDatabaseServerSettings'
+    Use the prepared DbPool checkout from the running-on-threadripper skill in place of <branch>.
     #>
     [CmdletBinding()]
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseApprovedVerbs', '')]

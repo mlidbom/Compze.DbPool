@@ -25,13 +25,11 @@ function C-Measure-SqlServerCost {
 
     .PARAMETER Session
     An open PowerShell remoting session on the instance's machine, for the processor time of its sqlservr: without it, this
-    machine's. The caller opens it, and removes it. On Magnus's machines, New-SessionOnThreadripper, in
-    C:\Dev\MachineStalls\src\Threadripper.psm1, opens the one to threadripper.
+    machine's. The caller opens and closes the session.
 
     .EXAMPLE
-    $threadripper = New-SessionOnThreadripper
-    C-Measure-SqlServerCost { C-Test -All -NoBuild -Combinations 'MsSql:Microsoft:NamedPipes' } -Session $threadripper
-    Remove-PSSession $threadripper
+    ssh threadripper 'Import-Module C:/Dev/AgentTMP/runs/Compze.DbPool/<branch>/DevScripts/Compze.DbPool.psm1 -DisableNameChecking -ErrorAction Stop; C-Measure-SqlServerCost { sqlcmd -S localhost -E -Q "SELECT 1" } -MasterConnectionString "Data Source=localhost;Initial Catalog=master;Integrated Security=true;TrustServerCertificate=true"'
+    Use the prepared DbPool checkout from the running-on-threadripper skill in place of <branch>.
     #>
     [CmdletBinding()]
     param(

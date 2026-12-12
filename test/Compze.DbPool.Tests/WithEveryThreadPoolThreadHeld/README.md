@@ -16,4 +16,4 @@ Linux CI runs these specifications in dedicated test processes with `DOTNET_SYST
 on PostgreSQL, MySQL and SQL Server. This lets socket I/O complete while the workers are occupied. After asynchronous
 setup, `EveryThreadPoolThreadHeld.RunAsync` releases the caller's thread so the socket event thread can receive replies.
 A child service uses the runtime default because a driver blocking on its socket event thread can prevent its own read
-from completing. Windows CI runs the PostgreSQL specifications with the runtime default. [CI workflow](../../../.github/workflows/build-and-test.yml) · [Compze's Linux socket measurements](https://github.com/mlidbom/Compze/blob/cfc4fd84c61198dd0d91f88e8dae97d27353d44b/dev_docs/synchronous-database-sockets-on-linux.md)
+from completing. Windows CI runs the PostgreSQL specifications with the runtime default. [CI workflow](../../../.github/workflows/build-and-test.yml) · [Compze's Linux socket measurements](https://github.com/mlidbom/Compze/commit/3e5ca9988)

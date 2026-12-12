@@ -8,7 +8,7 @@ The separate fproj shipped its first release at 0.14.0-alpha. [Release history](
 DbPool now owns the reservations, its SQL drivers' integration and the TCP protocol between its client and service.
 Compze owns the adapters that register a pool in its containers and supply schema declarations. A consumer can own an
 `IDbPool` directly. Its `IReservedDatabase` opens connections and can be shared across the consumer's containers.
-[DbPool API](../src/Compze.DbPool/IDbPool.cs) · [Compze's SQL testing adapter](https://github.com/mlidbom/Compze/tree/main/src/Compze.Sql.Testing)
+[DbPool API](../src/Compze.DbPool/IDbPool.cs) · [Compze.Sql.Testing package](https://www.nuget.org/packages/Compze.Sql.Testing)
 
 The six DbPool packages release together. They use internals across their package boundaries, so each dependency
 within the family requires the exact family version. Their only direct runtime dependency on another Compze family
