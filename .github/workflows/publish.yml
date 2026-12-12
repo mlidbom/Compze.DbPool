@@ -1,7 +1,7 @@
 # Publishes a release of the DbPool family when its tag, v<version>, is pushed on a commit whose CI run passed: the six
-# packages to the shared feed and to nuget.org, and a GitHub release with that version's section of CHANGELOG.md once the
-# shared feed serves them. Nothing waits for nuget.org. The release leaves the versions on the shared feed:
-# mlidbom/nuget-feed removes them on a daily schedule of its own, a week after nuget.org lists them.
+# packages to the shared feed, and a GitHub release with that version's section of CHANGELOG.md once the shared feed serves
+# them. Nothing goes to nuget.org since 2026-12-12. The release leaves the versions on the shared feed: mlidbom/nuget-feed
+# prunes it on a daily schedule of its own, keeping each package's newest versions and what they depend on.
 name: Publish
 
 on:
@@ -68,7 +68,7 @@ jobs:
         run: python3 .github/scripts/check_the_release.py artifacts "${{ steps.version.outputs.version }}" artifacts/release-notes.md
 
       # The packages alone, at the artifact's root, as the shared feed's workflows take them; the symbol packages and the
-      # release notes in an artifact of their own, for nuget.org and the GitHub release.
+      # release notes in an artifact of their own, for the GitHub release.
       - name: Separate the packages from the rest
         run: |
           mkdir packages
@@ -88,7 +88,7 @@ jobs:
           if-no-files-found: error
           compression-level: 0
 
-  # The shared feed, nuget.deskmancer.com, serves the release within minutes, before nuget.org has validated it.
+  # The shared feed, nuget.deskmancer.com, serves the release within minutes.
   shared-feed:
     needs: pack
     uses: mlidbom/nuget-feed/.github/workflows/publish.yml@7f030ef9cdb0cb28e14c2392f334aa8098c42aaf
@@ -97,7 +97,7 @@ jobs:
     secrets:
       deploy-key: ${{ secrets.NUGET_FEED_DEPLOY_KEY }}
 
-  # Once the shared feed serves the release, consumers can restore it: the GitHub release says so then, not after nuget.org.
+  # Once the shared feed serves the release, consumers can restore it: the GitHub release says so then.
   github-release:
     needs: [pack, shared-feed]
     runs-on: ubuntu-latest
@@ -120,32 +120,3 @@ jobs:
         run: |
           prerelease=$([[ "$VERSION" == *-* ]] && echo --prerelease || true)
           gh release create "$GITHUB_REF_NAME" release/*.nupkg --repo "$GITHUB_REPOSITORY" --title "$VERSION" --notes-file release/release-notes.md $prerelease
-
-  nuget-org:
-    needs: pack
-    runs-on: ubuntu-latest
-    permissions:
-      id-token: write  # lets the nuget.org Trusted Publishing step request the GitHub OIDC token that nuget.org exchanges for a short-lived API key
-    steps:
-      # Into one folder, where dotnet nuget push finds each .nupkg's .snupkg beside it.
-      - uses: actions/download-artifact@v8
-        with:
-          name: ${{ needs.pack.outputs.artifact }}
-          path: release
-      - uses: actions/download-artifact@v8
-        with:
-          name: ${{ needs.pack.outputs.artifact }}-symbols-and-notes
-          path: release
-
-      # nuget.org Trusted Publishing: a policy on nuget.org (owner MagnusLidbom) trusts repository mlidbom/Compze.DbPool,
-      # workflow file publish.yml. Renaming this file or the repository stops publishing until that policy is updated. The key
-      # expires after one hour, so this step stays immediately before the push.
-      - name: Get a short-lived nuget.org API key (Trusted Publishing)
-        id: nuget-login
-        uses: NuGet/login@v1
-        with:
-          user: MagnusLidbom
-
-      # Skipping duplicates lets a rerun of this job finish a release that a failure interrupted.
-      - name: Push to nuget.org
-        run: dotnet nuget push "release/*.nupkg" --api-key "${{ steps.nuget-login.outputs.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json --skip-duplicate

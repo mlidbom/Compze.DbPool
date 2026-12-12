@@ -5,15 +5,15 @@ pool. When the test returns it, the service empties it for the next borrower.
 
 | Package | What it is |
 |---|---|
-| [Compze.DbPool](https://www.nuget.org/packages/Compze.DbPool) | The pool, `IDbPool` |
-| [Compze.DbPool.MicrosoftSql](https://www.nuget.org/packages/Compze.DbPool.MicrosoftSql) | SQL Server databases: `IDbPool.MsSql()` |
-| [Compze.DbPool.PostgreSql](https://www.nuget.org/packages/Compze.DbPool.PostgreSql) | PostgreSQL databases: `IDbPool.PgSql()` |
-| [Compze.DbPool.MySql](https://www.nuget.org/packages/Compze.DbPool.MySql) | MySQL databases: `IDbPool.MySql()` |
-| [Compze.DbPool.ServiceClient](https://www.nuget.org/packages/Compze.DbPool.ServiceClient) | How the server layers reserve their databases from a DbPool service. Not for direct use |
-| [Compze.DbPool.Service](https://www.nuget.org/packages/Compze.DbPool.Service) | The DbPool service, a .NET tool: owns the database servers and lends their databases to the pools of every machine on a trusted network |
+| [Compze.DbPool](https://github.com/mlidbom/Compze.DbPool/blob/main/src/Compze.DbPool/README.md) | The pool, `IDbPool` |
+| [Compze.DbPool.MicrosoftSql](https://github.com/mlidbom/Compze.DbPool/blob/main/src/Compze.DbPool.MicrosoftSql/README.md) | SQL Server databases: `IDbPool.MsSql()` |
+| [Compze.DbPool.PostgreSql](https://github.com/mlidbom/Compze.DbPool/blob/main/src/Compze.DbPool.PostgreSql/README.md) | PostgreSQL databases: `IDbPool.PgSql()` |
+| [Compze.DbPool.MySql](https://github.com/mlidbom/Compze.DbPool/blob/main/src/Compze.DbPool.MySql/README.md) | MySQL databases: `IDbPool.MySql()` |
+| [Compze.DbPool.ServiceClient](https://github.com/mlidbom/Compze.DbPool/blob/main/src/Compze.DbPool.ServiceClient/README.md) | How the server layers reserve their databases from a DbPool service. Not for direct use |
+| [Compze.DbPool.Service](https://github.com/mlidbom/Compze.DbPool/blob/main/src/Compze.DbPool.Service/README.md) | The DbPool service, a .NET tool: owns the database servers and lends their databases to the pools of every machine on a trusted network |
 
-DbPool depends on [Compze.Threading](https://www.nuget.org/packages/Compze.Threading), from
-[Compze](https://github.com/mlidbom/Compze), whose tests use it.
+DbPool depends on [Compze.Threading](https://github.com/mlidbom/Compze.Utilities/blob/main/src/Compze.Threading/README.md), from
+[Compze.Utilities](https://github.com/mlidbom/Compze.Utilities). Compze's tests use DbPool.
 
 ## Building and testing
 
@@ -29,8 +29,8 @@ on separate lines. Each layer reserves its databases from a DbPool service.
 ## Releasing
 
 All six packages are released together, at the version in `Directory.Build.props`, by pushing the tag `v<version>` on a
-commit whose CI run passed: `.github/workflows/publish.yml` publishes them to the shared feed, nuget.deskmancer.com, and to
-nuget.org, with that version's section of `CHANGELOG.md` as the GitHub release's notes.
+commit whose CI run passed: `.github/workflows/publish.yml` publishes them to the shared feed, nuget.deskmancer.com, with
+that version's section of `CHANGELOG.md` as the GitHub release's notes. Nothing goes to nuget.org since 2026-12-12.
 
 ## License
 
