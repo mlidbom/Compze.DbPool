@@ -68,5 +68,7 @@ A merge to main that changes a package is released, as in Compze:
    push the tag `v<version>` on it. That tag starts `.github/workflows/publish.yml`, which checks that a CI run of the commit
    passed, publishes to the shared feed and nuget.org, and makes the GitHub release once the shared feed serves the version.
 4. **Follow it** with `C-Wait-ForDbPoolReleaseToFinishPublishing -RunId <publish-run-id>`. When the shared feed serves
-   the version and the GitHub release exists, the command returns. Tell `compze-owner-rep` then. Upgrade the services
+   the version and the GitHub release exists, the command returns. Nothing waits for the `nuget-org` job: since
+   2026-12-10 nuget.org has locked the account, so it fails, and a failed one can be rerun later with
+   `gh run rerun <id> --failed`. Tell `compze-owner-rep` then. Upgrade the services
    of Magnus's machines if the service changed, and tell `compze-owner-rep`: Compze pins the DbPool service version used by its CI and updates that pin in its own release process.
