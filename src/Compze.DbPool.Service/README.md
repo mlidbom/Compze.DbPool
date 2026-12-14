@@ -119,21 +119,10 @@ ALTER SYSTEM SET max_connections = 2000;   -- PostgreSQL, then restart it
 SET PERSIST max_connections = 2000;        -- MySQL
 ```
 
-**A test server's commits needn't wait for the disk:** a commit then returns once it is in the server's memory, and reaches
-the disk within a second or so. Nothing else changes: isolation, locks, deadlocks, what other sessions see and in what
-order, and errors stay the same. A crash of the machine, and on PostgreSQL and SQL Server of the server, loses the last
-commits, of databases the service empties anyway. On a machine whose one drive also held the checkouts, MySQL's took
-Compze's suite from 236 s to 147 s, and cut the drive's transfer times to a third. Keep CI's servers as production's are,
-so that a difference would show there. None takes a restart:
-
-```sql
-ALTER SYSTEM SET synchronous_commit = off;                          -- PostgreSQL,
-SELECT pg_reload_conf();                                            --   then reload its configuration
-SET PERSIST innodb_flush_log_at_trx_commit = 2;                     -- MySQL
-SET PERSIST sync_binlog = 0;
-ALTER DATABASE model SET DELAYED_DURABILITY = FORCED WITH NO_WAIT;  -- SQL Server: each new database takes it from model,
-                                                                    --   and each database already there needs it too
-```
+**Keep each server's commits waiting for the disk, as it is installed:** a server may hold more than test databases, and
+the service sets how the databases it lends commit, as each pool asks (below), on PostgreSQL per session and on SQL Server
+per database. Only MySQL sets it for the whole server: a second MySQL server, set up for speed, lends the pools that ask
+for commits that don't wait.
 
 **A pool may ask how its commits wait for the disk,** `IDbPool.MsSql(durability: CommitDurability.Full)`, or `Delayed`, as a
 performance test that measures what production would see does; one that asks for neither gets the server's. The service
@@ -151,14 +140,20 @@ that commits as it asks, or refuses it, naming the service and the server it lac
   second MySQL server, set up the other way, and lends each pool from one that commits as it asks. The first configured
   lends the pools that ask for neither. Without the second, a pool asking for the first's other durability is refused.
 
-`C-Install-DurableMySqlServer`, of this repository's development commands (`DevScripts`), installs the second MySQL server
-on a Windows machine, from the MySQL already installed there: a Windows service, `MySQL97Durable`, with its own folder under
-`%ProgramData%\MySQL`, port 3307, and no X Protocol listener; MySQL's defaults for commits that wait for the disk,
-`innodb_flush_log_at_trx_commit = 1` and `sync_binlog = 1`, persisted, with binary logs kept a day; room for 2,000
+A MySQL server whose commits don't wait for the disk returns a commit once it is in the server's memory, and writes it to
+the disk within a second or so: a crash of the machine loses the last commits, of databases the service empties anyway.
+Nothing else changes: isolation, locks, deadlocks, what other sessions see and in what order, and errors stay the same. On
+a machine whose one drive also held the checkouts, it took Compze's suite from 236 s to 147 s, and cut the drive's transfer
+times to a third.
+
+`C-Install-DelayedMySqlServer`, of this repository's development commands (`DevScripts`), installs that second MySQL
+server on a Windows machine, from the MySQL already installed there: a Windows service, `MySQL97Delayed`, with its own
+folder under `%ProgramData%\MySQL`, port 3307, and no X Protocol listener; commits that don't wait for the disk,
+`innodb_flush_log_at_trx_commit = 2` and `sync_binlog = 0`, persisted, with binary logs kept a day; room for 2,000
 connections; and the root logins of the MySQL beside it, with the development password. Registering the service takes an
-elevated prompt; a second run changes nothing. Then name it in the service's configuration, after the first:
-`"MySql": ["Server=localhost;Port=3306;…", "Server=localhost;Port=3307;…"]`, and restart the service. It costs about half a
-gigabyte of memory, and nothing of the processors while idle.
+elevated prompt; a second run changes nothing. Then name it in the service's configuration, first, so that it lends the
+pools that ask for neither durability: `"MySql": ["Server=localhost;Port=3307;…", "Server=localhost;Port=3306;…"]`, and
+restart the service. It costs about half a gigabyte of memory, and nothing of the processors while idle.
 
 `status` shows how each instance commits, and each pool and database lent what its pool asked for. A pool of 0.35.0-alpha
 or later asking a service of 0.34.0-alpha or earlier for `Full` or `Delayed` throws, as such a service ignores the request,

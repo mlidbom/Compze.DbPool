@@ -33,7 +33,8 @@ public sealed class TheSqlInstance
    }
 
    ///<summary>The second MySQL server of the machine of the first, whose commits a DbPool service reads as set up otherwise than the first's:<br/>
-   /// the one the environment names, else the first's machine's, at port 3307, as C-Install-DurableMySqlServer installs it. A MySQL server sets<br/>
+   /// the one the environment names, else the first's machine's, at port 3307, as C-Install-DelayedMySqlServer installs it, whose commits<br/>
+   /// don't wait for the disk, unlike the first's as installed, as CI's second MySQL server is set up too. A MySQL server sets<br/>
    /// how its commits wait for the disk for every database on it, so a service lends the pools that ask for the other from a second.</summary>
    internal static TheSqlInstance TheSecondMySqlServer() =>
       new(SqlLayer.MySql, Environment.GetEnvironmentVariable("COMPOSABLE_MYSQL_SECOND_DATABASE_POOL_MASTER_CONNECTIONSTRING")

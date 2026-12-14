@@ -12,8 +12,8 @@ dotnet test Compze.DbPool.slnx --no-build
 - **The server layers reserve from a DbPool service:** on Magnus's machines threadripper's, as `Directory.Build.targets`
   sets `CompzeDbPoolService` to `threadripper:7531` for test projects; in CI, one the job starts from its own build.
 - **The service's specifications** start services of their own on the selected database servers. On MySQL, those of commit
-  durability also need a second MySQL server, at port 3307 of the first's machine unless
-  `COMPOSABLE_MYSQL_SECOND_DATABASE_POOL_MASTER_CONNECTIONSTRING` names another: `C-Install-DurableMySqlServer` installs it.
+  durability also need a second MySQL server, set up otherwise than the first, at port 3307 of the first's machine unless
+  `COMPOSABLE_MYSQL_SECOND_DATABASE_POOL_MASTER_CONNECTIONSTRING` names another: `C-Install-DelayedMySqlServer` installs it.
 
 ## The development commands
 
@@ -29,20 +29,22 @@ The command's help gives an SSH example. Threadripper's SSH server refuses the P
   instance: its run time, the instance's logins, `sqlservr`'s processor time on the session's machine, and the service's
   looks for sessions holding locks.
 - `C-Set-TestDatabaseServerSettings [-Session <session>]`: gives a machine's SQL Server, PostgreSQL and MySQL the
-  settings of a test database server, which the service's README explains: commits that don't wait for the disk, room for
-  2,000 connections, and PostgreSQL's `lc_messages = 'C'`, and shows each as the server reports it after: for a new or
-  rebuilt machine. It also makes you a sysadmin Windows login of the machine's SQL Server, and turns on the installed
+  settings of a test database server, which the service's README explains: room for 2,000 connections, and PostgreSQL's
+  `lc_messages = 'C'`, with commits that wait for the disk, as each server is installed, and shows each as the server
+  reports it after: for a new or rebuilt machine. From 2026-12-08 to 2026-12-14 it had every commit not wait; it sets that
+  back. It also makes you a sysadmin Windows login of the machine's SQL Server, and turns on the installed
   service's `MicrosoftSqlWindowsAuthenticationOnThisMachine`, restarting it once no pool is connected: the tests on the
   machine then log in as you, which costs SQL Server a sixtieth of what a password login does. Both of Magnus's machines
-  have them since 2026-12-08; CI's servers keep production's.
+  have them since 2026-12-08.
 - `C-Set-InstalledDbPoolServiceConfiguration -MaximumNumberOfDatabases <n> -WebPagePort <port>`: sets how many databases the
   installed service of a machine may have on each instance, the port of its web page, or both, and restarts it at a moment no
   pool is connected. `-Session` as below. Magnus's two machines have 300 databases since 2026-12-08; CI keeps the default,
   100.
-- `C-Install-DurableMySqlServer`: installs a second MySQL server on this machine, the Windows service `MySQL97Durable` at
-  port 3307, whose commits wait for the disk, for the pools that ask for `CommitDurability.Full` while the first doesn't:
-  Compze.DbPool.Service's README explains it. Its service and firewall rule take an elevated prompt; without one, it does
-  the rest and says what is left. A second run changes nothing.
+- `C-Install-DelayedMySqlServer`: installs a second MySQL server on this machine, the Windows service `MySQL97Delayed` at
+  port 3307, whose commits don't wait for the disk, unlike the MySQL server as installed, for the pools that ask for
+  `CommitDurability.Delayed`: Compze.DbPool.Service's README explains it. It replaces the `MySQL97Durable` it installed until
+  2026-12-14. Both of Magnus's machines have it, first in their DbPool service's configuration. Its service and firewall
+  rule take an elevated prompt; without one, it does the rest and says what is left. A second run changes nothing.
 - `C-Update-InstalledDbPoolService -Version <version>`: upgrades the installed service of a machine to a released version.
   `-Session` upgrades the service through an existing PowerShell remoting session on a host that supports it.
   Magnus's standing approval covers keeping the services of his machines, this one and threadripper, at the latest
