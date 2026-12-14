@@ -514,8 +514,6 @@ public sealed class TheSqlInstance
       return (bool)(await command.ExecuteScalarAsync())!;
    }
 
-   ///<summary>Whether AUTO_CLOSE is on in the SQL Server database <paramref name="connectionString"/> connects to: whether SQL Server shuts<br/>
-   /// the database down as its last connection closes.</summary>
    ///<summary>The folder <paramref name="name"/> below the SQL Server instance's default folder for databases, on the instance's machine, which<br/>
    /// this creates there unless it exists: a folder other than the default, for a service to create its databases in.</summary>
    internal async Task<string> FolderBelowTheDefaultDatabaseFolderAsync(string name)
@@ -546,6 +544,8 @@ public sealed class TheSqlInstance
       return files;
    }
 
+   ///<summary>Whether AUTO_CLOSE is on in the SQL Server database <paramref name="connectionString"/> connects to: whether SQL Server shuts<br/>
+   /// the database down as its last connection closes.</summary>
    internal async Task<bool> AutoCloseIsOnInAsync(string connectionString)
    {
       if(_layer != SqlLayer.MsSql) throw new InvalidOperationException($"AUTO_CLOSE is a setting of SQL Server's databases, not of {_layer}'s.");

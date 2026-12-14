@@ -44,6 +44,20 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
+      # A second MySQL server, whose commits don't wait for the disk, as the first's do, as production's: the service's specifications
+      # of commit durability lend from both, as a MySQL server sets it for every database on it. They find it at port 3307 of the
+      # first's machine.
+      mysql_delayed:
+        image: ${{ matrix.layer == 'MySql' && 'mysql:8' || '' }}
+        env:
+          MYSQL_ROOT_PASSWORD: "Development!1"
+        ports:
+          - 3307:3306
+        options: >-
+          --health-cmd "mysqladmin ping -h localhost"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
       mssql:
         image: ${{ matrix.layer == 'MsSql' && 'mcr.microsoft.com/mssql/server:2022-latest' || '' }}
         env:
@@ -78,6 +92,12 @@ jobs:
       - name: Raise MySQL's limit of connections
         if: matrix.layer == 'MySql'
         run: docker exec "${{ job.services.mysql.id }}" mysql -uroot -p'Development!1' -e "SET PERSIST max_connections = 2000"
+
+      - name: Have the second MySQL's commits not wait for the disk
+        if: matrix.layer == 'MySql'
+        run: >-
+          docker exec "${{ job.services.mysql_delayed.id }}" mysql -uroot -p'Development!1'
+          -e "SET PERSIST max_connections = 2000; SET PERSIST innodb_flush_log_at_trx_commit = 2; SET PERSIST sync_binlog = 0"
 
       - uses: actions/setup-dotnet@v5
         with:

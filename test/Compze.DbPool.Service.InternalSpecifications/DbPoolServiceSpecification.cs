@@ -3,7 +3,6 @@ using Compze.DbPool.ServiceClient._internal.Protocol;
 using Compze.DbPool.Tests.Infrastructure;
 using Compze.DbPool.Tests.Infrastructure.Matrix;
 using Compze.Threading.ResourceAccess;
-using Xunit;
 
 namespace Compze.DbPool.Service.InternalSpecifications;
 
@@ -32,8 +31,7 @@ public abstract class DbPoolServiceSpecification : UniversalTestBase
    protected virtual bool OwnsTheSecondMySqlServer => false;
 
    ///<summary>The second MySQL server, when the specification's service owns it: see <see cref="OwnsTheSecondMySqlServer"/>. Else null.</summary>
-   protected TheSqlInstance? SecondMySqlServer => _secondMySqlServer ??= OwnsTheSecondMySqlServer && Instance.Layer == SqlLayer.MySql ? TheSqlInstance.TheSecondMySqlServer() : null;
-   TheSqlInstance? _secondMySqlServer;
+   protected TheSqlInstance? SecondMySqlServer => field ??= OwnsTheSecondMySqlServer && Instance.Layer == SqlLayer.MySql ? TheSqlInstance.TheSecondMySqlServer() : null;
 
    ///<summary>A pool name of the specification's own, short enough that PostgreSQL keeps the whole name of the service's ownership connection,<br/>
    /// which it cuts at 63 characters: the lock's name, the machine's and the process id.</summary>

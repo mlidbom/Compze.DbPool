@@ -1,7 +1,6 @@
 using System.Buffers.Binary;
 using System.Net;
 using System.Net.Sockets;
-using System.Text;
 
 namespace Compze.DbPool.Service.InternalSpecifications.Protocol;
 
@@ -10,7 +9,7 @@ namespace Compze.DbPool.Service.InternalSpecifications.Protocol;
 /// ends it. The pools reach it at its <see cref="Address"/>.</summary>
 sealed class AServiceOf0_34_0OpeningPools : IAsyncDisposable
 {
-   static readonly byte[] PoolOpenedAsThatServiceAnsweredIt = Encoding.UTF8.GetBytes("""{"WhyRefused":null}""");
+   static readonly byte[] PoolOpenedAsThatServiceAnsweredIt = """{"WhyRefused":null}"""u8.ToArray();
 
    readonly TcpListener _listener = new(IPAddress.Loopback, 0);
    readonly CancellationTokenSource _stopping = new();
