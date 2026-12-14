@@ -11,7 +11,9 @@ dotnet test Compze.DbPool.slnx --no-build
   git ignores. Edit it, build, then test. The first build selects MySQL from the example.
 - **The server layers reserve from a DbPool service:** on Magnus's machines threadripper's, as `Directory.Build.targets`
   sets `CompzeDbPoolService` to `threadripper:7531` for test projects; in CI, one the job starts from its own build.
-- **The service's specifications** start services of their own on the selected database servers.
+- **The service's specifications** start services of their own on the selected database servers. On MySQL, those of commit
+  durability also need a second MySQL server, at port 3307 of the first's machine unless
+  `COMPOSABLE_MYSQL_SECOND_DATABASE_POOL_MASTER_CONNECTIONSTRING` names another: `C-Install-DurableMySqlServer` installs it.
 
 ## The development commands
 
@@ -37,6 +39,10 @@ The command's help gives an SSH example. Threadripper's SSH server refuses the P
   installed service of a machine may have on each instance, the port of its web page, or both, and restarts it at a moment no
   pool is connected. `-Session` as below. Magnus's two machines have 300 databases since 2026-12-08; CI keeps the default,
   100.
+- `C-Install-DurableMySqlServer`: installs a second MySQL server on this machine, the Windows service `MySQL97Durable` at
+  port 3307, whose commits wait for the disk, for the pools that ask for `CommitDurability.Full` while the first doesn't:
+  Compze.DbPool.Service's README explains it. Its service and firewall rule take an elevated prompt; without one, it does
+  the rest and says what is left. A second run changes nothing.
 - `C-Update-InstalledDbPoolService -Version <version>`: upgrades the installed service of a machine to a released version.
   `-Session` upgrades the service through an existing PowerShell remoting session on a host that supports it.
   Magnus's standing approval covers keeping the services of his machines, this one and threadripper, at the latest

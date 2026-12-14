@@ -8,6 +8,35 @@ Each package's history before it moved here, from Compze's repository, is in its
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.35.0-alpha] - 2026-12-14
+
+- **A pool chooses whether its databases' commits wait for the disk:** `IDbPool.MsSql(durability: CommitDurability.Full)`,
+  `MySql(…)` and `PgSql(…)` take a new `CommitDurability`, in Compze.DbPool: `AsTheServerIs`, the default and what every
+  pool got before, `Full`, each commit returning once it is on disk, as production servers are set up, or `Delayed`, for
+  fast tests. A test server set up for speed doesn't wait, so a performance test that measures what production would see
+  asks for `Full`. Every engine gives a pool what it asks, or its first reservation throws, naming the DbPool service and
+  the server it lacks: never the other durability. A pool that joins a shared reservation asks for the durability of the
+  pool that shares it, or the join is refused.
+  - **SQL Server:** the service sets each database lent, its `DELAYED_DURABILITY`.
+  - **PostgreSQL:** each session the pool opens starts with `synchronous_commit` set so, an option of the connection
+    string the service lends: `ALTER DATABASE … SET` would reach only sessions started after it, while a process keeps
+    pooled sessions to the databases it is lent again. `Options` a consumer gives through `WithConnectionSettings` come
+    after the service's, rather than in their place. A server with `fsync` off can't give `Full`.
+  - **MySQL:** a server sets it for every database on it, so Compze.DbPool.Service's configuration may name several MySQL
+    instances, `"MySql": ["…", "…"]`, and the service lends each pool from one that commits as it asks; the first
+    configured lends those that ask for neither. The development command `C-Install-DurableMySqlServer` installs a second
+    MySQL server on a Windows machine, set up as production's are.
+- **Compze.DbPool.Service sets a returned database back as its server is set up:** a SQL Server database's
+  `DELAYED_DURABILITY`, and a PostgreSQL database's own settings, `ALTER DATABASE … SET`, which a test that set them left to
+  the next borrower before.
+- **Compze.DbPool.Service reads how each server commits** as it takes the server's lock, and each second after, and its
+  `status` and web pages show it for each instance, with the settings that decide it, and for each pool and database lent
+  what its pool asked for. In `status --json`, `ServerCommitDurability` of each instance and `Durability` of each pool.
+- **Upgrade the services before asking for a durability:** the protocol stays at version 2, so clients and services of
+  0.34.0-alpha and 0.35.0-alpha work together either way round. A pool of 0.35.0-alpha that asks an older service for
+  `Full` or `Delayed` throws `NotSupportedException` as it first reserves, since such a service ignores the request and
+  lends as the server commits; one that asks for neither reserves as before.
+
 ## [0.34.0-alpha] - 2026-12-11
 
 - All six DbPool packages now require Compze.Threading 0.28.0 or later, up from 0.27.0-alpha.

@@ -36,4 +36,15 @@ reservations name them, so that the DbPool service lends it one of those first: 
 leave room for those of every process of a test run. Raise PostgreSQL's `max_connections` from its default of 100, as
 Compze.DbPool.Service's README says.
 
+## Commit durability
+
+A pool asks whether a commit to its databases returns before or after the server has it on disk, as a performance test that
+measures what production would see does: `IDbPool.PgSql(durability: CommitDurability.Full)`, or `Delayed` for fast tests.
+Unless asked, they commit as the server is set up, which a test server set up for speed may make `Delayed`. Each session the
+pool opens starts with `synchronous_commit` set so, an option of the connection string the DbPool service lends, which
+`Options` given through `WithConnectionSettings` come after. A server with `fsync` off can't give `Full`. A pool asking for
+what its DbPool service can't give throws as it first reserves, naming the service and the server it lacks: never the other
+durability. So does one asking a service older than 0.35.0-alpha for `Full` or `Delayed`. A pool that joins a shared
+reservation asks for the durability of the pool that shares it.
+
 For Compze's named domain databases, use [Compze.Sql.PostgreSql.Testing](https://www.nuget.org/packages/Compze.Sql.PostgreSql.Testing).

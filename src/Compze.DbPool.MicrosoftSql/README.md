@@ -30,4 +30,14 @@ database, it has the server reset each session the driver keeps of it, as closin
 with what it held, such as a transaction begun in SQL. For a process the test starts, `orders.SharedWithAnotherProcess()`
 shares the reservation, as text, which that process's own pool joins with `DatabaseFor(SharedReservation.Parse(text))`.
 
+## Commit durability
+
+A pool asks whether a commit to its databases returns before or after the server has it on disk, as a performance test that
+measures what production would see does: `IDbPool.MsSql(durability: CommitDurability.Full)`, or `Delayed` for fast tests.
+Unless asked, they commit as the server is set up, which a test server set up for speed may make `Delayed`. The DbPool
+service sets each database the pool borrows, its `DELAYED_DURABILITY`, and sets it back as the database comes back, whatever
+its borrower set it to. A pool asking for what its DbPool service can't give throws as it first reserves, naming the service
+and the server it lacks: never the other durability. So does one asking a service older than 0.35.0-alpha for `Full` or
+`Delayed`. A pool that joins a shared reservation asks for the durability of the pool that shares it.
+
 For Compze's named domain databases, use [Compze.Sql.MicrosoftSql.Testing](https://www.nuget.org/packages/Compze.Sql.MicrosoftSql.Testing).

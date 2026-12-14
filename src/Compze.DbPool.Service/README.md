@@ -2,7 +2,8 @@
 
 The DbPool service: one process on a trusted network that owns a PostgreSQL, a MySQL and a SQL Server instance, and lends
 their empty databases to the tests of every machine there, through [Compze.DbPool](https://www.nuget.org/packages/Compze.DbPool)'s
-providers.
+providers. It may own a second MySQL instance, for the pools that ask for commits that wait for the disk otherwise than the
+first's do (below).
 
 - **One service per instance:** the service holds a lock on each instance, on a connection of its own, so a second service
   refuses to start, on whatever address it reaches the instance, and names the machine and process of the one that owns it.
@@ -64,6 +65,9 @@ Task Scheduler's default runs a task's process lower for each, which starves the
 nothing for minutes. A task registered by a version before 0.32.0-alpha has that default: raise it, as
 `$task = Get-ScheduledTask Compze.DbPool.Service; $task.Settings.Priority = 4; Set-ScheduledTask -InputObject $task` does,
 and restart the task.
+
+`MySql` may name several MySQL instances, as a list of connection strings, `"MySql": ["Server=localhost;…", "Server=localhost;Port=3307;…"]`:
+see the commit durability a pool asks for, below. PostgreSQL and SQL Server take one each.
 
 Each master connection string's login must be allowed to create and drop databases. The tests connect with it too, so its
 host must be a name they can reach.
@@ -131,6 +135,35 @@ ALTER DATABASE model SET DELAYED_DURABILITY = FORCED WITH NO_WAIT;  -- SQL Serve
                                                                     --   and each database already there needs it too
 ```
 
+**A pool may ask how its commits wait for the disk,** `IDbPool.MsSql(durability: CommitDurability.Full)`, or `Delayed`, as a
+performance test that measures what production would see does; one that asks for neither gets the server's. The service
+reads how each server commits as it takes the server's lock, and each second after, and lends each pool from an instance
+that commits as it asks, or refuses it, naming the service and the server it lacks: never the other durability.
+
+- **SQL Server:** the service sets each database it lends the pool, its `DELAYED_DURABILITY`, `DISABLED` or `FORCED`, as it
+  sets it up, and sets it back as the database comes back, to model's when the pool asked for neither. Setting it waits for
+  no other session in the database. A database a test set itself is set back too.
+- **PostgreSQL:** the service lends the pool a connection string whose `Options` start each session with
+  `synchronous_commit` on or off. `ALTER DATABASE … SET` would reach only the sessions started after it, and a process keeps
+  pooled sessions to the databases it is lent again. A returned database loses whatever settings a test gave it with
+  `ALTER DATABASE … SET`. A server with `fsync` off never waits for the disk: it refuses `Full`.
+- **MySQL:** a server sets it for every database on it, and refuses either setting for a session, so the service owns a
+  second MySQL server, set up the other way, and lends each pool from one that commits as it asks. The first configured
+  lends the pools that ask for neither. Without the second, a pool asking for the first's other durability is refused.
+
+`C-Install-DurableMySqlServer`, of this repository's development commands (`DevScripts`), installs the second MySQL server
+on a Windows machine, from the MySQL already installed there: a Windows service, `MySQL97Durable`, with its own folder under
+`%ProgramData%\MySQL`, port 3307, and no X Protocol listener; MySQL's defaults for commits that wait for the disk,
+`innodb_flush_log_at_trx_commit = 1` and `sync_binlog = 1`, persisted, with binary logs kept a day; room for 2,000
+connections; and the root logins of the MySQL beside it, with the development password. Registering the service takes an
+elevated prompt; a second run changes nothing. Then name it in the service's configuration, after the first:
+`"MySql": ["Server=localhost;Port=3306;…", "Server=localhost;Port=3307;…"]`, and restart the service. It costs about half a
+gigabyte of memory, and nothing of the processors while idle.
+
+`status` shows how each instance commits, and each pool and database lent what its pool asked for. A pool of 0.35.0-alpha
+or later asking a service of 0.34.0-alpha or earlier for `Full` or `Delayed` throws, as such a service ignores the request,
+and lends as the server commits.
+
 A test project names the service's machine and port, such as `192.168.0.11:7531`, in its build property
 `CompzeDbPoolService`: see Compze.DbPool.ServiceClient's README. A test on the service's own machine finds it at port 7531
 without it. The pools talk to the service over a TCP protocol of their own. Each request carries its protocol version.
@@ -166,7 +199,10 @@ engines and states are by name. It holds no credentials: an instance is named by
   `MicrosoftSqlWindowsAuthenticationOnThisMachine`.
 - **Each of `Instances`:** `Engine`, `PostgreSql`, `MySql` or `MicrosoftSql`; `Server`, as the text names it, such as
   `PostgreSQL at localhost:5432`; `Address`, where the service reaches it, `host:port` for PostgreSQL and MySQL and SQL
-  Server's data source, null from a service of 0.28.1-alpha or earlier; `WhyNotOwned`, null when the service owns it;
+  Server's data source, null from a service of 0.28.1-alpha or earlier; `ServerCommitDurability`, how its commits wait for
+  the disk, as the service last read its server: `AsTheServerIs`, `Full` or `Delayed`, `APoolMayChoose`, and `Settings`,
+  the server's settings that decide it, null before the service owned it and from a service of 0.34.0-alpha or earlier;
+  `WhyNotOwned`, null when the service owns it;
   `Databases`; `Pools`; `RequestsWaiting`; and `LastMinute`, null before a whole minute has passed.
 - **Each of `Databases`:** `Name`; `State`, `Ready`, `Reserved` while lent, `Retired`, or one of those on the way to
   ready, `Preparing`, `BeingChecked`, `NeedsEmptying`, `BeingEmptied`, `NeedsReset` or `BeingReset`; `Schema`, the start
@@ -174,7 +210,8 @@ engines and states are by name. It holds no credentials: an instance is named by
   `Holder`, `Since` and `Until`.
 - **A process,** a reservation's `Holder` and a pool's `OpenedBy`: `Id`, `Name`, `MachineName` and `RunsOnWindows`. Null
   for a pool whose client, of 0.25.0-alpha or earlier, didn't say.
-- **Each of `Pools`:** `Id`, `OpenedBy`, `OpenedAt`, `ReservationLength` and `DatabasesHeld`.
+- **Each of `Pools`:** `Id`, `OpenedBy`, `OpenedAt`, `ReservationLength`, `Durability`, the commit durability it asked for,
+  null from a service of 0.34.0-alpha or earlier, and `DatabasesHeld`.
 - **`LastMinute`:** `From` and `To`, and a count of each thing the service did with the instance's databases between
   them, such as `Lent`, `Created`, `EmptiedKeepingTheirTables` and `MostPoolsOpen`.
 
