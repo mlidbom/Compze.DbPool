@@ -100,23 +100,25 @@ sealed class ServedPgSqlInstance : ServedSqlInstance
    ///<summary>The locks of <c>pg_locks</c>, as <c>locks</c>, that a session holds in the database <paramref name="databaseName"/>.</summary>
    static string LocksOfTheDatabase(string databaseName) => $"locks.database = (SELECT oid FROM pg_database WHERE datname = '{databaseName}')";
 
-   ///<summary>With the master connection string's login, and for a pool that asks for <see cref="CommitDurability.Full"/> or<br/>
-   /// <see cref="CommitDurability.Delayed"/>, an option that has each session it starts commit so: <c>synchronous_commit</c> on or off. An<br/>
+   ///<summary>With the master connection string's login, and an option that has each session it starts commit as the pool asks:<br/>
+   /// <c>synchronous_commit</c> on for <see cref="CommitDurability.Full"/>, and off for <see cref="CommitDurability.Delayed"/> and<br/>
+   /// <see cref="CommitDurability.Fastest"/>, which is the same, a pool choosing here. With <c>fsync</c> off, the server refuses<br/>
+   /// <see cref="CommitDurability.Full"/>, and no commit waits for the disk whatever the option. An<br/>
    /// option a session starts with is the value it goes back to as the driver resets it, whatever the database was set to, and whenever:<br/>
    /// <c>ALTER DATABASE … SET</c> reaches only the sessions started after it, and the process that borrows a database may keep sessions to it<br/>
    /// from an earlier borrower.</summary>
    internal override string ConnectionStringFor(string databaseName, WhereTheBorrowerRuns borrower, CommitDurability durability)
    {
       var connectionString = new NpgsqlConnectionStringBuilder(ConnectionStringWithTheMasterLoginTo(databaseName));
-      if(durability != CommitDurability.AsTheServerIs) connectionString.Options = $"{connectionString.Options} {SynchronousCommitOptionFor(durability)}".Trim();
+      connectionString.Options = $"{connectionString.Options} {SynchronousCommitOptionFor(durability)}".Trim();
       return connectionString.ConnectionString;
    }
 
    static string SynchronousCommitOptionFor(CommitDurability durability) => durability switch
    {
-      CommitDurability.Full    => "-c synchronous_commit=on",
-      CommitDurability.Delayed => "-c synchronous_commit=off",
-      _                        => throw new ArgumentOutOfRangeException(nameof(durability), durability, "Only a pool that asks for Full or Delayed has its sessions given a durability.")
+      CommitDurability.Full                               => "-c synchronous_commit=on",
+      CommitDurability.Delayed or CommitDurability.Fastest => "-c synchronous_commit=off",
+      _                                                   => throw new ArgumentOutOfRangeException(nameof(durability), durability, "A pool asks for Fastest, Full or Delayed.")
    };
 
    ///<summary>As <c>synchronous_commit</c> is for the service's login, <see cref="CommitDurability.Delayed"/> when it is off: a pool chooses it<br/>
@@ -134,9 +136,9 @@ sealed class ServedPgSqlInstance : ServedSqlInstance
    ///<summary>A PostgreSQL database itself commits as the server is: the pool's sessions get its durability as they start<br/>
    /// (<see cref="ConnectionStringFor"/>). So the statements set back what a borrower set on the database itself, for every login: its<br/>
    /// <c>synchronous_commit</c>, and any other setting, which would reach the sessions of its next borrower.</summary>
-   protected override IReadOnlyList<string> StatementsSettingTheDatabaseToCommit(CommitDurability durability) => durability == CommitDurability.AsTheServerIs
+   protected override IReadOnlyList<string> StatementsSettingTheDatabaseToCommit(CommitDurability? durability) => durability == null
       ? [ResetEverySettingOfTheDatabase]
-      : throw new ArgumentOutOfRangeException(nameof(durability), durability, "A PostgreSQL database itself commits as the server is.");
+      : throw new ArgumentOutOfRangeException(nameof(durability), durability, "A PostgreSQL database itself holds no commit durability: it commits as the server is.");
 
    const string ResetEverySettingOfTheDatabase = """
                                                  DO $$

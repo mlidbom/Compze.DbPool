@@ -84,8 +84,13 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
    internal ServerCommitDurability? ServerCommitDurability => _commitDurability.Locked(it => it.Value);
 
    ///<summary>Whether the databases of a pool that asks for <paramref name="durability"/> commit so here, as the service last read the server:<br/>
-   /// see <see cref="ServerCommitDurability.Honors"/>. Not before the service has first owned the instance, unless as the server is.</summary>
-   internal bool Honors(CommitDurability durability) => durability == CommitDurability.AsTheServerIs || (ServerCommitDurability?.Honors(durability) ?? false);
+   /// see <see cref="ServerCommitDurability.Honors"/>. Not before the service has first owned the instance, unless the pool asks for<br/>
+   /// <see cref="CommitDurability.Fastest"/>, which every instance honors.</summary>
+   internal bool Honors(CommitDurability durability) => durability == CommitDurability.Fastest || (ServerCommitDurability?.Honors(durability) ?? false);
+
+   ///<summary>Whether the databases of a pool that asks for <see cref="CommitDurability.Fastest"/> commit <see cref="CommitDurability.Delayed"/><br/>
+   /// here, as the service last read the server: not before the service has first owned the instance.</summary>
+   internal bool LendsTheFastestDelayed => ServerCommitDurability?.GivenTo(CommitDurability.Fastest) == CommitDurability.Delayed;
 
    ///<summary>The instance and how its commits wait for the disk, for a refusal to name.</summary>
    internal string DescribedWithItsCommitDurability() =>
@@ -431,7 +436,7 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
          if(makingItEmpty != null)
          {
             await makingItEmpty(database.Name, _stopping.Token).caf();
-            setUp = DatabaseSetUp.None;
+            setUp = DatabaseSetUp.Empty(_instance.DurabilityOfAnEmptyDatabase);
          }
 
          if(!setUp.Schema.IsTheSameAs(request.Schema))
@@ -447,7 +452,7 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
          }
 
          return new DatabasePreparedForARequest(database.Id, epoch, request, setUp);
-      }, failure => new DatabasePreparedForARequest(database.Id, epoch, request, DatabaseSetUp.None, failure));
+      }, failure => new DatabasePreparedForARequest(database.Id, epoch, request, DatabaseSetUp.NotYetMadeEmpty, failure));
    }
 
    ///<summary>Starts checking the tables of <paramref name="returnedAsReserved"/>, the databases set up with tables that a pool's return took back,<br/>
@@ -571,7 +576,7 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
          ownership.Update(database.Retired());
       } else
       {
-         ownership.Update(database.MadeReady(DatabaseSetUp.None));
+         ownership.Update(database.MadeReady(DatabaseSetUp.Empty(_instance.DurabilityOfAnEmptyDatabase)));
       }
    }
 

@@ -155,7 +155,8 @@ sealed class ServedMsSqlInstance : ServedSqlInstanceWhoseSessionsSwitchDatabases
                                    CREATE DATABASE [{databaseName}]{InTheDatabaseFolder(databaseName)}
                                    ALTER DATABASE [{databaseName}] SET RECOVERY SIMPLE;
                                    ALTER DATABASE [{databaseName}] SET AUTO_CLOSE OFF;
-                                   ALTER DATABASE [{databaseName}] SET READ_COMMITTED_SNAPSHOT ON
+                                   ALTER DATABASE [{databaseName}] SET READ_COMMITTED_SNAPSHOT ON;
+                                   ALTER DATABASE [{databaseName}] SET DELAYED_DURABILITY = {DelayedDurabilityFor(DurabilityOfAnEmptyDatabase)}
                                    """, cancellationToken).caf();
       }
       finally
@@ -175,11 +176,11 @@ sealed class ServedMsSqlInstance : ServedSqlInstanceWhoseSessionsSwitchDatabases
       return $" ON (NAME = [{databaseName}], FILENAME = N'{prefix}.mdf') LOG ON (NAME = [{databaseName}_log], FILENAME = N'{prefix}_log.ldf')";
    }
 
-   ///<summary>Drops every object of the database, and sets it to commit as the server is: see<br/>
+   ///<summary>Drops every object of the database, and sets it to commit with <see cref="ServedSqlInstance.DurabilityOfAnEmptyDatabase"/>: see<br/>
    /// <see cref="ServedSqlInstanceWhoseSessionsSwitchDatabases.InTheDatabaseAsync"/>.</summary>
    internal override Task ResetDatabaseAsync(string databaseName, CancellationToken cancellationToken) =>
       InTheDatabaseAsync(databaseName, connection => ExecuteEachAsync(connection, [MsSqlDropAllObjects.AndSetReadCommittedSnapshotIsolationLevel,
-                                                                                   ..StatementsSettingTheDatabaseToCommit(CommitDurability.AsTheServerIs)], cancellationToken),
+                                                                                   ..StatementsSettingTheDatabaseToCommit(DurabilityOfAnEmptyDatabase)], cancellationToken),
                          cancellationToken);
 
    ///<summary>As the model database is set up, which each new database copies: its <c>DELAYED_DURABILITY</c>, <c>FORCED</c> for<br/>
@@ -191,16 +192,17 @@ sealed class ServedMsSqlInstance : ServedSqlInstanceWhoseSessionsSwitchDatabases
       return new ServerCommitDurability(model == "FORCED" ? CommitDurability.Delayed : CommitDurability.Full, aPoolMayChoose: true, $"model's DELAYED_DURABILITY = {model}");
    }
 
-   ///<summary>A SQL Server database commits as its own <c>DELAYED_DURABILITY</c> says, which the service sets as the pool asks.</summary>
-   internal override CommitDurability DurabilityOfADatabaseFor(CommitDurability poolsDurability) => poolsDurability;
+   ///<summary>A SQL Server database commits as its own <c>DELAYED_DURABILITY</c> says, which the service sets as the pool asks:<br/>
+   /// <see cref="CommitDurability.Delayed"/> for one that asks for <see cref="CommitDurability.Fastest"/>.</summary>
+   internal override CommitDurability? DurabilityOfADatabaseFor(CommitDurability poolsDurability) =>
+      poolsDurability == CommitDurability.Fastest ? CommitDurability.Delayed : poolsDurability;
 
    ///<summary>Sets the database's <c>DELAYED_DURABILITY</c>: <c>DISABLED</c> for <see cref="CommitDurability.Full"/>, <c>FORCED</c> for<br/>
-   /// <see cref="CommitDurability.Delayed"/>, and as the model database has it for <see cref="CommitDurability.AsTheServerIs"/>. Setting it<br/>
-   /// waits for no other session in the database.</summary>
-   protected override IReadOnlyList<string> StatementsSettingTheDatabaseToCommit(CommitDurability durability) =>
+   /// <see cref="CommitDurability.Delayed"/>. Setting it waits for no other session in the database.</summary>
+   protected override IReadOnlyList<string> StatementsSettingTheDatabaseToCommit(CommitDurability? durability) =>
    [
       $"""
-       DECLARE @durability nvarchar(60) = {DelayedDurabilityFor(durability)};
+       DECLARE @durability nvarchar(60) = N'{DelayedDurabilityFor(durability)}';
        IF (SELECT delayed_durability_desc FROM sys.databases WHERE database_id = DB_ID()) <> @durability
        BEGIN
           DECLARE @setIt nvarchar(max) = N'ALTER DATABASE CURRENT SET DELAYED_DURABILITY = ' + @durability;
@@ -209,12 +211,13 @@ sealed class ServedMsSqlInstance : ServedSqlInstanceWhoseSessionsSwitchDatabases
        """
    ];
 
-   static string DelayedDurabilityFor(CommitDurability durability) => durability switch
+   ///<summary>The <c>DELAYED_DURABILITY</c> of a database that commits with <paramref name="durability"/>, one that<br/>
+   /// <see cref="DurabilityOfADatabaseFor"/> gives.</summary>
+   static string DelayedDurabilityFor(CommitDurability? durability) => durability switch
    {
-      CommitDurability.Full          => "N'DISABLED'",
-      CommitDurability.Delayed       => "N'FORCED'",
-      CommitDurability.AsTheServerIs => "(SELECT delayed_durability_desc FROM sys.databases WHERE name = 'model')",
-      _                              => throw new ArgumentOutOfRangeException(nameof(durability), durability, "A pool's databases commit Full, Delayed, or as the server is.")
+      CommitDurability.Full    => "DISABLED",
+      CommitDurability.Delayed => "FORCED",
+      _                        => throw new ArgumentOutOfRangeException(nameof(durability), durability, "A SQL Server database itself commits Full or Delayed.")
    };
 
    protected override string StatementSwitchingInto(string databaseName) => $"USE [{databaseName}];";

@@ -52,8 +52,8 @@ public partial class A_service_that_lent_a_database : DbPoolServiceSpecification
                               .Contain($" {Holder.MachineName} ")
                               .Satisfy(it => ATime().IsMatch(it));
 
-      [PCT] public void the_line_of_the_database_says_that_it_commits_as_the_server_is_as_its_pool_asked_for_none() =>
-         LineOfTheDatabaseLent.Must().Contain(" as the server is ");
+      [PCT] public void the_line_of_the_database_says_that_its_pool_asked_for_the_fastest_and_what_that_is_there() =>
+         LineOfTheDatabaseLent.Must().Contain($" Fastest: {_howTheInstanceCommits.GivenTo(CommitDurability.Fastest)} ");
 
       [PCT] public void a_line_of_the_instance_says_how_its_commits_wait_for_the_disk() =>
          _status.LinesPrinted.Must().Satisfy(lines => lines.Any(it => it.Contains(Instance.Served().Description, StringComparison.Ordinal)

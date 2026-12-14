@@ -10,7 +10,8 @@ namespace Compze.DbPool.Service._private.Instances;
 ///<summary>The SQL instances a service owns, as its configuration names them: what answers each request of a pool, at the instance of the<br/>
 /// engine the request names whose commits can be as the request's pool asks. One PostgreSQL and one SQL Server instance at most, which set<br/>
 /// the durability for each database or session. A MySQL server sets it for every database on it, so a service may own several MySQL<br/>
-/// instances, set up differently: the first configured answers the pools that ask for none.</summary>
+/// instances, set up differently: the first that commits <see cref="CommitDurability.Delayed"/> answers the pools that ask for<br/>
+/// <see cref="CommitDurability.Fastest"/>, and the first configured when none does.</summary>
 sealed class OwnedSqlInstances : IAsyncDisposable
 {
    ///<summary>The instances in the order of <see cref="SqlEngine"/>, and of the configuration within an engine.</summary>
@@ -39,10 +40,12 @@ sealed class OwnedSqlInstances : IAsyncDisposable
       };
    }
 
-   ///<summary>The instance that answers <paramref name="request"/>: of the engine it names, the first configured, for a pool that asks for its<br/>
-   /// databases to commit as the server is, else the first whose commits can be as the pool asks. Null when there is none.</summary>
-   OwnedSqlInstance? InstanceAnswering(RequestOfAPool request) => InstancesOf(request.Engine).FirstOrDefault(it => request.Durability == CommitDurability.AsTheServerIs
-                                                                                                                  || it.Honors(request.Durability));
+   ///<summary>The instance that answers <paramref name="request"/>: of the engine it names, the first whose commits can be as the pool asks.<br/>
+   /// For a pool that asks for <see cref="CommitDurability.Fastest"/>, the first that lends it <see cref="CommitDurability.Delayed"/>, else the<br/>
+   /// first configured. Null when there is none.</summary>
+   OwnedSqlInstance? InstanceAnswering(RequestOfAPool request) => request.Durability == CommitDurability.Fastest
+                                                                     ? InstancesOf(request.Engine).FirstOrDefault(it => it.LendsTheFastestDelayed) ?? InstancesOf(request.Engine).FirstOrDefault()
+                                                                     : InstancesOf(request.Engine).FirstOrDefault(it => it.Honors(request.Durability));
 
    IEnumerable<OwnedSqlInstance> InstancesOf(SqlEngine engine) => _instances.Where(it => it.Engine == engine);
 

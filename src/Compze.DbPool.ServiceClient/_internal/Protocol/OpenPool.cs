@@ -17,7 +17,7 @@ sealed class OpenPool : RequestAnsweredWith<PoolOpened>
    /// hasn't the property, is read, as false: the wire refuses a request that lacks a parameter with none.</remarks>
    [JsonConstructor]
    internal OpenPool(SqlEngine engine, Guid poolId, TimeSpan reservationLength, bool returnsNoSessionHoldingLocks = false, ClientProcess? openedBy = null,
-                     CommitDurability durability = CommitDurability.AsTheServerIs)
+                     CommitDurability durability = CommitDurability.Fastest)
       : base(engine, poolId, durability)
    {
       ReservationLength = reservationLength;

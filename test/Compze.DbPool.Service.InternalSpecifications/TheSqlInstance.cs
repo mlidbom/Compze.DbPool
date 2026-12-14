@@ -129,7 +129,7 @@ public sealed class TheSqlInstance
 
    ///<summary>A pool of this engine's databases, reserved from the DbPool service, whose reservations last <paramref name="reservationLength"/>,<br/>
    /// and whose databases commit with <paramref name="durability"/>.</summary>
-   internal IDbPool NewPool(TimeSpan reservationLength, CommitDurability durability = CommitDurability.AsTheServerIs) => _layer switch
+   internal IDbPool NewPool(TimeSpan reservationLength, CommitDurability durability = CommitDurability.Fastest) => _layer switch
    {
       SqlLayer.PgSql => IDbPool.PgSql(reservationLength, durability),
       SqlLayer.MySql => IDbPool.MySql(reservationLength, durability),
@@ -151,6 +151,17 @@ public sealed class TheSqlInstance
          _ => throw new UnreachableException($"{_layer} is not a {nameof(SqlLayer)}.")
       };
       return Enum.Parse<CommitDurability>((string)(await command.ExecuteScalarAsync())!);
+   }
+
+   ///<summary>How the commits of a session in <paramref name="database"/> wait for the disk when the session starts with nothing but the settings<br/>
+   /// of the database itself and of its server, as one with the master login starts: not those of the connection string a pool is lent.</summary>
+   internal async Task<CommitDurability> CommitDurabilityOfTheDatabaseItselfAsync(IReservedDatabase database)
+   {
+      string name;
+      await using(var lent = await database.OpenConnectionAsync()) name = lent.Database;
+      await using var itself = ConnectionTo(ConnectionStringTo(name));
+      await itself.OpenAsync();
+      return await CommitDurabilityOfAsync(itself);
    }
 
    ///<summary>The statement a borrower runs in its database to have it commit with <paramref name="durability"/>, <see cref="CommitDurability.Full"/><br/>

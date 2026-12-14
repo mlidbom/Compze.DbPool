@@ -18,6 +18,7 @@ abstract class RequestOfAPool : DbPoolServiceRequest
 
    ///<summary>How the commits of the pool's databases wait for the disk, as the pool asked when it was created: each request of the pool names<br/>
    /// it, as it names the <see cref="Engine"/>, so that the service answers it at the instance that lends the pool's databases. A client<br/>
-   /// through 0.34.0-alpha writes no such property, which reads as <see cref="CommitDurability.AsTheServerIs"/>.</summary>
+   /// through 0.34.0-alpha writes no such property, which reads as <see cref="CommitDurability.Fastest"/>, the default, as does the one a<br/>
+   /// client of 0.35.0-alpha writes for its default: see <see cref="CommitDurabilityOnTheWire"/>.</summary>
    public CommitDurability Durability { get; }
 }

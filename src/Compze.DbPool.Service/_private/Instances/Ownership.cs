@@ -123,11 +123,11 @@ sealed class Ownership : IAsyncDisposable
 
    ///<summary>A ready database set up with <paramref name="schema"/>, itself set to commit with <paramref name="durability"/>, the one reserved<br/>
    /// last, whose files and the server's caches are most likely warm.</summary>
-   internal PoolDatabase? ReadyDatabaseSetUpAsAskedFor(Schema schema, CommitDurability durability) =>
+   internal PoolDatabase? ReadyDatabaseSetUpAsAskedFor(Schema schema, CommitDurability? durability) =>
       ReadyDatabaseReservedLast(Databases.Where(it => it.SetUp.IsAsAskedFor(schema, durability)));
 
-   ///<summary><see cref="ReadyDatabaseSetUpAsAskedFor(Schema,CommitDurability)"/>, among those named <paramref name="namedAnyOf"/>.</summary>
-   internal PoolDatabase? ReadyDatabaseSetUpAsAskedFor(Schema schema, CommitDurability durability, IReadOnlySet<string> namedAnyOf) =>
+   ///<summary><see cref="ReadyDatabaseSetUpAsAskedFor(Schema,CommitDurability?)"/>, among those named <paramref name="namedAnyOf"/>.</summary>
+   internal PoolDatabase? ReadyDatabaseSetUpAsAskedFor(Schema schema, CommitDurability? durability, IReadOnlySet<string> namedAnyOf) =>
       ReadyDatabaseReservedLast(Databases.Where(it => namedAnyOf.Contains(it.Name) && it.SetUp.IsAsAskedFor(schema, durability)));
 
    ///<summary>A ready database set up with <paramref name="schema"/>, whatever commit durability it is set to, the one reserved last.</summary>

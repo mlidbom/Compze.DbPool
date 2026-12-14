@@ -99,14 +99,18 @@ abstract class ServedSqlInstance
    ///<summary>How the instance's commits wait for the disk, as its server is set up now: see <see cref="ServerCommitDurability"/>.</summary>
    internal abstract Task<ServerCommitDurability> CommitDurabilityAsync(CancellationToken cancellationToken);
 
-   ///<summary>The commit durability a database of the instance must itself be set to for a pool whose databases commit with<br/>
-   /// <paramref name="poolsDurability"/>: by default, as the server is, where the pool's commits get their durability otherwise, as from the<br/>
-   /// connection string a PostgreSQL pool is lent, or from the server of a MySQL database. A SQL Server database keeps one of its own.</summary>
-   internal virtual CommitDurability DurabilityOfADatabaseFor(CommitDurability poolsDurability) => CommitDurability.AsTheServerIs;
+   ///<summary>The commit durability a database of the instance must itself be set to for a pool that asks for <paramref name="poolsDurability"/>:<br/>
+   /// by default none, null, where the pool's commits get their durability otherwise, as from the connection string a PostgreSQL pool is<br/>
+   /// lent, or from the server of a MySQL database. A SQL Server database keeps one of its own.</summary>
+   internal virtual CommitDurability? DurabilityOfADatabaseFor(CommitDurability poolsDurability) => null;
+
+   ///<summary>The commit durability a database that the service made empty, by creating or resetting it, is itself set to: the one a pool that<br/>
+   /// asks for <see cref="CommitDurability.Fastest"/>, as most do, needs of it, so that lending it to one sets nothing.</summary>
+   internal CommitDurability? DurabilityOfAnEmptyDatabase => DurabilityOfADatabaseFor(CommitDurability.Fastest);
 
    ///<summary>Sets the database <paramref name="databaseName"/> to commit with <paramref name="durability"/>, one that<br/>
    /// <see cref="DurabilityOfADatabaseFor"/> gives.</summary>
-   internal Task SetTheCommitDurabilityAsync(string databaseName, CommitDurability durability, CancellationToken cancellationToken) =>
+   internal Task SetTheCommitDurabilityAsync(string databaseName, CommitDurability? durability, CancellationToken cancellationToken) =>
       StatementsSettingTheDatabaseToCommit(durability) is { Count: > 0 } statements
          ? InTheDatabaseAsync(databaseName, connection => ExecuteEachAsync(connection, statements, cancellationToken), cancellationToken)
          : Task.CompletedTask;
@@ -114,12 +118,13 @@ abstract class ServedSqlInstance
    ///<summary>The statements that set the database they run in to commit with <paramref name="durability"/>, one that<br/>
    /// <see cref="DurabilityOfADatabaseFor"/> gives, and change nothing in one set so already: so that a returned database commits as it was<br/>
    /// set up to, whatever its borrower set it to. None where a borrower can set no durability on a database.</summary>
-   protected abstract IReadOnlyList<string> StatementsSettingTheDatabaseToCommit(CommitDurability durability);
+   protected abstract IReadOnlyList<string> StatementsSettingTheDatabaseToCommit(CommitDurability? durability);
 
    ///<summary>Creates the database, or empties it if it exists.</summary>
    internal abstract Task CreateEmptyDatabaseAsync(string databaseName, CancellationToken cancellationToken);
 
-   ///<summary>Empties the database, and sets it to commit as the server is: see <see cref="StatementsSettingTheDatabaseToCommit"/>.</summary>
+   ///<summary>Empties the database, and sets it to commit with <see cref="DurabilityOfAnEmptyDatabase"/>: see<br/>
+   /// <see cref="StatementsSettingTheDatabaseToCommit"/>.</summary>
    internal abstract Task ResetDatabaseAsync(string databaseName, CancellationToken cancellationToken);
 
    ///<summary>Creates the tables of a pool's schema in the empty database <paramref name="databaseName"/>: runs <paramref name="statements"/>, each<br/>
@@ -141,7 +146,7 @@ abstract class ServedSqlInstance
    ///<summary>Deletes every row of the database <paramref name="databaseName"/>, and restarts what numbers the rows where the engine does so<br/>
    /// cheaply, keeping its tables: far less work for the server than dropping and creating them. Sets it back to commit with<br/>
    /// <paramref name="durability"/>, the one it was set up with.</summary>
-   internal Task EmptyAsync(string databaseName, CommitDurability durability, CancellationToken cancellationToken) =>
+   internal Task EmptyAsync(string databaseName, CommitDurability? durability, CancellationToken cancellationToken) =>
       InTheDatabaseAsync(databaseName, async connection =>
       {
          var tables = await LinesSelectedAsync(connection, SelectTheTables, cancellationToken).caf();

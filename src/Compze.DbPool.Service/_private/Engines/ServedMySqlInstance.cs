@@ -94,7 +94,7 @@ sealed class ServedMySqlInstance : ServedSqlInstanceWhoseSessionsSwitchDatabases
    }
 
    ///<summary>None: the server sets it for every database, and a borrower can set none for one.</summary>
-   protected override IReadOnlyList<string> StatementsSettingTheDatabaseToCommit(CommitDurability durability) => [];
+   protected override IReadOnlyList<string> StatementsSettingTheDatabaseToCommit(CommitDurability? durability) => [];
 
    protected override string ConnectionStringWithTheMasterLoginTo(string databaseName) =>
       new MySqlConnectionStringBuilder(MasterConnectionString) { Database = databaseName, MinimumPoolSize = 1, ConnectionLifeTime = 10 }.ConnectionString;

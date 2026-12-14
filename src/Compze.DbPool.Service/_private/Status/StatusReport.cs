@@ -89,12 +89,14 @@ sealed class StatusReport
    /// it may of MySQL, whose servers each commit one way for every database: then as the log names it, such as <c>MySQL at localhost:3307</c>.</summary>
    string NameOf(SqlInstanceSnapshot instance) => Instances.Count(it => it.Engine == instance.Engine) > 1 ? instance.Server : instance.EngineName;
 
-   ///<summary>How a pool asked its databases to commit, as a column shows it: nothing from a service of 0.34.0-alpha or earlier, which doesn't say.</summary>
-   static string Described(CommitDurability? durability) => durability switch
+   ///<summary>How a pool asked its databases to commit, as a column shows it, and what <see cref="CommitDurability.Fastest"/> gave it on<br/>
+   /// <paramref name="instance"/>, as the service last read the server: such as <c>Fastest: Delayed</c>. Nothing from a service of 0.34.0-alpha<br/>
+   /// or earlier, which doesn't say.</summary>
+   static string Described(CommitDurability? durability, SqlInstanceSnapshot instance) => durability switch
    {
-      null                           => "",
-      CommitDurability.AsTheServerIs => "as the server is",
-      _                              => $"{durability}"
+      null                     => "",
+      CommitDurability.Fastest => instance.ServerCommitDurability is {} server ? $"Fastest: {server.GivenTo(CommitDurability.Fastest)}" : "Fastest",
+      _                        => $"{durability}"
    };
 
    StatusTable TableOfTheDatabasesLent() => new(
@@ -116,7 +118,7 @@ sealed class StatusReport
       var reservation = database.Reservation ?? throw new ArgumentException($"{database.Name} is {database.State}, not lent.", nameof(database));
       return
       [
-         NameOf(instance), database.Name, reservation.Name, Described(instance.Pools.FirstOrDefault(it => it.Id == reservation.PoolId)?.Durability),
+         NameOf(instance), database.Name, reservation.Name, Described(instance.Pools.FirstOrDefault(it => it.Id == reservation.PoolId)?.Durability, instance),
          ..ColumnsOfTheProcess(reservation.Holder),
          TimeOf(reservation.Since), Readable(_snapshot.TakenAt - reservation.Since), TimeOf(reservation.Until)
       ];
@@ -135,7 +137,7 @@ sealed class StatusReport
    IReadOnlyList<string> RowOfThePool(SqlInstanceSnapshot instance, PoolSnapshot pool) =>
    [
       NameOf(instance), ..ColumnsOfTheProcess(pool.OpenedBy), TimeOf(pool.OpenedAt), Readable(_snapshot.TakenAt - pool.OpenedAt),
-      Number(pool.DatabasesHeld), Readable(pool.ReservationLength), Described(pool.Durability)
+      Number(pool.DatabasesHeld), Readable(pool.ReservationLength), Described(pool.Durability, instance)
    ];
 
    ///<summary>The process, process id and machine columns of <paramref name="process"/>, which a client through 0.25.0-alpha doesn't name.</summary>

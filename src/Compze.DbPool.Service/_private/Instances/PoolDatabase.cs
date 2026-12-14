@@ -23,18 +23,18 @@ sealed class PoolDatabase
 
    ///<summary>A database about to be created.</summary>
    internal static PoolDatabase BeingCreated(long id, string name) =>
-      new(id, name, PoolDatabaseState.Preparing, DatabaseSetUp.None, poolId: null, reservationName: null, reservedAt: null, reservedUntil: null);
+      new(id, name, PoolDatabaseState.Preparing, DatabaseSetUp.NotYetMadeEmpty, poolId: null, reservationName: null, reservedAt: null, reservedUntil: null);
 
    ///<summary>A database of the pool that the service found on the instance as it took the lock: an earlier ownership's, which it empties<br/>
    /// before lending it again, though a test may still hold it.</summary>
    internal static PoolDatabase Found(long id, string name) =>
-      new(id, name, PoolDatabaseState.NeedsReset, DatabaseSetUp.None, poolId: null, reservationName: null, reservedAt: null, reservedUntil: null);
+      new(id, name, PoolDatabaseState.NeedsReset, DatabaseSetUp.NotYetMadeEmpty, poolId: null, reservationName: null, reservedAt: null, reservedUntil: null);
 
    internal long Id { get; }
    internal string Name { get; }
    internal PoolDatabaseState State { get; }
 
-   ///<summary>The tables it has, empty, when it is ready: <see cref="DatabaseSetUp.None"/> for an empty database.</summary>
+   ///<summary>The tables it has, empty, when it is ready, and the commit durability it is itself set to: see <see cref="DatabaseSetUp"/>.</summary>
    internal DatabaseSetUp SetUp { get; }
 
    ///<summary>The pool it is reserved for, while it is.</summary>

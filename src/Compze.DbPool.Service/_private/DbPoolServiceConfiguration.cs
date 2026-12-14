@@ -74,7 +74,8 @@ sealed partial class DbPoolServiceConfiguration
 
    ///<summary>The master connection strings of the MySQL instances the service owns, none unless configured: see <see cref="PostgreSql"/>. A<br/>
    /// MySQL server sets how its commits wait for the disk for every database on it, so a service lends the pools that ask for the other<br/>
-   /// <see cref="CommitDurability"/> from a second MySQL server, set up the other way. The first lends the pools that ask for none.</summary>
+   /// <see cref="CommitDurability"/> from a second MySQL server, set up the other way. The first whose commits don't wait lends the pools<br/>
+   /// that ask for <see cref="CommitDurability.Fastest"/>, and the first configured when none of them is.</summary>
    ///<remarks>In the configuration file, one connection string, or a list of them.</remarks>
    internal IReadOnlyList<string> MySql { get; init; } = [];
 

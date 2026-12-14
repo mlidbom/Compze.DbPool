@@ -4,7 +4,7 @@ using static Compze.Must.MustActions;
 
 namespace Compze.DbPool.Service.InternalSpecifications.Durability;
 
-///<summary>A pool asking for its databases to commit as the server is joins the reservation of a pool that asked for them to commit<br/>
+///<summary>A pool asking for its databases to commit <see cref="CommitDurability.Fastest"/> joins the reservation of a pool that asked for them to commit<br/>
 /// <see cref="CommitDurability.Full"/>: the database commits as the pool that shares it asked, so the service refuses the join, rather than<br/>
 /// lend the pool that joins a database that commits otherwise than it asked. On MySQL the service owns a second server, so that each pool<br/>
 /// may be lent from the one that commits as it asks.</summary>

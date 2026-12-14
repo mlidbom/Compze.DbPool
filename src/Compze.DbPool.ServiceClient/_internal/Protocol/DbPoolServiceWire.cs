@@ -27,10 +27,11 @@ sealed class DbPoolServiceWire
 
    const int LengthOfTheLength = sizeof(int);
 
-   ///<summary>The engines by name, a missing constructor parameter refused, as is a null where the messages have none.</summary>
+   ///<summary>The enums by name, a commit durability as <see cref="CommitDurabilityOnTheWire"/> names it, a missing constructor parameter<br/>
+   /// refused, as is a null where the messages have none.</summary>
    static readonly JsonSerializerOptions HowMessagesAreWritten = new()
    {
-      Converters = { new JsonStringEnumConverter() },
+      Converters = { new CommitDurabilityOnTheWire(), new JsonStringEnumConverter() },
       AllowOutOfOrderMetadataProperties = true,
       RespectRequiredConstructorParameters = true,
       RespectNullableAnnotations = true

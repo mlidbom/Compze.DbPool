@@ -88,12 +88,12 @@ sealed class DbPoolServiceClient
 
    ///<summary>The connection <paramref name="opened"/> came over, once the service confirmed that the pool's databases commit as<br/>
    /// <paramref name="request"/> asked. A service through 0.34.0-alpha ignores the durability, and confirms none: it lends every pool's<br/>
-   /// databases as their server commits, which is what a pool asking for <see cref="CommitDurability.AsTheServerIs"/> wants, and nothing else.</summary>
+   /// databases as their server commits, which is all a pool asking for <see cref="CommitDurability.Fastest"/> may get, and nothing else.</summary>
    ConnectionToTheService WithTheDurabilityConfirmed(AnswerAndItsConnection<PoolOpened> opened, OpenPool request)
    {
-      if(request.Durability == CommitDurability.AsTheServerIs || opened.Answer.Durability == request.Durability) return opened.Connection;
+      if(request.Durability == CommitDurability.Fastest || opened.Answer.Durability == request.Durability) return opened.Connection;
       opened.Connection.Dispose();
-      throw new NotSupportedException($"The DbPool service at {_service} didn't confirm that the pool's databases commit {request.Durability}, as the pool asked: it is of a version before 0.35.0-alpha, which lends every pool's databases as their server commits. Upgrade the service, or create the pool with CommitDurability.AsTheServerIs.");
+      throw new NotSupportedException($"The DbPool service at {_service} didn't confirm that the pool's databases commit {request.Durability}, as the pool asked: it is of a version before 0.35.0-alpha, which lends every pool's databases as their server commits. Upgrade the service, or create the pool with CommitDurability.Fastest.");
    }
 
    ///<summary><paramref name="connection"/>, unless <paramref name="cancellationToken"/> was cancelled as the answer came: the cancellation may have<br/>

@@ -13,7 +13,7 @@ sealed class ServerCommitDurability
    [JsonConstructor]
    internal ServerCommitDurability(CommitDurability asTheServerIs, bool aPoolMayChoose, string settings)
    {
-      if(asTheServerIs == CommitDurability.AsTheServerIs) throw new ArgumentOutOfRangeException(nameof(asTheServerIs), asTheServerIs, "A server commits Full or Delayed.");
+      if(asTheServerIs == CommitDurability.Fastest) throw new ArgumentOutOfRangeException(nameof(asTheServerIs), asTheServerIs, "A server commits Full or Delayed.");
       AsTheServerIs = asTheServerIs;
       APoolMayChoose = aPoolMayChoose;
       Settings = settings;
@@ -28,8 +28,15 @@ sealed class ServerCommitDurability
    ///<summary>The server's settings that decide it, as read, such as <c>innodb_flush_log_at_trx_commit = 2, sync_binlog = 0</c>.</summary>
    public string Settings { get; }
 
-   ///<summary>Whether the databases of a pool that asks for <paramref name="asked"/> commit so here.</summary>
-   internal bool Honors(CommitDurability asked) => asked == CommitDurability.AsTheServerIs || APoolMayChoose || asked == AsTheServerIs;
+   ///<summary>Whether the databases of a pool that asks for <paramref name="asked"/> commit so here. Every server honors<br/>
+   /// <see cref="CommitDurability.Fastest"/>, with what <see cref="GivenTo"/> says.</summary>
+   internal bool Honors(CommitDurability asked) => asked == CommitDurability.Fastest || APoolMayChoose || asked == AsTheServerIs;
+
+   ///<summary>How the databases of a pool that asks for <paramref name="asked"/> commit here: <see cref="CommitDurability.Fastest"/> is<br/>
+   /// <see cref="CommitDurability.Delayed"/> where a pool may choose, else as the server is.</summary>
+   internal CommitDurability GivenTo(CommitDurability asked) => asked == CommitDurability.Fastest
+                                                                   ? APoolMayChoose ? CommitDurability.Delayed : AsTheServerIs
+                                                                   : asked;
 
    ///<summary>In a few words, for a column of the service's status: such as <c>Delayed, or as a pool asks</c>.</summary>
    internal string Briefly => APoolMayChoose ? $"{AsTheServerIs}, or as a pool asks" : $"{AsTheServerIs}, for every pool";

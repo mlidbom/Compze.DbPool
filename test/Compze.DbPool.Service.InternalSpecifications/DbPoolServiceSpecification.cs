@@ -118,7 +118,7 @@ public abstract class DbPoolServiceSpecification : UniversalTestBase
 
    ///<summary>A pool whose reservations last <paramref name="reservationLength"/>, two minutes when not given, whose databases commit with<br/>
    /// <paramref name="durability"/>, and which reserves where <see cref="PointThePoolsAt"/> pointed the pools.</summary>
-   protected IDbPool NewPool(TimeSpan? reservationLength = null, CommitDurability durability = CommitDurability.AsTheServerIs)
+   protected IDbPool NewPool(TimeSpan? reservationLength = null, CommitDurability durability = CommitDurability.Fastest)
    {
       var pool = Instance.NewPool(reservationLength ?? TimeSpan.FromMinutes(2), durability);
       _pools.Add(pool);

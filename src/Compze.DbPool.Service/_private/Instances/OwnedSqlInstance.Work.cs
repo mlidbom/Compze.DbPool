@@ -240,7 +240,7 @@ sealed partial class OwnedSqlInstance
       readonly string _reservationName;
       WaitForADatabaseItsProcessKeeps _waitForADatabaseItsProcessKeeps = WaitForADatabaseItsProcessKeeps.NotBegun;
 
-      internal ReserveRequest(Guid poolId, CommitDurability poolsDurability, CommitDurability databaseDurability, string reservationName, Schema schema,
+      internal ReserveRequest(Guid poolId, CommitDurability poolsDurability, CommitDurability? databaseDurability, string reservationName, Schema schema,
                               IReadOnlySet<string> databasesItsProcessKeepsConnectionsTo, DateTime deadline) : base(deadline)
       {
          _poolId = poolId;
@@ -256,7 +256,7 @@ sealed partial class OwnedSqlInstance
 
       ///<summary>The commit durability the database itself must be set to for the pool: see<br/>
       /// <see cref="Engines.ServedSqlInstance.DurabilityOfADatabaseFor"/>.</summary>
-      internal CommitDurability DatabaseDurability { get; }
+      internal CommitDurability? DatabaseDurability { get; }
 
       ///<summary>The names of the databases whose idle connections the pool's process keeps: none from a client of 0.23.0-alpha and earlier.</summary>
       internal IReadOnlySet<string> DatabasesItsProcessKeepsConnectionsTo { get; }
