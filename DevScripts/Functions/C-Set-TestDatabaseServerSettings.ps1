@@ -8,16 +8,14 @@ function C-Set-TestDatabaseServerSettings {
     The servers a DbPool service lends test databases from want settings a production server doesn't have. Each survives a
     restart of its server, and all but PostgreSQL's max_connections take effect at once:
 
-    - Commits that don't wait for the disk:
-        SQL Server: DELAYED_DURABILITY = FORCED on model, which each new database takes it from, and on each database
-                    already there.
-        PostgreSQL: synchronous_commit = off.
-        MySQL:      innodb_flush_log_at_trx_commit = 2 and sync_binlog = 0.
-      A commit then returns once it is in the server's memory, and reaches the disk within a second or so. Only that
-      changes: isolation, locks, deadlocks, what other sessions see and in which order, and errors stay the same. A crash of
-      the machine, or on PostgreSQL and SQL Server of the server, loses the last commits, of databases the DbPool empties
-      anyway. On threadripper, MySQL's took Compze's suite from 236 s to 147 s on 2026-12-08, and cut the transfer times of
-      the drive it shares with the checkouts to a third. CI's servers keep production's settings.
+    - Commits that wait for the disk, as each server is installed, since the servers hold more than test databases: a
+      DbPool service sets PostgreSQL's per session and SQL Server's per database, as a pool asks, and lends the MySQL pools
+      that ask for commits that don't wait from a second MySQL server, which C-Install-DelayedMySqlServer installs. The
+      command sets back what it set from 2026-12-08 to 2026-12-14, when it had every commit not wait:
+        SQL Server: DELAYED_DURABILITY = DISABLED on model, which each new database takes it from, and on each database
+                    already there but those of DbPool's pools, <pool name>_<number>, which the service sets as it lends them.
+        PostgreSQL: synchronous_commit back to its default, on: ALTER SYSTEM RESET.
+        MySQL:      innodb_flush_log_at_trx_commit and sync_binlog back to their defaults, 1 and 1: RESET PERSIST.
     - Room for the idle connections each test process keeps: max_connections = 2000 on PostgreSQL and MySQL. PostgreSQL
       takes it only at its next restart: the command says so, and leaves the restart to you, for when no tests run.
     - PostgreSQL's lc_messages = 'C': on Windows, each new session otherwise walks every locale Windows knows.
@@ -120,24 +118,32 @@ function Set-TestSettingsOfSqlServer($machine) {
     $sqlcmd = Get-TheClientProgram 'sqlcmd' 'C:\Program Files\Microsoft SQL Server\Client SDK\ODBC\*\Tools\Binn\SQLCMD.EXE'
     $login = @(if ($machine.IsThisMachine) { '-E' } else { '-U', 'sa' })
     # WITH NO_WAIT: a database that can't take the change at once is left as it is, and reported, rather than waited for.
+    # A database of a DbPool pool is named <pool name>_<a number of 6 to 18 digits>: the nested CASE tests the digits only after
+    # finding an underscore where they would start, as RIGHT fails for a negative length.
     # The Windows login is yours, as the account of your name on the server's machine, which runs the tests there.
     $sql = @"
 SET NOCOUNT ON;
-BEGIN TRY ALTER DATABASE model SET DELAYED_DURABILITY = FORCED WITH NO_WAIT; END TRY BEGIN CATCH END CATCH;
+BEGIN TRY ALTER DATABASE model SET DELAYED_DURABILITY = DISABLED WITH NO_WAIT; END TRY BEGIN CATCH END CATCH;
+DECLARE @others TABLE (name sysname);
+INSERT @others
+SELECT name FROM sys.databases
+WHERE database_id > 4 AND state_desc = 'ONLINE' AND delayed_durability_desc <> 'DISABLED'
+  AND CASE WHEN CHARINDEX('_', REVERSE(name)) NOT BETWEEN 7 AND 19 THEN 0
+           WHEN RIGHT(name, CHARINDEX('_', REVERSE(name)) - 1) LIKE '%[^0-9]%' THEN 0
+           ELSE 1 END = 0;
 DECLARE @database sysname, @alter nvarchar(max);
-DECLARE databases CURSOR LOCAL FAST_FORWARD FOR
-   SELECT name FROM sys.databases WHERE database_id > 4 AND state_desc = 'ONLINE' AND delayed_durability_desc <> 'FORCED';
+DECLARE databases CURSOR LOCAL FAST_FORWARD FOR SELECT name FROM @others;
 OPEN databases;
 FETCH NEXT FROM databases INTO @database;
 WHILE @@FETCH_STATUS = 0
 BEGIN
-   SET @alter = N'ALTER DATABASE ' + QUOTENAME(@database) + N' SET DELAYED_DURABILITY = FORCED WITH NO_WAIT';
+   SET @alter = N'ALTER DATABASE ' + QUOTENAME(@database) + N' SET DELAYED_DURABILITY = DISABLED WITH NO_WAIT';
    BEGIN TRY EXEC sp_executesql @alter; END TRY BEGIN CATCH END CATCH;
    FETCH NEXT FROM databases INTO @database;
 END
 SELECT 'model DELAYED_DURABILITY', delayed_durability_desc FROM sys.databases WHERE name = 'model';
-SELECT 'databases without DELAYED_DURABILITY = FORCED', CAST(COUNT(*) AS varchar(10)) + COALESCE(': ' + STRING_AGG(name, ', '), '')
-FROM sys.databases WHERE database_id > 4 AND state_desc = 'ONLINE' AND delayed_durability_desc <> 'FORCED';
+SELECT 'databases but DbPool''s without DELAYED_DURABILITY = DISABLED', CAST(COUNT(*) AS varchar(10)) + COALESCE(': ' + STRING_AGG(name, ', '), '')
+FROM sys.databases WHERE name IN (SELECT name FROM @others) AND delayed_durability_desc <> 'DISABLED';
 DECLARE @account sysname = CAST(SERVERPROPERTY('MachineName') AS sysname) + N'\' + N'$($env:USERNAME -replace "'", "''")';
 DECLARE @createTheLogin nvarchar(max) = N'CREATE LOGIN ' + QUOTENAME(@account) + N' FROM WINDOWS';
 DECLARE @makeItASysadmin nvarchar(max) = N'ALTER SERVER ROLE sysadmin ADD MEMBER ' + QUOTENAME(@account);
@@ -151,8 +157,9 @@ SELECT 'Windows login of the tests', @account + CASE WHEN IS_SRVROLEMEMBER('sysa
     if ($LASTEXITCODE -ne 0) { throw "sqlcmd failed: $($rows -join ' ')" }
     $reported = ConvertFrom-ReportedSettings $rows
     $name = "SQL Server at $($machine.Address)"
-    New-TestDatabaseServerSetting $name 'model DELAYED_DURABILITY' $reported['model DELAYED_DURABILITY'] 'FORCED'
-    New-TestDatabaseServerSetting $name 'databases without DELAYED_DURABILITY = FORCED' $reported['databases without DELAYED_DURABILITY = FORCED'] '0'
+    New-TestDatabaseServerSetting $name 'model DELAYED_DURABILITY' $reported['model DELAYED_DURABILITY'] 'DISABLED'
+    $others = "databases but DbPool's without DELAYED_DURABILITY = DISABLED"
+    New-TestDatabaseServerSetting $name $others $reported[$others] '0'
     $windowsLogin = $reported['Windows login of the tests']
     New-TestDatabaseServerSetting $name 'Windows login of the tests' $windowsLogin (($windowsLogin -replace ', .*$', '') + ', sysadmin')
 }
@@ -179,10 +186,14 @@ function Set-WindowsAuthenticationInTheInstalledDbPoolService([TimeSpan]$Patienc
 
 function Set-TestSettingsOfPostgreSql($machine) {
     $psql = Get-TheClientProgram 'psql' 'C:\Program Files\PostgreSQL\*\bin\psql.exe'
-    $wanted = [ordered]@{ synchronous_commit = 'off'; lc_messages = 'C'; max_connections = '2000'; autovacuum_naptime = '600' }
+    $set = [ordered]@{ lc_messages = 'C'; max_connections = '2000'; autovacuum_naptime = '600' }
+    $setBackToTheirDefaults = [ordered]@{ synchronous_commit = 'on' }
     # Each -c is a statement of its own: ALTER SYSTEM refuses to run in the transaction that one string of several would be.
-    Invoke-PsqlOn $machine $psql (@($wanted.GetEnumerator() | ForEach-Object { '-c', "ALTER SYSTEM SET $($_.Key) = '$($_.Value)'" }) + @('-c', 'SELECT pg_reload_conf()')) | Out-Null
+    $statements = @($set.GetEnumerator() | ForEach-Object { '-c', "ALTER SYSTEM SET $($_.Key) = '$($_.Value)'" }) +
+                  @($setBackToTheirDefaults.Keys | ForEach-Object { '-c', "ALTER SYSTEM RESET $_" }) + @('-c', 'SELECT pg_reload_conf()')
+    Invoke-PsqlOn $machine $psql $statements | Out-Null
     # Read back in a session of its own, which starts with the reloaded configuration.
+    $wanted = $set + $setBackToTheirDefaults
     $rows = Invoke-PsqlOn $machine $psql @('-c', "SELECT name, setting, pending_restart FROM pg_settings WHERE name IN ($(($wanted.Keys | ForEach-Object { "'$_'" }) -join ', '))")
     $name = "PostgreSQL at $($machine.Address)"
     foreach ($row in @($rows | Where-Object { "$_" -match '^\w+\|.*\|[tf]$' })) {
@@ -202,12 +213,15 @@ function Invoke-PsqlOn($machine, [string]$psql, [string[]]$statements) {
 
 function Set-TestSettingsOfMySql($machine) {
     $mysql = Get-TheClientProgram 'mysql' 'C:\Program Files\MySQL\MySQL Server *\bin\mysql.exe'
-    $wanted = [ordered]@{ innodb_flush_log_at_trx_commit = '2'; sync_binlog = '0'; max_connections = '2000' }
+    $set = [ordered]@{ max_connections = '2000' }
+    $setBackToTheirDefaults = [ordered]@{ innodb_flush_log_at_trx_commit = '1'; sync_binlog = '1' }
+    $wanted = $set + $setBackToTheirDefaults
     $names = ($wanted.Keys | ForEach-Object { "'$_'" }) -join ', '
-    # The value in force and the one persisted for the next start, which differ only if something set the first since.
-    $sql = (($wanted.GetEnumerator() | ForEach-Object { "SET PERSIST $($_.Key) = $($_.Value);" }) -join ' ') + @"
- SELECT now.VARIABLE_NAME, IF(now.VARIABLE_VALUE = persisted.VARIABLE_VALUE, now.VARIABLE_VALUE,
-                              CONCAT(now.VARIABLE_VALUE, ', persisted: ', COALESCE(persisted.VARIABLE_VALUE, 'nothing')))
+    # The value in force, and the one persisted for the next start where it differs: one set back to its default has none persisted.
+    $sql = (@($set.GetEnumerator() | ForEach-Object { "SET PERSIST $($_.Key) = $($_.Value);" }) +
+            @($setBackToTheirDefaults.Keys | ForEach-Object { "RESET PERSIST IF EXISTS $_; SET GLOBAL $_ = DEFAULT;" }) -join ' ') + @"
+ SELECT now.VARIABLE_NAME, IF(persisted.VARIABLE_VALUE IS NULL OR now.VARIABLE_VALUE = persisted.VARIABLE_VALUE, now.VARIABLE_VALUE,
+                              CONCAT(now.VARIABLE_VALUE, ', persisted: ', persisted.VARIABLE_VALUE))
  FROM performance_schema.global_variables now
  LEFT JOIN performance_schema.persisted_variables persisted ON persisted.VARIABLE_NAME = now.VARIABLE_NAME
  WHERE now.VARIABLE_NAME IN ($names);
