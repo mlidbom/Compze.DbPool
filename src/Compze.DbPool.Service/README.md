@@ -151,6 +151,14 @@ that commits as it asks, or refuses it, naming the service and the server it lac
   second MySQL server, set up the other way, and lends each pool from one that commits as it asks. The first configured
   lends the pools that ask for neither. Without the second, a pool asking for the first's other durability is refused.
 
+**`Full` is what the server does when set up as production's are, on the machine's own drive:** a drive with a volatile
+cache and no power-loss protection may answer before what it holds is safe. On Windows, PostgreSQL's default
+`wal_sync_method`, `open_datasync`, and SQL Server's log writes are write-through, which a consumer NVMe drive answers from
+its cache: on one, a commit of one row took 0.15 ms on PostgreSQL and 0.18 ms on SQL Server, against 3.6 ms on MySQL, whose
+two flushes the drive does complete (2026-12-14). A drive with power-loss protection keeps what its cache holds, as
+production servers' drives do. On Linux, PostgreSQL's default, `fdatasync`, flushes. So on such a machine `Full` costs
+PostgreSQL and SQL Server about what production's would, but survives a power loss only on MySQL.
+
 `C-Install-DurableMySqlServer`, of this repository's development commands (`DevScripts`), installs the second MySQL server
 on a Windows machine, from the MySQL already installed there: a Windows service, `MySQL97Durable`, with its own folder under
 `%ProgramData%\MySQL`, port 3307, and no X Protocol listener; MySQL's defaults for commits that wait for the disk,
