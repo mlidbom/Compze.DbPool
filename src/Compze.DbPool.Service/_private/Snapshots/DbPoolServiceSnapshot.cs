@@ -43,7 +43,8 @@ sealed class DbPoolServiceSnapshot
 
    public required ConfigurationSnapshot Configuration { get; init; }
 
-   ///<summary>Each SQL instance the service's configuration names, in the order of <see cref="ServiceClient._internal.SqlEngine"/>.</summary>
+   ///<summary>Each SQL instance the service's configuration names, in the order of <see cref="ServiceClient._internal.SqlEngine"/>, and of the<br/>
+   /// configuration within an engine.</summary>
    public required IReadOnlyList<SqlInstanceSnapshot> Instances { get; init; }
 
    ///<summary>How long the service had run when the snapshot was taken.</summary>

@@ -77,13 +77,24 @@ sealed class DbPoolServiceClient
    }
 
    ///<summary>Opens a pool at the service with <paramref name="request"/>, as <see cref="Exchange{TAnswer}"/> would, and returns the connection<br/>
-   /// the request came over: the service holds the pool open until it ends (<see cref="OpenPool"/>).</summary>
+   /// the request came over: the service holds the pool open until it ends (<see cref="OpenPool"/>). Throws<br/>
+   /// <see cref="NotSupportedException"/> when the service didn't confirm the commit durability the request asked for.</summary>
    internal ConnectionToTheService OpenPool(OpenPool request, CancellationToken cancellationToken) =>
-      StillOpen(ExchangeKeepingTheConnection(request, cancellationToken).Connection, cancellationToken);
+      StillOpen(WithTheDurabilityConfirmed(ExchangeKeepingTheConnection(request, cancellationToken), request), cancellationToken);
 
    ///<summary><see cref="OpenPool"/>, for a caller that awaits it.</summary>
    internal async Task<ConnectionToTheService> OpenPoolAsync(OpenPool request, CancellationToken cancellationToken) =>
-      StillOpen((await ExchangeKeepingTheConnectionAsync(request, cancellationToken).caf()).Connection, cancellationToken);
+      StillOpen(WithTheDurabilityConfirmed(await ExchangeKeepingTheConnectionAsync(request, cancellationToken).caf(), request), cancellationToken);
+
+   ///<summary>The connection <paramref name="opened"/> came over, once the service confirmed that the pool's databases commit as<br/>
+   /// <paramref name="request"/> asked. A service through 0.34.0-alpha ignores the durability, and confirms none: it lends every pool's<br/>
+   /// databases as their server commits, which is what a pool asking for <see cref="CommitDurability.AsTheServerIs"/> wants, and nothing else.</summary>
+   ConnectionToTheService WithTheDurabilityConfirmed(AnswerAndItsConnection<PoolOpened> opened, OpenPool request)
+   {
+      if(request.Durability == CommitDurability.AsTheServerIs || opened.Answer.Durability == request.Durability) return opened.Connection;
+      opened.Connection.Dispose();
+      throw new NotSupportedException($"The DbPool service at {_service} didn't confirm that the pool's databases commit {request.Durability}, as the pool asked: it is of a version before 0.35.0-alpha, which lends every pool's databases as their server commits. Upgrade the service, or create the pool with CommitDurability.AsTheServerIs.");
+   }
 
    ///<summary><paramref name="connection"/>, unless <paramref name="cancellationToken"/> was cancelled as the answer came: the cancellation may have<br/>
    /// ended the connection, and the service then takes the pool back.</summary>

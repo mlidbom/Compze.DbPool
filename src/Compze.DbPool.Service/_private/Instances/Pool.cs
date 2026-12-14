@@ -15,6 +15,7 @@ sealed class Pool
    internal Pool(OpenPool request, ConnectionOfARequest heldOpenBy)
    {
       Id = request.PoolId;
+      Durability = request.Durability;
       ReservationLength = request.ReservationLength;
       ReturnsNoSessionHoldingLocks = request.ReturnsNoSessionHoldingLocks;
       OpenedBy = request.OpenedBy;
@@ -23,6 +24,10 @@ sealed class Pool
    }
 
    internal Guid Id { get; }
+
+   ///<summary>How the commits of its databases wait for the disk, as the pool asked.</summary>
+   internal CommitDurability Durability { get; }
+
    internal ClientProcess? OpenedBy { get; }
 
    ///<summary>When the service received the request that opened it, in UTC.</summary>
@@ -62,6 +67,7 @@ sealed class Pool
       OpenedBy = OpenedBy,
       OpenedAt = OpenedAt,
       ReservationLength = ReservationLength,
+      Durability = Durability,
       DatabasesHeld = databasesHeld
    };
 

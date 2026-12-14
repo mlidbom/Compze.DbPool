@@ -14,10 +14,12 @@ public static class PgSqlDbPools
       /// such as <c>192.168.0.11:7531</c>, else the one on this machine, whose reservations last <paramref name="reservationLength"/>, else<br/>
       /// 65 seconds, or 10 minutes when a debugger is attached as the pool is created, so that a test stopped at a breakpoint keeps its databases.</summary>
       ///<param name="reservationLength">How long the pool reserves each database, from the first call for its reservation name.</param>
-      public static IDbPool<NpgsqlConnection> PgSql(TimeSpan? reservationLength = null)
+      ///<param name="durability">Whether a commit to the pool's databases returns before or after the server has it on disk: as the server<br/>
+      /// is set up unless given.</param>
+      public static IDbPool<NpgsqlConnection> PgSql(TimeSpan? reservationLength = null, CommitDurability durability = CommitDurability.AsTheServerIs)
       {
          //review-naming: IDbPool.PgSql, chosen by Claude, 2026-12-05, as DbPool becomes its own fproj.
-         return DbPool<NpgsqlConnection>.ReservingFrom(length => DbPoolServiceLenders.For(SqlEngine.PostgreSql, length, PgSqlDriverPools.OfThisProcess),
+         return DbPool<NpgsqlConnection>.ReservingFrom(length => DbPoolServiceLenders.For(SqlEngine.PostgreSql, durability, length, PgSqlDriverPools.OfThisProcess),
                                                                reservationLength);
       }
    }

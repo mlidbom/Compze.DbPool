@@ -100,6 +100,61 @@ sealed class ServedPgSqlInstance : ServedSqlInstance
    ///<summary>The locks of <c>pg_locks</c>, as <c>locks</c>, that a session holds in the database <paramref name="databaseName"/>.</summary>
    static string LocksOfTheDatabase(string databaseName) => $"locks.database = (SELECT oid FROM pg_database WHERE datname = '{databaseName}')";
 
+   ///<summary>With the master connection string's login, and for a pool that asks for <see cref="CommitDurability.Full"/> or<br/>
+   /// <see cref="CommitDurability.Delayed"/>, an option that has each session it starts commit so: <c>synchronous_commit</c> on or off. An<br/>
+   /// option a session starts with is the value it goes back to as the driver resets it, whatever the database was set to, and whenever:<br/>
+   /// <c>ALTER DATABASE … SET</c> reaches only the sessions started after it, and the process that borrows a database may keep sessions to it<br/>
+   /// from an earlier borrower.</summary>
+   internal override string ConnectionStringFor(string databaseName, WhereTheBorrowerRuns borrower, CommitDurability durability)
+   {
+      var connectionString = new NpgsqlConnectionStringBuilder(ConnectionStringWithTheMasterLoginTo(databaseName));
+      if(durability != CommitDurability.AsTheServerIs) connectionString.Options = $"{connectionString.Options} {SynchronousCommitOptionFor(durability)}".Trim();
+      return connectionString.ConnectionString;
+   }
+
+   static string SynchronousCommitOptionFor(CommitDurability durability) => durability switch
+   {
+      CommitDurability.Full    => "-c synchronous_commit=on",
+      CommitDurability.Delayed => "-c synchronous_commit=off",
+      _                        => throw new ArgumentOutOfRangeException(nameof(durability), durability, "Only a pool that asks for Full or Delayed has its sessions given a durability.")
+   };
+
+   ///<summary>As <c>synchronous_commit</c> is for the service's login, <see cref="CommitDurability.Delayed"/> when it is off: a pool chooses it<br/>
+   /// for its sessions (<see cref="ConnectionStringFor"/>). With <c>fsync</c> off, no commit waits for the disk, whatever a pool asks.</summary>
+   internal override async Task<ServerCommitDurability> CommitDurabilityAsync(CancellationToken cancellationToken)
+   {
+      var values = await ValuesSelectedOnMasterAsync("SELECT current_setting('fsync'), current_setting('synchronous_commit')", cancellationToken).caf();
+      var (fsync, synchronousCommit) = (values[0], values[1]);
+      var settings = $"fsync = {fsync}, synchronous_commit = {synchronousCommit}";
+      return fsync == "off"
+                ? new ServerCommitDurability(CommitDurability.Delayed, aPoolMayChoose: false, settings)
+                : new ServerCommitDurability(synchronousCommit == "off" ? CommitDurability.Delayed : CommitDurability.Full, aPoolMayChoose: true, settings);
+   }
+
+   ///<summary>A PostgreSQL database itself commits as the server is: the pool's sessions get its durability as they start<br/>
+   /// (<see cref="ConnectionStringFor"/>). So the statements set back what a borrower set on the database itself, for every login: its<br/>
+   /// <c>synchronous_commit</c>, and any other setting, which would reach the sessions of its next borrower.</summary>
+   protected override IReadOnlyList<string> StatementsSettingTheDatabaseToCommit(CommitDurability durability) => durability == CommitDurability.AsTheServerIs
+      ? [ResetEverySettingOfTheDatabase]
+      : throw new ArgumentOutOfRangeException(nameof(durability), durability, "A PostgreSQL database itself commits as the server is.");
+
+   const string ResetEverySettingOfTheDatabase = """
+                                                 DO $$
+                                                 DECLARE
+                                                    setting RECORD;
+                                                 BEGIN
+                                                    FOR setting IN (SELECT settings.setrole FROM pg_catalog.pg_db_role_setting settings
+                                                                    WHERE settings.setdatabase = (SELECT oid FROM pg_catalog.pg_database WHERE datname = current_database()))
+                                                    LOOP
+                                                       IF setting.setrole = 0 THEN
+                                                          EXECUTE format('ALTER DATABASE %I RESET ALL', current_database());
+                                                       ELSE
+                                                          EXECUTE format('ALTER ROLE %I IN DATABASE %I RESET ALL', (SELECT rolname FROM pg_catalog.pg_roles WHERE oid = setting.setrole), current_database());
+                                                       END IF;
+                                                    END LOOP;
+                                                 END; $$;
+                                                 """;
+
    protected override string ConnectionStringWithTheMasterLoginTo(string databaseName) =>
       new NpgsqlConnectionStringBuilder(MasterConnectionString) { Database = databaseName, MinPoolSize = 1, ConnectionIdleLifetime = 10 }.ConnectionString;
 
@@ -109,9 +164,10 @@ sealed class ServedPgSqlInstance : ServedSqlInstance
       else await ExecuteOnMasterAsync($"CREATE DATABASE {databaseName}", cancellationToken).caf();
    }
 
-   ///<summary>Drops every schema of the database and creates <c>public</c> anew: see <see cref="InTheDatabaseAsync"/>.</summary>
+   ///<summary>Drops every schema of the database and creates <c>public</c> anew, and sets back what a borrower set on the database: see<br/>
+   /// <see cref="InTheDatabaseAsync"/>.</summary>
    internal override Task ResetDatabaseAsync(string databaseName, CancellationToken cancellationToken) =>
-      InTheDatabaseAsync(databaseName, connection => ExecuteEachAsync(connection, [DropEverySchemaAndCreatePublicAnew], cancellationToken), cancellationToken);
+      InTheDatabaseAsync(databaseName, connection => ExecuteEachAsync(connection, [DropEverySchemaAndCreatePublicAnew, ResetEverySettingOfTheDatabase], cancellationToken), cancellationToken);
 
    const string DropEverySchemaAndCreatePublicAnew = """
                                                      DO $$

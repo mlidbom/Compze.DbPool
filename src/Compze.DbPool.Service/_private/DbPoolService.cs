@@ -9,9 +9,9 @@ using Compze.Threading.Tasks;
 
 namespace Compze.DbPool.Service._private;
 
-///<summary>The DbPool service, running: it owns the SQL instances its <see cref="DbPoolServiceConfiguration"/> names, one of each engine, and<br/>
-/// lends their databases to the DbPools of every machine that can reach it, at its <see cref="Address"/>, the one address a pool is<br/>
-/// configured with.</summary>
+///<summary>The DbPool service, running: it owns the SQL instances its <see cref="DbPoolServiceConfiguration"/> names, one of each engine, or<br/>
+/// of MySQL one for each way its servers commit, and lends their databases to the DbPools of every machine that can reach it, at its<br/>
+/// <see cref="Address"/>, the one address a pool is configured with.</summary>
 ///<remarks>It owns an instance by holding a lock there, on a connection of its own, so that no two services lend the same databases, on<br/>
 /// whatever addresses they reach the instance. It keeps the reservations in memory: a service that starts resets each database of its pool<br/>
 /// that it finds, and lends it again once empty, even one that a test still holds.</remarks>

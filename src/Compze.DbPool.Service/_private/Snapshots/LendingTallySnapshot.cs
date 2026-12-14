@@ -25,6 +25,10 @@ sealed class LendingTallySnapshot
    ///<summary>The databases set up with the tables their reservations asked for, on an empty database, for reservations that found none ready.</summary>
    public required int SetUpOnAnEmptyDatabase { get; init; }
 
+   ///<summary>The databases ready with the tables their reservations asked for, set to the commit durability those asked for, as none was<br/>
+   /// ready set so. Zero from a service of 0.34.0-alpha or earlier, which hasn't it.</summary>
+   public int SetToTheDurabilityAskedFor { get; init; }
+
    ///<summary>The databases created for reservations that found none ready.</summary>
    public required int Created { get; init; }
 
@@ -62,7 +66,7 @@ sealed class LendingTallySnapshot
    public required int TakenBackAsTheirConnectionsEnded { get; init; }
 
    ///<summary>The databases prepared for reservations that found none ready.</summary>
-   internal int Prepared => SetUpOnAnEmptyDatabase + Created + ResetFromOtherTables;
+   internal int Prepared => SetUpOnAnEmptyDatabase + SetToTheDurabilityAskedFor + Created + ResetFromOtherTables;
 
    ///<summary>The databases that came back from their reservations.</summary>
    internal int CameBack => EmptiedKeepingTheirTables + RefusedForChangedTables + ResetAsTheyHadNoTables;
@@ -73,7 +77,8 @@ sealed class LendingTallySnapshot
    ///<summary>What was counted, as the service's log tells it.</summary>
    public override string ToString() =>
       $"lent {LentReadyWithTheirTables} ready with the tables their pools declared, {LentReadyEmpty} ready empty, and prepared {Prepared} first " +
-      $"({SetUpOnAnEmptyDatabase} set up on an empty database, {Created} created, {ResetFromOtherTables} reset from other tables); distinct schemas lent: {DistinctSchemasLent}. " +
+      $"({SetUpOnAnEmptyDatabase} set up on an empty database, {SetToTheDurabilityAskedFor} set to the commit durability asked for, {Created} created, " +
+      $"{ResetFromOtherTables} reset from other tables); distinct schemas lent: {DistinctSchemasLent}. " +
       $"Of the {Lent} lent, {LentToAProcessKeepingConnectionsToThem} went to a process that kept connections to them; {WaitedForOneTheirProcessKept} waited for one their process kept, " +
       $"and {LentAnotherAfterTheWait} of those were lent another. " +
       $"Took back {CameBack}: {EmptiedKeepingTheirTables} emptied keeping their tables, {RefusedForChangedTables} refused for changed tables and reset, " +

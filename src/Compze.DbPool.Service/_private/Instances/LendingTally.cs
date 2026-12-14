@@ -12,7 +12,7 @@ sealed class LendingTally
    static readonly TimeSpan BetweenTellings = TimeSpan.FromMinutes(1);
 
    readonly HashSet<string> _schemasLent = [];
-   int _lentReadyWithTheirTables, _lentReadyEmpty, _setUpOnAnEmptyDatabase, _created, _resetFromOtherTables;
+   int _lentReadyWithTheirTables, _lentReadyEmpty, _setUpOnAnEmptyDatabase, _setToTheDurabilityAskedFor, _created, _resetFromOtherTables;
    int _lent, _lentToAProcessKeepingConnectionsToThem, _waitedForOneTheirProcessKept, _lentNoneTheirProcessKeptAfterTheWait;
    int _emptiedKeepingTheirTables, _refusedForChangedTables, _resetAsTheyHadNoTables, _reservationsThatEnded;
    int _mostPoolsOpen, _takenBackAsTheirConnectionsEnded;
@@ -47,6 +47,7 @@ sealed class LendingTally
    }
 
    internal void SetUpOnAnEmptyDatabase() => _setUpOnAnEmptyDatabase++;
+   internal void SetToTheDurabilityAskedFor() => _setToTheDurabilityAskedFor++;
    internal void Created() => _created++;
    internal void ResetFromOtherTables() => _resetFromOtherTables++;
    internal void EmptiedKeepingTheirTables() => _emptiedKeepingTheirTables++;
@@ -77,6 +78,7 @@ sealed class LendingTally
       LentReadyWithTheirTables = _lentReadyWithTheirTables,
       LentReadyEmpty = _lentReadyEmpty,
       SetUpOnAnEmptyDatabase = _setUpOnAnEmptyDatabase,
+      SetToTheDurabilityAskedFor = _setToTheDurabilityAskedFor,
       Created = _created,
       ResetFromOtherTables = _resetFromOtherTables,
       DistinctSchemasLent = _schemasLent.Count,
@@ -96,7 +98,7 @@ sealed class LendingTally
       _mostPoolsOpen = _takenBackAsTheirConnectionsEnded = 0;
       PoolsOpen(poolsOpenNow);
       _schemasLent.Clear();
-      _lentReadyWithTheirTables = _lentReadyEmpty = _setUpOnAnEmptyDatabase = _created = _resetFromOtherTables = 0;
+      _lentReadyWithTheirTables = _lentReadyEmpty = _setUpOnAnEmptyDatabase = _setToTheDurabilityAskedFor = _created = _resetFromOtherTables = 0;
       _lent = _lentToAProcessKeepingConnectionsToThem = _waitedForOneTheirProcessKept = _lentNoneTheirProcessKeptAfterTheWait = 0;
       _emptiedKeepingTheirTables = _refusedForChangedTables = _resetAsTheyHadNoTables = _reservationsThatEnded = 0;
       _since = now;

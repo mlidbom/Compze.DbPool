@@ -221,7 +221,7 @@ sealed partial class OwnedSqlInstance
          else ownership.Add(_pool);
          instance.TakeThePoolBackOnceItsConnectionEnds(_pool.Id, _pool.HeldOpenBy);
          instance._lendingTally.PoolsOpen(ownership.Pools);
-         return Answered(PoolOpened.Opened());
+         return Answered(PoolOpened.Opened(_pool.Durability));
       }
 
       protected override PoolOpened RefusalSaying(string why) => PoolOpened.Refused(why);
@@ -229,18 +229,23 @@ sealed partial class OwnedSqlInstance
       public override string ToString() => $"the opening of the pool {_pool.Id}";
    }
 
-   ///<summary>A pool's request for a database for a reservation name, set up with <see cref="Schema"/>: the database already reserved for the pool<br/>
-   /// under the name, else a ready one set up with the schema that its process keeps connections to, else, after a short wait for one of those<br/>
-   /// on its way back to ready, any ready one set up with the schema, else one the service prepares for it, else it waits for one.</summary>
+   ///<summary>A pool's request for a database for a reservation name, set up with <see cref="Schema"/>, and itself set to commit with<br/>
+   /// <see cref="DatabaseDurability"/>: the database already reserved for the pool under the name, else a ready one set up so that its process<br/>
+   /// keeps connections to, else, after a short wait for one of those on its way back to ready with the schema, any ready one set up so, else<br/>
+   /// one the service prepares for it, else it waits for one.</summary>
    sealed class ReserveRequest : Request<DatabaseReserved>
    {
       readonly Guid _poolId;
+      readonly CommitDurability _poolsDurability;
       readonly string _reservationName;
       WaitForADatabaseItsProcessKeeps _waitForADatabaseItsProcessKeeps = WaitForADatabaseItsProcessKeeps.NotBegun;
 
-      internal ReserveRequest(Guid poolId, string reservationName, Schema schema, IReadOnlySet<string> databasesItsProcessKeepsConnectionsTo, DateTime deadline) : base(deadline)
+      internal ReserveRequest(Guid poolId, CommitDurability poolsDurability, CommitDurability databaseDurability, string reservationName, Schema schema,
+                              IReadOnlySet<string> databasesItsProcessKeepsConnectionsTo, DateTime deadline) : base(deadline)
       {
          _poolId = poolId;
+         _poolsDurability = poolsDurability;
+         DatabaseDurability = databaseDurability;
          _reservationName = reservationName;
          Schema = schema;
          DatabasesItsProcessKeepsConnectionsTo = databasesItsProcessKeepsConnectionsTo;
@@ -248,6 +253,10 @@ sealed partial class OwnedSqlInstance
 
       ///<summary>The tables the pool asks for in the database.</summary>
       internal Schema Schema { get; }
+
+      ///<summary>The commit durability the database itself must be set to for the pool: see<br/>
+      /// <see cref="Engines.ServedSqlInstance.DurabilityOfADatabaseFor"/>.</summary>
+      internal CommitDurability DatabaseDurability { get; }
 
       ///<summary>The names of the databases whose idle connections the pool's process keeps: none from a client of 0.23.0-alpha and earlier.</summary>
       internal IReadOnlySet<string> DatabasesItsProcessKeepsConnectionsTo { get; }
@@ -258,10 +267,11 @@ sealed partial class OwnedSqlInstance
       internal override bool TryServe(OwnedSqlInstance instance, Ownership ownership)
       {
          if(ownership.PoolWithId(_poolId) is not {} pool) return Answered(DatabaseReserved.Refused($"No pool with the id {_poolId} is open: it was returned, the connection that held it open ended, or this service never opened it."));
+         if(pool.Durability != _poolsDurability) return Answered(DatabaseReserved.Refused($"The pool {_poolId} was opened committing {pool.Durability}, and its reservation '{_reservationName}' asks for {_poolsDurability}: a pool's requests name the durability it was opened with."));
          if(ownership.DatabaseReservedFor(_poolId, _reservationName) is {} reserved) return Answered(instance.Lent(reserved, pool));
-         if(ownership.ReadyDatabaseSetUpWith(Schema, DatabasesItsProcessKeepsConnectionsTo) is {} readyAndKept) return TryReserveReady(instance, readyAndKept, ownership);
+         if(ownership.ReadyDatabaseSetUpAsAskedFor(Schema, DatabaseDurability, DatabasesItsProcessKeepsConnectionsTo) is {} readyAndKept) return TryReserveReady(instance, readyAndKept, ownership);
          if(WaitsForADatabaseItsProcessKeeps(instance, ownership)) return false;
-         if(ownership.ReadyDatabaseSetUpWith(Schema) is {} ready) return TryReserveReady(instance, ready, ownership);
+         if(ownership.ReadyDatabaseSetUpAsAskedFor(Schema, DatabaseDurability) is {} ready) return TryReserveReady(instance, ready, ownership);
          if(!IsPreparingADatabase) IsPreparingADatabase = instance.TryToStartPreparingADatabaseFor(this, ownership);
          return false;
       }
@@ -294,11 +304,12 @@ sealed partial class OwnedSqlInstance
          return lent;
       }
 
-      ///<summary>Reserves <paramref name="database"/>, ready with the request's <see cref="Schema"/>, for the pool, unless the pool was returned<br/>
-      /// meanwhile.</summary>
+      ///<summary>Reserves <paramref name="database"/>, ready with the request's <see cref="Schema"/> and <see cref="DatabaseDurability"/>, for the<br/>
+      /// pool, unless the pool was returned meanwhile.</summary>
       internal bool TryReserve(OwnedSqlInstance instance, PoolDatabase database, Ownership ownership)
       {
-         if(!database.SetUp.Schema.IsTheSameAs(Schema)) throw new InvalidOperationException($"{database} is set up with {database.SetUp.Schema}, not the {Schema} it is reserved with.");
+         if(!database.SetUp.IsAsAskedFor(Schema, DatabaseDurability))
+            throw new InvalidOperationException($"{database} is set up with {database.SetUp}, not the {new DatabaseSetUp(Schema, DatabaseDurability, catalogAfterwards: null)} it is reserved with.");
          if(ownership.PoolWithId(_poolId) is not {} pool) return false;
          var reserved = database.ReservedFor(pool, _reservationName, DateTime.UtcNow);
          ownership.Update(reserved);
@@ -341,7 +352,9 @@ sealed partial class OwnedSqlInstance
       {
          if(ownership.PoolWithId(_poolId) is not {} pool) return Answered(DatabaseReserved.Refused($"No pool with the id {_poolId} is open: it was returned, the connection that held it open ended, or this service never opened it."));
          if(ownership.DatabaseReservedFor(_sharingPoolId, _reservationName) is not {} shared)
-            return Answered(DatabaseReserved.Refused($"The pool {_sharingPoolId} holds no database reserved for '{_reservationName}' that it shares: it returned it, its process ended, or it reserved it at another DbPool service."));
+            return Answered(DatabaseReserved.Refused($"The pool {_sharingPoolId} holds no database reserved for '{_reservationName}' that it shares on {instance.Description}: it returned it, its process ended, it reserved it at another DbPool service, or on another instance of this one, as when the pool that joins asks for another commit durability."));
+         if(ownership.ThePoolWithId(_sharingPoolId).Durability is var sharersDurability && sharersDurability != pool.Durability)
+            return Answered(DatabaseReserved.Refused($"The pool {_sharingPoolId} shares the reservation '{_reservationName}', whose database commits {sharersDurability}, and the pool {_poolId} that joins it asks for {pool.Durability}: a pool that joins a reservation asks for the commit durability of the pool that shares it."));
          pool.Join(shared);
          return Answered(instance.Lent(shared, pool));
       }
@@ -415,6 +428,6 @@ sealed partial class OwnedSqlInstance
    }
 
    ///<summary>The answer that lends <paramref name="database"/> to <paramref name="pool"/>: the database's name, and the connection string the<br/>
-   /// pool's users connect with, as where its process runs decides.</summary>
-   DatabaseReserved Lent(PoolDatabase database, Pool pool) => DatabaseReserved.Reserved(database.Name, _instance.ConnectionStringFor(database.Name, pool.ItsProcessRuns));
+   /// pool's users connect with, as where its process runs, and the commit durability it asked for, decide.</summary>
+   DatabaseReserved Lent(PoolDatabase database, Pool pool) => DatabaseReserved.Reserved(database.Name, _instance.ConnectionStringFor(database.Name, pool.ItsProcessRuns, pool.Durability));
 }

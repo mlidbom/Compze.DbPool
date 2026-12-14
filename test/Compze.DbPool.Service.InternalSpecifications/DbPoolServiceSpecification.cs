@@ -15,8 +15,8 @@ namespace Compze.DbPool.Service.InternalSpecifications;
 /// The specifications of a run go one at a time, so none of this run's is between two services of its own meanwhile.</remarks>
 public abstract class DbPoolServiceSpecification : UniversalTestBase
 {
-   ///<summary>The engines whose instance this run has dropped the pools of killed runs on.</summary>
-   static readonly IThreadShared<HashSet<SqlLayer>> PoolsOfKilledRunsDroppedOn = IThreadShared.New(new HashSet<SqlLayer>());
+   ///<summary>The master connection strings of the instances this run has dropped the pools of killed runs on.</summary>
+   static readonly IThreadShared<HashSet<string>> PoolsOfKilledRunsDroppedOn = IThreadShared.New(new HashSet<string>());
 
    readonly List<IDbPool> _pools = [];
    readonly List<PoolOfAnOlderClient> _poolsOfOlderClients = [];
@@ -26,6 +26,14 @@ public abstract class DbPoolServiceSpecification : UniversalTestBase
    int _port;
 
    protected TheSqlInstance Instance { get; } = TheSqlInstance.OfTheEngineTheSpecificationRunsOn();
+
+   ///<summary>On MySQL, whether the specification's service owns <see cref="TheSqlInstance.TheSecondMySqlServer"/> too, after the first: not<br/>
+   /// unless the specification needs it, for a pool that asks for the commit durability the first lacks.</summary>
+   protected virtual bool OwnsTheSecondMySqlServer => false;
+
+   ///<summary>The second MySQL server, when the specification's service owns it: see <see cref="OwnsTheSecondMySqlServer"/>. Else null.</summary>
+   protected TheSqlInstance? SecondMySqlServer => _secondMySqlServer ??= OwnsTheSecondMySqlServer && Instance.Layer == SqlLayer.MySql ? TheSqlInstance.TheSecondMySqlServer() : null;
+   TheSqlInstance? _secondMySqlServer;
 
    ///<summary>A pool name of the specification's own, short enough that PostgreSQL keeps the whole name of the service's ownership connection,<br/>
    /// which it cuts at 63 characters: the lock's name, the machine's and the process id.</summary>
@@ -60,7 +68,8 @@ public abstract class DbPoolServiceSpecification : UniversalTestBase
 
    protected override async Task InitializeAsyncInternal()
    {
-      if(PoolsOfKilledRunsDroppedOn.Locked(it => it.Add(Instance.Layer))) await Instance.DropThePoolsOfKilledRunsAsync();
+      foreach(var instance in InstancesOfTheService)
+         if(PoolsOfKilledRunsDroppedOn.Locked(it => it.Add(instance.MasterConnectionString))) await instance.DropThePoolsOfKilledRunsAsync();
       await StartTheServiceAsync();
    }
 
@@ -68,7 +77,7 @@ public abstract class DbPoolServiceSpecification : UniversalTestBase
    protected async Task StartTheServiceAsync()
    {
       _service = await DbPoolService.StartAsync(Instance.ConfigurationOwningOnlyThis(BuiltInSettings, _port, MaximumNumberOfDatabases, HowLongAPoolWaits, WebPagePort,
-                                                                                    MicrosoftSqlWindowsAuthenticationOnThisMachine, MicrosoftSqlDatabaseFolder));
+                                                                                    MicrosoftSqlWindowsAuthenticationOnThisMachine, MicrosoftSqlDatabaseFolder, SecondMySqlServer));
       _port = _service.Address.Port;
       PointThePoolsAt(_service.Address);
    }
@@ -109,11 +118,11 @@ public abstract class DbPoolServiceSpecification : UniversalTestBase
    ///<summary>Points the pools of this process at the service at <paramref name="serviceAddress"/>.</summary>
    protected static void PointThePoolsAt(IPEndPoint serviceAddress) => TheProjectsDbPoolServiceSetting.PointThePoolsAt(serviceAddress.ToString());
 
-   ///<summary>A pool whose reservations last <paramref name="reservationLength"/>, two minutes when not given, and which reserves where<br/>
-   /// <see cref="PointThePoolsAt"/> pointed the pools.</summary>
-   protected IDbPool NewPool(TimeSpan? reservationLength = null)
+   ///<summary>A pool whose reservations last <paramref name="reservationLength"/>, two minutes when not given, whose databases commit with<br/>
+   /// <paramref name="durability"/>, and which reserves where <see cref="PointThePoolsAt"/> pointed the pools.</summary>
+   protected IDbPool NewPool(TimeSpan? reservationLength = null, CommitDurability durability = CommitDurability.AsTheServerIs)
    {
-      var pool = Instance.NewPool(reservationLength ?? TimeSpan.FromMinutes(2));
+      var pool = Instance.NewPool(reservationLength ?? TimeSpan.FromMinutes(2), durability);
       _pools.Add(pool);
       return pool;
    }
@@ -176,6 +185,9 @@ public abstract class DbPoolServiceSpecification : UniversalTestBase
       foreach(var other in _otherServices) await other.DisposeAsync();
       if(_service != null) await _service.DisposeAsync();
       TheProjectsDbPoolServiceSetting.PutBack();
-      await Instance.DropEverythingOfThePoolAsync(PoolName);
+      foreach(var instance in InstancesOfTheService) await instance.DropEverythingOfThePoolAsync(PoolName);
    }
+
+   ///<summary>The instances the specification's service owns: the engine's, and the second MySQL server, if it owns that.</summary>
+   IReadOnlyList<TheSqlInstance> InstancesOfTheService => SecondMySqlServer is {} second ? [Instance, second] : [Instance];
 }

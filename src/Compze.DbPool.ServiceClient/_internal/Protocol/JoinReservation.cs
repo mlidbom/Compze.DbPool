@@ -10,7 +10,8 @@ namespace Compze.DbPool.ServiceClient._internal.Protocol;
 sealed class JoinReservation : RequestAnsweredWith<DatabaseReserved>
 {
    [JsonConstructor]
-   internal JoinReservation(SqlEngine engine, Guid poolId, Guid sharingPoolId, string reservationName) : base(engine, poolId)
+   internal JoinReservation(SqlEngine engine, Guid poolId, Guid sharingPoolId, string reservationName, CommitDurability durability = CommitDurability.AsTheServerIs)
+      : base(engine, poolId, durability)
    {
       SharingPoolId = sharingPoolId;
       ReservationName = reservationName;

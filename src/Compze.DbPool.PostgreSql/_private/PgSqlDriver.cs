@@ -1,6 +1,8 @@
+using System.Data.Common;
 using System.Globalization;
 using System.Transactions;
 using Compze.DbPool.ServiceClient._internal;
+using Compze.DbPool._internal;
 using Compze.DbPool._internal.Connections;
 using Compze.Threading.Tasks;
 using Npgsql;
@@ -25,6 +27,16 @@ sealed class PgSqlDriver : Driver<NpgsqlConnection>
    protected override IReadOnlyList<string> KeywordsThePoolDecides { get; } = ["Host", "Port", "Database", "Username", "Password", "Passfile", "Integrated Security", "Persist Security Info", "No Reset On Close"];
 
    protected override NpgsqlConnectionStringBuilder BuilderOf(string connectionString) => new(connectionString);
+
+   ///<summary>Options a consumer sets come after those the service lent, rather than in their place: those give each session the commit<br/>
+   /// durability the pool asked for (<see cref="CommitDurability"/>).</summary>
+   protected override void Apply(ConnectionSettings settings, DbConnectionStringBuilder lent)
+   {
+      var builder = (NpgsqlConnectionStringBuilder)lent;
+      var lentOptions = builder.Options;
+      settings.ApplyTo(builder);
+      if(!string.IsNullOrEmpty(lentOptions) && builder.Options != lentOptions) builder.Options = $"{lentOptions} {builder.Options}";
+   }
 
    internal override NpgsqlConnection NewConnection(string connectionString) => new(connectionString);
 

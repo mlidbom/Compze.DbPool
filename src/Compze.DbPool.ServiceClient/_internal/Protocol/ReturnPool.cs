@@ -8,5 +8,5 @@ namespace Compze.DbPool.ServiceClient._internal.Protocol;
 sealed class ReturnPool : RequestAnsweredWith<PoolReturned>
 {
    [JsonConstructor]
-   internal ReturnPool(SqlEngine engine, Guid poolId) : base(engine, poolId) {}
+   internal ReturnPool(SqlEngine engine, Guid poolId, CommitDurability durability = CommitDurability.AsTheServerIs) : base(engine, poolId, durability) {}
 }

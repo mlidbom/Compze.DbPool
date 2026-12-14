@@ -7,5 +7,5 @@ namespace Compze.DbPool.ServiceClient._private;
 /// <see cref="DbPoolServiceClient.Exchange{TAnswer}"/> reads the answer as.</summary>
 abstract class RequestAnsweredWith<TAnswer> : RequestOfAPool where TAnswer : AnswerOfTheDbPoolService
 {
-   protected RequestAnsweredWith(SqlEngine engine, Guid poolId) : base(engine, poolId) {}
+   protected RequestAnsweredWith(SqlEngine engine, Guid poolId, CommitDurability durability) : base(engine, poolId, durability) {}
 }

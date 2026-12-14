@@ -80,6 +80,22 @@ sealed class ServedMySqlInstance : ServedSqlInstanceWhoseSessionsSwitchDatabases
    static string LocksOfTheDatabase(string databaseName) =>
       $"threads.TYPE = 'FOREGROUND' AND (locks.OBJECT_SCHEMA = '{databaseName}' OR (locks.OBJECT_TYPE = 'USER LEVEL LOCK' AND threads.PROCESSLIST_DB = '{databaseName}'))";
 
+   ///<summary>As InnoDB is set up for every database of the server: <see cref="CommitDurability.Full"/> when it writes each commit's log to<br/>
+   /// disk (<c>innodb_flush_log_at_trx_commit = 1</c>), and syncs its binary log at each commit too, if it keeps one (<c>sync_binlog = 1</c>),<br/>
+   /// as MySQL's defaults have it; else <see cref="CommitDurability.Delayed"/>. MySQL refuses either setting for a session, so a pool can't<br/>
+   /// choose: a service lends a pool that asks for the other durability from a second MySQL server, set up the other way.</summary>
+   internal override async Task<ServerCommitDurability> CommitDurabilityAsync(CancellationToken cancellationToken)
+   {
+      var values = await ValuesSelectedOnMasterAsync("SELECT @@GLOBAL.innodb_flush_log_at_trx_commit, @@GLOBAL.sync_binlog, @@GLOBAL.log_bin", cancellationToken).caf();
+      var (flushLogAtCommit, syncBinlog, keepsABinaryLog) = (values[0], values[1], values[2] == "1");
+      var waitsForTheDisk = flushLogAtCommit == "1" && (!keepsABinaryLog || syncBinlog == "1");
+      return new ServerCommitDurability(waitsForTheDisk ? CommitDurability.Full : CommitDurability.Delayed, aPoolMayChoose: false,
+                                        $"innodb_flush_log_at_trx_commit = {flushLogAtCommit}, sync_binlog = {syncBinlog}, log_bin = {(keepsABinaryLog ? "ON" : "OFF")}");
+   }
+
+   ///<summary>None: the server sets it for every database, and a borrower can set none for one.</summary>
+   protected override IReadOnlyList<string> StatementsSettingTheDatabaseToCommit(CommitDurability durability) => [];
+
    protected override string ConnectionStringWithTheMasterLoginTo(string databaseName) =>
       new MySqlConnectionStringBuilder(MasterConnectionString) { Database = databaseName, MinimumPoolSize = 1, ConnectionLifeTime = 10 }.ConnectionString;
 

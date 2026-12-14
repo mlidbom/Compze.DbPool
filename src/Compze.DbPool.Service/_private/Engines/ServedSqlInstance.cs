@@ -19,13 +19,16 @@ abstract class ServedSqlInstance
 
    protected ServedSqlInstance(string masterConnectionString) => MasterConnectionString = masterConnectionString;
 
-   ///<summary>Each SQL instance <paramref name="configuration"/> names, at most one of each <see cref="SqlEngine"/>.</summary>
+   ///<summary>Each SQL instance <paramref name="configuration"/> names, in the order of <see cref="SqlEngine"/>, and of the configuration within<br/>
+   /// an engine: one PostgreSQL and one SQL Server instance at most, and any number of MySQL instances.</summary>
    internal static IReadOnlyList<ServedSqlInstance> EachConfiguredIn(DbPoolServiceConfiguration configuration)
    {
       var served = new List<ServedSqlInstance>();
       if(configuration.PostgreSql is {} postgreSql) served.Add(new ServedPgSqlInstance(postgreSql, configuration.HowLongTheServiceKeepsAnIdleSessionInADatabase));
-      if(configuration.MySql is {} mySql) served.Add(new ServedMySqlInstance(mySql));
+      served.AddRange(configuration.MySql.Select(mySql => new ServedMySqlInstance(mySql)));
       if(configuration.MicrosoftSql is {} microsoftSql) served.Add(new ServedMsSqlInstance(microsoftSql, configuration.MicrosoftSqlWindowsAuthenticationOnThisMachine, configuration.MicrosoftSqlDatabaseFolder));
+      if(served.GroupBy(it => it.Description).FirstOrDefault(it => it.Count() > 1) is {} namedTwice)
+         throw new ArgumentException($"The configuration names {namedTwice.Key} more than once: a service owns each SQL instance once.", nameof(configuration));
       return served;
    }
 
@@ -85,17 +88,38 @@ abstract class ServedSqlInstance
    /// did and 0 when another session holds it.</summary>
    protected abstract string SqlThatTriesToTakeTheLock(string lockName);
 
-   ///<summary>The connection string the users of a pool whose process runs <paramref name="borrower"/> connect to <paramref name="databaseName"/><br/>
-   /// with: by default, with the master connection string's login, wherever the process runs.</summary>
-   internal virtual string ConnectionStringFor(string databaseName, WhereTheBorrowerRuns borrower) => ConnectionStringWithTheMasterLoginTo(databaseName);
+   ///<summary>The connection string the users of a pool whose process runs <paramref name="borrower"/>, and whose databases commit with<br/>
+   /// <paramref name="durability"/>, connect to <paramref name="databaseName"/> with: by default, with the master connection string's login,<br/>
+   /// wherever the process runs, whatever the durability, which the database itself, or the server, decides.</summary>
+   internal virtual string ConnectionStringFor(string databaseName, WhereTheBorrowerRuns borrower, CommitDurability durability) => ConnectionStringWithTheMasterLoginTo(databaseName);
 
    ///<summary>The connection string to <paramref name="databaseName"/> with the master connection string's login.</summary>
    protected abstract string ConnectionStringWithTheMasterLoginTo(string databaseName);
 
+   ///<summary>How the instance's commits wait for the disk, as its server is set up now: see <see cref="ServerCommitDurability"/>.</summary>
+   internal abstract Task<ServerCommitDurability> CommitDurabilityAsync(CancellationToken cancellationToken);
+
+   ///<summary>The commit durability a database of the instance must itself be set to for a pool whose databases commit with<br/>
+   /// <paramref name="poolsDurability"/>: by default, as the server is, where the pool's commits get their durability otherwise, as from the<br/>
+   /// connection string a PostgreSQL pool is lent, or from the server of a MySQL database. A SQL Server database keeps one of its own.</summary>
+   internal virtual CommitDurability DurabilityOfADatabaseFor(CommitDurability poolsDurability) => CommitDurability.AsTheServerIs;
+
+   ///<summary>Sets the database <paramref name="databaseName"/> to commit with <paramref name="durability"/>, one that<br/>
+   /// <see cref="DurabilityOfADatabaseFor"/> gives.</summary>
+   internal Task SetTheCommitDurabilityAsync(string databaseName, CommitDurability durability, CancellationToken cancellationToken) =>
+      StatementsSettingTheDatabaseToCommit(durability) is { Count: > 0 } statements
+         ? InTheDatabaseAsync(databaseName, connection => ExecuteEachAsync(connection, statements, cancellationToken), cancellationToken)
+         : Task.CompletedTask;
+
+   ///<summary>The statements that set the database they run in to commit with <paramref name="durability"/>, one that<br/>
+   /// <see cref="DurabilityOfADatabaseFor"/> gives, and change nothing in one set so already: so that a returned database commits as it was<br/>
+   /// set up to, whatever its borrower set it to. None where a borrower can set no durability on a database.</summary>
+   protected abstract IReadOnlyList<string> StatementsSettingTheDatabaseToCommit(CommitDurability durability);
+
    ///<summary>Creates the database, or empties it if it exists.</summary>
    internal abstract Task CreateEmptyDatabaseAsync(string databaseName, CancellationToken cancellationToken);
 
-   ///<summary>Empties the database.</summary>
+   ///<summary>Empties the database, and sets it to commit as the server is: see <see cref="StatementsSettingTheDatabaseToCommit"/>.</summary>
    internal abstract Task ResetDatabaseAsync(string databaseName, CancellationToken cancellationToken);
 
    ///<summary>Creates the tables of a pool's schema in the empty database <paramref name="databaseName"/>: runs <paramref name="statements"/>, each<br/>
@@ -115,13 +139,15 @@ abstract class ServedSqlInstance
    }
 
    ///<summary>Deletes every row of the database <paramref name="databaseName"/>, and restarts what numbers the rows where the engine does so<br/>
-   /// cheaply, keeping its tables: far less work for the server than dropping and creating them.</summary>
-   internal Task EmptyAsync(string databaseName, CancellationToken cancellationToken) =>
+   /// cheaply, keeping its tables: far less work for the server than dropping and creating them. Sets it back to commit with<br/>
+   /// <paramref name="durability"/>, the one it was set up with.</summary>
+   internal Task EmptyAsync(string databaseName, CommitDurability durability, CancellationToken cancellationToken) =>
       InTheDatabaseAsync(databaseName, async connection =>
       {
          var tables = await LinesSelectedAsync(connection, SelectTheTables, cancellationToken).caf();
          var references = await ReferencesSelectedAsync(connection, cancellationToken).caf();
-         await ExecuteEachAsync(connection, [..StatementsDeletingEveryRowOf(TablesReferencingOthersFirst(tables, references)), ..StatementsRestartingTheRowNumbers], cancellationToken).caf();
+         await ExecuteEachAsync(connection, [..StatementsDeletingEveryRowOf(TablesReferencingOthersFirst(tables, references)), ..StatementsRestartingTheRowNumbers,
+                                             ..StatementsSettingTheDatabaseToCommit(durability)], cancellationToken).caf();
       }, cancellationToken);
 
    ///<summary>Runs <paramref name="work"/> on an open connection whose current database is <paramref name="databaseName"/>, which no other work<br/>
@@ -279,6 +305,20 @@ abstract class ServedSqlInstance
       {
          using var command = CommandOn(connection, statement);
          await command.ExecuteNonQueryAsync(cancellationToken).caf();
+      }
+   }
+
+   ///<summary>Runs <paramref name="sql"/> on the master database, and returns the values of the one row it selects, as text.</summary>
+   protected async Task<IReadOnlyList<string>> ValuesSelectedOnMasterAsync(string sql, CancellationToken cancellationToken)
+   {
+      var connection = NewConnectionToTheMasterDatabase();
+      await using(connection.caf())
+      {
+         await connection.OpenReportingCancellationAsSuchAsync(cancellationToken).caf();
+         using var command = CommandOn(connection, sql);
+         using var reader = await command.ExecuteReaderAsync(cancellationToken).caf();
+         if(!await reader.ReadAsync(cancellationToken).caf()) throw new InvalidOperationException($"{Description} selected no row for: {sql}");
+         return [..Enumerable.Range(0, reader.FieldCount).Select(column => Convert.ToString(reader.GetValue(column), CultureInfo.InvariantCulture) ?? "")];
       }
    }
 

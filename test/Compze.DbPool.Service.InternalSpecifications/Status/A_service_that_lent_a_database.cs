@@ -1,6 +1,7 @@
 using System.Data.Common;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using Compze.DbPool.Service._private.Engines;
 using Compze.DbPool.ServiceClient._internal.Protocol;
 using Compze.DbPool.Tests.Infrastructure.XUnit;
 using Compze.Must;
@@ -30,11 +31,13 @@ public partial class A_service_that_lent_a_database : DbPoolServiceSpecification
    public class whose_status_command_is_run : A_service_that_lent_a_database
    {
       CommandOfTheServicesProgram _status = null!;
+      ServerCommitDurability _howTheInstanceCommits = null!;
 
       protected override async Task InitializeAsyncInternal()
       {
          await base.InitializeAsyncInternal();
          _status = await CommandOfTheServicesProgram.RunAsync(PoolName, "status", "--service", ServiceAddress.ToString());
+         _howTheInstanceCommits = await Instance.Served().CommitDurabilityAsync(CancellationToken.None);
       }
 
       string LineOfTheDatabaseLent => _status.LinesPrinted.Single(it => it.Contains(_lent, StringComparison.Ordinal));
@@ -48,6 +51,16 @@ public partial class A_service_that_lent_a_database : DbPoolServiceSpecification
                               .Contain($" {Holder.Id} ")
                               .Contain($" {Holder.MachineName} ")
                               .Satisfy(it => ATime().IsMatch(it));
+
+      [PCT] public void the_line_of_the_database_says_that_it_commits_as_the_server_is_as_its_pool_asked_for_none() =>
+         LineOfTheDatabaseLent.Must().Contain(" as the server is ");
+
+      [PCT] public void a_line_of_the_instance_says_how_its_commits_wait_for_the_disk() =>
+         _status.LinesPrinted.Must().Satisfy(lines => lines.Any(it => it.Contains(Instance.Served().Description, StringComparison.Ordinal)
+                                                                    && it.Contains(_howTheInstanceCommits.Briefly, StringComparison.Ordinal)));
+
+      [PCT] public void a_note_tells_the_settings_of_the_instance_that_decide_it() =>
+         _status.LinesPrinted.Must().Satisfy(lines => lines.Any(it => it.Contains($"{Instance.Served().Description} {_howTheInstanceCommits}", StringComparison.Ordinal)));
    }
 
    ///<summary><c>status --json</c>: the service's snapshot as JSON, which a program reads by the names of the snapshot's properties.</summary>
@@ -72,6 +85,9 @@ public partial class A_service_that_lent_a_database : DbPoolServiceSpecification
       [PCT] public void the_instance_names_its_engine_and_the_address_the_service_reaches_it_at() =>
          new { Engine = (string)TheInstance["Engine"]!, Address = (string)TheInstance["Address"]! }
             .Must().Be(new { Engine = Instance.Served().Engine.ToString(), Instance.Served().Address });
+
+      [PCT] public async Task the_instance_tells_how_its_commits_wait_for_the_disk_as_its_server_is_set_up() =>
+         Enum.Parse<CommitDurability>((string)TheInstance["ServerCommitDurability"]!["AsTheServerIs"]!).Must().Be(await Instance.CommitDurabilityAsTheServerIsAsync());
 
       [PCT] public void the_reservation_of_the_database_lent_names_its_name_and_the_holding_process_its_id_and_machine() =>
          new

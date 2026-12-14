@@ -15,7 +15,8 @@ sealed class ReserveDatabase : RequestAnsweredWith<DatabaseReserved>
    /// 0.23.0-alpha and earlier skips the property, as it does any property its request hasn't.</remarks>
    [JsonConstructor]
    internal ReserveDatabase(SqlEngine engine, Guid poolId, string reservationName, IReadOnlyList<string> schemaStatements,
-                            IReadOnlyList<string>? databasesItsProcessKeepsConnectionsTo = null) : base(engine, poolId)
+                            IReadOnlyList<string>? databasesItsProcessKeepsConnectionsTo = null, CommitDurability durability = CommitDurability.AsTheServerIs)
+      : base(engine, poolId, durability)
    {
       ReservationName = reservationName;
       SchemaStatements = schemaStatements;

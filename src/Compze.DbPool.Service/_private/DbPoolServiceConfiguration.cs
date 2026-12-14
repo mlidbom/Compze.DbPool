@@ -72,8 +72,11 @@ sealed partial class DbPoolServiceConfiguration
    /// databases, to the <c>postgres</c> database. The pools connect to their databases with it too, so its host must be one they can reach.</summary>
    internal string? PostgreSql { get; init; }
 
-   ///<summary>The master connection string of the MySQL instance the service owns, or null for none: see <see cref="PostgreSql"/>.</summary>
-   internal string? MySql { get; init; }
+   ///<summary>The master connection strings of the MySQL instances the service owns, none unless configured: see <see cref="PostgreSql"/>. A<br/>
+   /// MySQL server sets how its commits wait for the disk for every database on it, so a service lends the pools that ask for the other<br/>
+   /// <see cref="CommitDurability"/> from a second MySQL server, set up the other way. The first lends the pools that ask for none.</summary>
+   ///<remarks>In the configuration file, one connection string, or a list of them.</remarks>
+   internal IReadOnlyList<string> MySql { get; init; } = [];
 
    ///<summary>The master connection string of the SQL Server instance the service owns, or null for none: see <see cref="PostgreSql"/>.</summary>
    internal string? MicrosoftSql { get; init; }
@@ -125,7 +128,8 @@ sealed partial class DbPoolServiceConfiguration
                 HowLongAReservationWaitsForADatabaseItsProcessKeeps = builtInSettings.HowLongAReservationWaitsForADatabaseItsProcessKeeps,
                 HowLongTheServiceKeepsAnIdleSessionInADatabase = builtInSettings.HowLongTheServiceKeepsAnIdleSessionInADatabase,
                 PostgreSql = read.PostgreSql,
-                MySql = read.MySql,
+                //review-naming: MySql as a list of connection strings, in the configuration file, chosen by Claude, 2026-12-14.
+                MySql = ConnectionStringsIn(read.MySql, nameof(MySql), file),
                 MicrosoftSql = read.MicrosoftSql,
                 //review-naming: MicrosoftSqlWindowsAuthenticationOnThisMachine, the configuration file's property, chosen by Claude, 2026-12-08.
                 MicrosoftSqlWindowsAuthenticationOnThisMachine = read.MicrosoftSqlWindowsAuthenticationOnThisMachine ?? false,
@@ -136,6 +140,18 @@ sealed partial class DbPoolServiceConfiguration
                 WebPagePort = read.WebPagePort
              }.AssertValid();
    }
+
+   ///<summary>The connection strings that <paramref name="property"/>, the property <paramref name="named"/> of the configuration file<br/>
+   /// <paramref name="file"/>, holds: one, or a list of them.</summary>
+   static IReadOnlyList<string> ConnectionStringsIn(JsonElement? property, string named, FileInfo file) => property switch
+   {
+      null or { ValueKind: JsonValueKind.Null }                       => [],
+      { ValueKind: JsonValueKind.String } one                         => [one.GetString()!],
+      { ValueKind: JsonValueKind.Array } several when AllText(several) => [..several.EnumerateArray().Select(it => it.GetString()!)],
+      _ => throw new InvalidOperationException($"{file.FullName} names its {named} instances as neither a connection string nor a list of them.")
+   };
+
+   static bool AllText(JsonElement array) => array.EnumerateArray().All(it => it.ValueKind == JsonValueKind.String);
 
    ///<summary>Property names in any case, and comments, which the file the service writes to be filled in has. A property the file doesn't<br/>
    /// know, such as the <c>PoolName</c> and <c>RegistryServerPort</c> that earlier versions read, is refused: it would otherwise be ignored<br/>
@@ -172,6 +188,7 @@ sealed partial class DbPoolServiceConfiguration
          throw new ArgumentException($"The service keeps an idle session in a database for whole seconds, at least one, not {HowLongTheServiceKeepsAnIdleSessionInADatabase.TotalSeconds}: the driver closes an idle session by the second.");
       if(Port is < 0 or > 65535) throw new ArgumentException($"{nameof(Port)} is {Port}: a port is from 0 to 65535, 0 for one the system chooses.");
       if(WebPagePort is < 0 or > 65535) throw new ArgumentException($"{nameof(WebPagePort)} is {WebPagePort}: a port is from 0 to 65535, 0 for one the system chooses.");
+      if(MySql.Any(string.IsNullOrWhiteSpace)) throw new ArgumentException($"{nameof(MySql)} names an instance with no connection string.");
       if(MicrosoftSqlWindowsAuthenticationOnThisMachine && MicrosoftSql == null)
          throw new ArgumentException($"{nameof(MicrosoftSqlWindowsAuthenticationOnThisMachine)} is on, and the configuration names no SQL Server instance, {nameof(MicrosoftSql)}, for it to be on for.");
       if(MicrosoftSqlDatabaseFolder != null && MicrosoftSql == null)
@@ -191,7 +208,7 @@ sealed partial class DbPoolServiceConfiguration
       public string? ListenOn { get; init; }
       public int? Port { get; init; }
       public string? PostgreSql { get; init; }
-      public string? MySql { get; init; }
+      public JsonElement? MySql { get; init; }
       public string? MicrosoftSql { get; init; }
       public bool? MicrosoftSqlWindowsAuthenticationOnThisMachine { get; init; }
       public string? MicrosoftSqlDatabaseFolder { get; init; }

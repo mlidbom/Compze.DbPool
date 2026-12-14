@@ -23,7 +23,21 @@ public sealed class TheSqlInstance
 {
    readonly SqlLayer _layer;
 
-   TheSqlInstance(SqlLayer layer) => _layer = layer;
+   ///<summary>The master connection string of an instance other than the engine's own, such as <see cref="TheSecondMySqlServer"/>, else null.</summary>
+   readonly string? _masterConnectionStringOfAnother;
+
+   TheSqlInstance(SqlLayer layer, string? masterConnectionStringOfAnother = null)
+   {
+      _layer = layer;
+      _masterConnectionStringOfAnother = masterConnectionStringOfAnother;
+   }
+
+   ///<summary>The second MySQL server of the machine of the first, whose commits a DbPool service reads as set up otherwise than the first's:<br/>
+   /// the one the environment names, else the first's machine's, at port 3307, as C-Install-DurableMySqlServer installs it. A MySQL server sets<br/>
+   /// how its commits wait for the disk for every database on it, so a service lends the pools that ask for the other from a second.</summary>
+   internal static TheSqlInstance TheSecondMySqlServer() =>
+      new(SqlLayer.MySql, Environment.GetEnvironmentVariable("COMPOSABLE_MYSQL_SECOND_DATABASE_POOL_MASTER_CONNECTIONSTRING")
+                       ?? new MySqlConnectionStringBuilder(Of(SqlLayer.MySql).MasterConnectionString) { Port = 3307 }.ConnectionString);
 
    ///<summary>The instance of the engine the specification runs on.</summary>
    internal static TheSqlInstance OfTheEngineTheSpecificationRunsOn() => new(TestEnv.SqlLayer);
@@ -38,7 +52,7 @@ public sealed class TheSqlInstance
    ///<summary>The master connection string the specifications' services own the instance with: the one the environment names, else this<br/>
    /// machine's server with its password login and the development password, as CI's servers have. A password login on SQL Server too, so<br/>
    /// that a pool lent a Windows login logs in otherwise than the master connection string does.</summary>
-   internal string MasterConnectionString => _layer switch
+   internal string MasterConnectionString => _masterConnectionStringOfAnother ?? _layer switch
    {
       SqlLayer.PgSql => Environment.GetEnvironmentVariable("COMPOSABLE_PGSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING") ?? "Host=localhost;Database=postgres;Username=postgres;Password=Development!1;",
       SqlLayer.MySql => Environment.GetEnvironmentVariable("COMPOSABLE_MYSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING") ?? "Server=localhost;Database=mysql;Uid=root;Pwd=Development!1;",
@@ -49,9 +63,10 @@ public sealed class TheSqlInstance
    ///<summary>A configuration of a service whose only instance is this one, with <paramref name="builtInSettings"/>, a web page at<br/>
    /// <paramref name="webPagePort"/>, or none, and on SQL Server <paramref name="windowsAuthenticationOnThisMachine"/> and<br/>
    /// <paramref name="databaseFolder"/>: see <see cref="DbPoolServiceConfiguration.MicrosoftSqlWindowsAuthenticationOnThisMachine"/> and<br/>
-   /// <see cref="DbPoolServiceConfiguration.MicrosoftSqlDatabaseFolder"/>.</summary>
+   /// <see cref="DbPoolServiceConfiguration.MicrosoftSqlDatabaseFolder"/>. On MySQL, <paramref name="andOnMySql"/> after it, if given.</summary>
    internal DbPoolServiceConfiguration ConfigurationOwningOnlyThis(DbPoolServiceBuiltInSettings builtInSettings, int port, int maximumNumberOfDatabases, TimeSpan howLongAPoolWaits,
-                                                                   int? webPagePort = null, bool windowsAuthenticationOnThisMachine = false, string? databaseFolder = null) => new()
+                                                                   int? webPagePort = null, bool windowsAuthenticationOnThisMachine = false, string? databaseFolder = null,
+                                                                   TheSqlInstance? andOnMySql = null) => new()
    {
       ListenOn = IPAddress.Loopback,
       Port = port,
@@ -59,7 +74,7 @@ public sealed class TheSqlInstance
       HowLongAReservationWaitsForADatabaseItsProcessKeeps = builtInSettings.HowLongAReservationWaitsForADatabaseItsProcessKeeps,
       HowLongTheServiceKeepsAnIdleSessionInADatabase = builtInSettings.HowLongTheServiceKeepsAnIdleSessionInADatabase,
       PostgreSql = _layer == SqlLayer.PgSql ? MasterConnectionString : null,
-      MySql = _layer == SqlLayer.MySql ? MasterConnectionString : null,
+      MySql = _layer == SqlLayer.MySql ? [MasterConnectionString, ..andOnMySql is null ? [] : new[] { andOnMySql.MasterConnectionString }] : [],
       MicrosoftSql = _layer == SqlLayer.MsSql ? MasterConnectionString : null,
       MicrosoftSqlWindowsAuthenticationOnThisMachine = _layer == SqlLayer.MsSql && windowsAuthenticationOnThisMachine,
       MicrosoftSqlDatabaseFolder = _layer == SqlLayer.MsSql ? databaseFolder : null,
@@ -111,14 +126,53 @@ public sealed class TheSqlInstance
       return Convert.ToInt64(id, CultureInfo.InvariantCulture);
    }
 
-   ///<summary>A pool of this engine's databases, reserved from the DbPool service, whose reservations last <paramref name="reservationLength"/>.</summary>
-   internal IDbPool NewPool(TimeSpan reservationLength) => _layer switch
+   ///<summary>A pool of this engine's databases, reserved from the DbPool service, whose reservations last <paramref name="reservationLength"/>,<br/>
+   /// and whose databases commit with <paramref name="durability"/>.</summary>
+   internal IDbPool NewPool(TimeSpan reservationLength, CommitDurability durability = CommitDurability.AsTheServerIs) => _layer switch
    {
-      SqlLayer.PgSql => IDbPool.PgSql(reservationLength),
-      SqlLayer.MySql => IDbPool.MySql(reservationLength),
-      SqlLayer.MsSql => IDbPool.MsSql(reservationLength),
+      SqlLayer.PgSql => IDbPool.PgSql(reservationLength, durability),
+      SqlLayer.MySql => IDbPool.MySql(reservationLength, durability),
+      SqlLayer.MsSql => IDbPool.MsSql(reservationLength, durability),
       _ => throw new UnreachableException($"{_layer} is not a {nameof(SqlLayer)}.")
    };
+
+   ///<summary>How the commits of the session of <paramref name="openConnection"/> wait for the disk, as the server tells that session: on SQL<br/>
+   /// Server as its database's <c>DELAYED_DURABILITY</c> says, on PostgreSQL as the session's <c>synchronous_commit</c> and the server's<br/>
+   /// <c>fsync</c> say, and on MySQL as the server's settings say. <see cref="CommitDurability.Full"/> or <see cref="CommitDurability.Delayed"/>.</summary>
+   internal async Task<CommitDurability> CommitDurabilityOfAsync(DbConnection openConnection)
+   {
+      await using var command = openConnection.CreateCommand();
+      command.CommandText = _layer switch
+      {
+         SqlLayer.PgSql => "SELECT CASE WHEN current_setting('fsync') = 'on' AND current_setting('synchronous_commit') <> 'off' THEN 'Full' ELSE 'Delayed' END",
+         SqlLayer.MySql => "SELECT IF(@@GLOBAL.innodb_flush_log_at_trx_commit = 1 AND (@@GLOBAL.log_bin = 0 OR @@GLOBAL.sync_binlog = 1), 'Full', 'Delayed')",
+         SqlLayer.MsSql => "SELECT CASE delayed_durability_desc WHEN 'FORCED' THEN 'Delayed' ELSE 'Full' END FROM sys.databases WHERE database_id = DB_ID()",
+         _ => throw new UnreachableException($"{_layer} is not a {nameof(SqlLayer)}.")
+      };
+      return Enum.Parse<CommitDurability>((string)(await command.ExecuteScalarAsync())!);
+   }
+
+   ///<summary>The statement a borrower runs in its database to have it commit with <paramref name="durability"/>, <see cref="CommitDurability.Full"/><br/>
+   /// or <see cref="CommitDurability.Delayed"/>, for every session that starts in it: on SQL Server and PostgreSQL alone, as a MySQL server<br/>
+   /// sets it for every database on it.</summary>
+   internal string StatementSettingTheDatabaseToCommit(CommitDurability durability) => _layer switch
+   {
+      SqlLayer.MsSql => $"ALTER DATABASE CURRENT SET DELAYED_DURABILITY = {(durability == CommitDurability.Full ? "DISABLED" : "FORCED")}",
+      SqlLayer.PgSql => $"DO $$ BEGIN EXECUTE format('ALTER DATABASE %I SET synchronous_commit = {(durability == CommitDurability.Full ? "on" : "off")}', current_database()); END $$",
+      _ => throw new InvalidOperationException($"A borrower sets how its database's commits wait on SQL Server and PostgreSQL alone, not on {_layer}.")
+   };
+
+   ///<summary>Closes the idle connections of this process's driver pools, so that the next connection to a database starts a session of its own.</summary>
+   internal static async Task ClearTheDriverPoolsOfThisProcessAsync()
+   {
+      NpgsqlConnection.ClearAllPools();
+      await MySqlConnection.ClearAllPoolsAsync();
+      SqlConnection.ClearAllPools();
+   }
+
+   ///<summary>How the instance's commits wait for the disk as its server is set up: <see cref="CommitDurability.Full"/> or<br/>
+   /// <see cref="CommitDurability.Delayed"/>, as the service reads it.</summary>
+   internal async Task<CommitDurability> CommitDurabilityAsTheServerIsAsync() => (await Served().CommitDurabilityAsync(CancellationToken.None)).AsTheServerIs;
 
    ///<summary>Limits the driver's pool to a single physical connection, so that reuse of a session can be checked by its identity.</summary>
    internal IReservedDatabase WithOneConnectionInTheDriversPool(IReservedDatabase database) => _layer switch

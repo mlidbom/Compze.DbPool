@@ -24,15 +24,17 @@ sealed class DbPoolServiceLender<TConnection> : IDatabaseLender<TConnection> whe
 
    readonly DbPoolServiceClient _service;
    readonly SqlEngine _engine;
+   readonly CommitDurability _durability;
    readonly TimeSpan _reservationLength;
    readonly DriverPoolsOfLentDatabases<TConnection> _driverPools;
 
    readonly IAwaitableThreadShared<PoolAtTheService> _pool = IAwaitableThreadShared.New(new PoolAtTheService());
 
-   internal DbPoolServiceLender(DbPoolServiceClient service, SqlEngine engine, TimeSpan reservationLength, DriverPoolsOfLentDatabases<TConnection> driverPools)
+   internal DbPoolServiceLender(DbPoolServiceClient service, SqlEngine engine, CommitDurability durability, TimeSpan reservationLength, DriverPoolsOfLentDatabases<TConnection> driverPools)
    {
       _service = service;
       _engine = engine;
+      _durability = durability;
       _reservationLength = reservationLength;
       _driverPools = driverPools;
    }
@@ -62,14 +64,14 @@ sealed class DbPoolServiceLender<TConnection> : IDatabaseLender<TConnection> whe
    ///<summary>The request that reserves a database for <paramref name="reservationName"/>, naming the databases whose idle connections the<br/>
    /// process keeps, for the service to lend one of them first.</summary>
    ReserveDatabase RequestToReserve(Guid poolId, string reservationName, DatabaseSchema schema) =>
-      new(_engine, poolId, reservationName, schema.Statements, _driverPools.NamesOfTheDatabasesKept);
+      new(_engine, poolId, reservationName, schema.Statements, _driverPools.NamesOfTheDatabasesKept, _durability);
 
    ///<summary>Joins the reservation another process's pool shares: the service lends this pool its database too.</summary>
    public LentDatabase<TConnection> Join(SharedReservation sharedReservation, CancellationToken cancellationToken)
    {
       var startedAt = Stopwatch.GetTimestamp();
       var poolId = OpenedPoolId(cancellationToken);
-      var joined = Joined(DatabaseLentBy(_service.Exchange(new JoinReservation(_engine, poolId, sharedReservation.PoolId, sharedReservation.ReservationName), cancellationToken)));
+      var joined = Joined(DatabaseLentBy(_service.Exchange(new JoinReservation(_engine, poolId, sharedReservation.PoolId, sharedReservation.ReservationName, _durability), cancellationToken)));
       SayIfItTookLong(startedAt, $"the join of the shared reservation '{sharedReservation.ReservationName}'", joined);
       return joined;
    }
@@ -79,7 +81,7 @@ sealed class DbPoolServiceLender<TConnection> : IDatabaseLender<TConnection> whe
    {
       var startedAt = Stopwatch.GetTimestamp();
       var poolId = await OpenedPoolIdAsync(cancellationToken).caf();
-      var reserved = await _service.ExchangeAsync(new JoinReservation(_engine, poolId, sharedReservation.PoolId, sharedReservation.ReservationName), cancellationToken).caf();
+      var reserved = await _service.ExchangeAsync(new JoinReservation(_engine, poolId, sharedReservation.PoolId, sharedReservation.ReservationName, _durability), cancellationToken).caf();
       var joined = Joined(await DatabaseLentByAsync(reserved, cancellationToken).caf());
       SayIfItTookLong(startedAt, $"the join of the shared reservation '{sharedReservation.ReservationName}'", joined);
       return joined;
@@ -131,7 +133,7 @@ sealed class DbPoolServiceLender<TConnection> : IDatabaseLender<TConnection> whe
 
    ///<summary>The request that opens the pool at the service under <paramref name="poolId"/>, which returns no session holding locks: it closes<br/>
    /// each connection it opened, and has the server reset each session the driver keeps, before it returns a database.</summary>
-   OpenPool RequestToOpenThePoolUnder(Guid poolId) => new(_engine, poolId, _reservationLength, returnsNoSessionHoldingLocks: true, openedBy: ClientProcess.Current);
+   OpenPool RequestToOpenThePoolUnder(Guid poolId) => new(_engine, poolId, _reservationLength, returnsNoSessionHoldingLocks: true, openedBy: ClientProcess.Current, durability: _durability);
 
    ///<summary>The identity of this pool at the service, which the first call opens the pool under, while the others wait for it: a new one,<br/>
    /// which the service takes from the pool, so that opening it again, as after an answer that was lost, opens nothing more.</summary>
@@ -190,7 +192,7 @@ sealed class DbPoolServiceLender<TConnection> : IDatabaseLender<TConnection> whe
          else it.Database.Returning();
       });
       joined.ForEach(it => it.Returning());
-      _service.Exchange(new ReturnPool(_engine, id), CancellationToken.None);
+      _service.Exchange(new ReturnPool(_engine, id, _durability), CancellationToken.None);
       if(heldPastTheirReservations.Count != 0)
          throw new DatabaseHeldPastItsReservationException([..heldPastTheirReservations.Select(it => it.HeldPastItsEnd())], _reservationLength);
    }

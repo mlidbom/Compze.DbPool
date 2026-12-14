@@ -1,16 +1,23 @@
 namespace Compze.DbPool.ServiceClient._internal.Protocol;
 
 ///<summary>What a pool asks of the DbPool service: one of four operations on the pool <see cref="PoolId"/>, at the service's instance of<br/>
-/// <see cref="Engine"/>. Each may be asked again, as after an answer that was lost: asking twice has the effect of asking once.</summary>
+/// <see cref="Engine"/> whose commits can be <see cref="Durability"/>. Each may be asked again, as after an answer that was lost: asking<br/>
+/// twice has the effect of asking once.</summary>
 abstract class RequestOfAPool : DbPoolServiceRequest
 {
-   protected RequestOfAPool(SqlEngine engine, Guid poolId)
+   protected RequestOfAPool(SqlEngine engine, Guid poolId, CommitDurability durability)
    {
       Engine = engine;
       PoolId = poolId;
+      Durability = durability;
    }
 
    public SqlEngine Engine { get; }
 
    public Guid PoolId { get; }
+
+   ///<summary>How the commits of the pool's databases wait for the disk, as the pool asked when it was created: each request of the pool names<br/>
+   /// it, as it names the <see cref="Engine"/>, so that the service answers it at the instance that lends the pool's databases. A client<br/>
+   /// through 0.34.0-alpha writes no such property, which reads as <see cref="CommitDurability.AsTheServerIs"/>.</summary>
+   public CommitDurability Durability { get; }
 }

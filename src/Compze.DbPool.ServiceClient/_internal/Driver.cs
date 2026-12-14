@@ -28,9 +28,13 @@ abstract class Driver<TConnection> where TConnection : DbConnection
    {
       if(settings.IsNone) return connectionString;
       var builder = BuilderOf(connectionString);
-      settings.ApplyTo(builder);
+      Apply(settings, builder);
       return builder.ConnectionString;
    }
+
+   ///<summary>Sets <paramref name="settings"/> on <paramref name="lent"/>, the builder of a connection string a DbPool service lent: by default,<br/>
+   /// each in the place of what the service lent.</summary>
+   protected virtual void Apply(ConnectionSettings settings, DbConnectionStringBuilder lent) => settings.ApplyTo(lent);
 
    ///<summary>The driver's connection string builder, holding <paramref name="connectionString"/>.</summary>
    protected abstract DbConnectionStringBuilder BuilderOf(string connectionString);

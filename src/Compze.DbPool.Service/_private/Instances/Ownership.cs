@@ -121,11 +121,19 @@ sealed class Ownership : IAsyncDisposable
    ///<summary>The databases reserved for <paramref name="pool"/> that a pool still open joined: see <see cref="Pool.Join"/>.</summary>
    internal IReadOnlyList<PoolDatabase> JoinedDatabasesReservedFor(Pool pool) => [..DatabasesReservedFor(pool).Where(database => Pools.Any(it => it.HasJoined(database)))];
 
-   ///<summary>A ready database set up with <paramref name="schema"/>, the one reserved last, whose files and the server's caches are most likely<br/>
-   /// warm.</summary>
+   ///<summary>A ready database set up with <paramref name="schema"/>, itself set to commit with <paramref name="durability"/>, the one reserved<br/>
+   /// last, whose files and the server's caches are most likely warm.</summary>
+   internal PoolDatabase? ReadyDatabaseSetUpAsAskedFor(Schema schema, CommitDurability durability) =>
+      ReadyDatabaseReservedLast(Databases.Where(it => it.SetUp.IsAsAskedFor(schema, durability)));
+
+   ///<summary><see cref="ReadyDatabaseSetUpAsAskedFor(Schema,CommitDurability)"/>, among those named <paramref name="namedAnyOf"/>.</summary>
+   internal PoolDatabase? ReadyDatabaseSetUpAsAskedFor(Schema schema, CommitDurability durability, IReadOnlySet<string> namedAnyOf) =>
+      ReadyDatabaseReservedLast(Databases.Where(it => namedAnyOf.Contains(it.Name) && it.SetUp.IsAsAskedFor(schema, durability)));
+
+   ///<summary>A ready database set up with <paramref name="schema"/>, whatever commit durability it is set to, the one reserved last.</summary>
    internal PoolDatabase? ReadyDatabaseSetUpWith(Schema schema) => ReadyDatabaseReservedLast(Databases.Where(it => it.SetUp.Schema.IsTheSameAs(schema)));
 
-   ///<summary>A ready database set up with <paramref name="schema"/> among those named <paramref name="namedAnyOf"/>, the one reserved last.</summary>
+   ///<summary><see cref="ReadyDatabaseSetUpWith(Schema)"/>, among those named <paramref name="namedAnyOf"/>.</summary>
    internal PoolDatabase? ReadyDatabaseSetUpWith(Schema schema, IReadOnlySet<string> namedAnyOf) =>
       ReadyDatabaseReservedLast(Databases.Where(it => namedAnyOf.Contains(it.Name) && it.SetUp.Schema.IsTheSameAs(schema)));
 

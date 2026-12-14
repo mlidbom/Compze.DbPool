@@ -3,8 +3,10 @@ using System.Threading.Channels;
 using Compze.DbPool.Service._private.Engines;
 using Compze.DbPool.Service._private.Listening;
 using Compze.DbPool.Service._private.Snapshots;
+using Compze.DbPool.ServiceClient._internal;
 using Compze.DbPool.ServiceClient._internal.Protocol;
 using Compze.DbPool._internal.Connections;
+using Compze.Threading.ResourceAccess;
 using Compze.Threading.Tasks;
 
 namespace Compze.DbPool.Service._private.Instances;
@@ -48,6 +50,9 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
    readonly DateTime _createdAt = DateTime.UtcNow;
    readonly TaskCompletionSource _started = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+   ///<summary>How the instance's commits wait for the disk, as the work last read it, which the service routes the pools' requests by.</summary>
+   readonly IThreadShared<ServerCommitDurabilityAsLastRead> _commitDurability = IThreadShared.New(new ServerCommitDurabilityAsLastRead());
+
    //What follows is read and changed by the task that does the work alone.
    Ownership? _ownership;
    int _lastEpoch;
@@ -69,6 +74,23 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
       _ticking = Task.Run(TickUntilStoppedAsync);
    }
 
+   internal SqlEngine Engine => _instance.Engine;
+
+   ///<summary>The instance as the service's log names it: see <see cref="ServedSqlInstance.Description"/>.</summary>
+   internal string Description => _instance.Description;
+
+   ///<summary>How the instance's commits wait for the disk, as the service last read it from the server, as it took the instance's lock and<br/>
+   /// each second since: null until the service has first owned the instance.</summary>
+   internal ServerCommitDurability? ServerCommitDurability => _commitDurability.Locked(it => it.Value);
+
+   ///<summary>Whether the databases of a pool that asks for <paramref name="durability"/> commit so here, as the service last read the server:<br/>
+   /// see <see cref="ServerCommitDurability.Honors"/>. Not before the service has first owned the instance, unless as the server is.</summary>
+   internal bool Honors(CommitDurability durability) => durability == CommitDurability.AsTheServerIs || (ServerCommitDurability?.Honors(durability) ?? false);
+
+   ///<summary>The instance and how its commits wait for the disk, for a refusal to name.</summary>
+   internal string DescribedWithItsCommitDurability() =>
+      ServerCommitDurability is {} durability ? $"{Description} {durability}" : $"{Description} hasn't been owned by the service since it started, which reads how its commits wait as it owns it";
+
    ///<summary>The name of the lock on the instance that makes one service the owner of the pool's databases there.</summary>
    string LockName => LockNameOf(_poolName);
 
@@ -84,10 +106,10 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
    internal Task<PoolOpened> OpenPoolAsync(OpenPool request, ConnectionOfARequest heldOpenBy) =>
       AskAsync(new OpenPoolRequest(new Pool(request, heldOpenBy), DeadlineOfARequest()));
 
-   ///<summary>Reserves a database for the pool <paramref name="poolId"/> under <paramref name="reservationName"/>, set up with <paramref name="schema"/>:<br/>
-   /// one of <paramref name="databasesItsProcessKeepsConnectionsTo"/> first.</summary>
-   internal Task<DatabaseReserved> ReserveAsync(Guid poolId, string reservationName, Schema schema, IReadOnlySet<string> databasesItsProcessKeepsConnectionsTo) =>
-      AskAsync(new ReserveRequest(poolId, reservationName, schema, databasesItsProcessKeepsConnectionsTo, DeadlineOfARequest()));
+   ///<summary>Reserves a database for the pool <paramref name="poolId"/>, whose databases commit with <paramref name="durability"/>, under<br/>
+   /// <paramref name="reservationName"/>, set up with <paramref name="schema"/>: one of <paramref name="databasesItsProcessKeepsConnectionsTo"/> first.</summary>
+   internal Task<DatabaseReserved> ReserveAsync(Guid poolId, CommitDurability durability, string reservationName, Schema schema, IReadOnlySet<string> databasesItsProcessKeepsConnectionsTo) =>
+      AskAsync(new ReserveRequest(poolId, durability, _instance.DurabilityOfADatabaseFor(durability), reservationName, schema, databasesItsProcessKeepsConnectionsTo, DeadlineOfARequest()));
 
    ///<summary>Has the pool <paramref name="poolId"/> join the database the pool <paramref name="sharingPoolId"/> holds for <paramref name="reservationName"/>.</summary>
    internal Task<DatabaseReserved> JoinAsync(Guid poolId, Guid sharingPoolId, string reservationName) => AskAsync(new JoinRequest(poolId, sharingPoolId, reservationName, DeadlineOfARequest()));
@@ -116,6 +138,7 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
       Engine = _instance.Engine,
       Server = _instance.Description,
       Address = _instance.Address,
+      ServerCommitDurability = ServerCommitDurability,
       WhyNotOwned = _ownership is null ? _whyNotOwned : null,
       Databases = _ownership?.SnapshotOfTheDatabases() ?? [],
       Pools = _ownership?.SnapshotOfThePools() ?? [],
@@ -206,6 +229,7 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
       if(_ownership is {} ownership)
       {
          await ownership.AssertTheLockIsHeldAsync(_stopping.Token).caf();
+         await ReadTheCommitDurabilityAsync().caf();
          var now = DateTime.UtcNow;
          RetireTheDatabasesWhoseReservationsEnded(ownership, now);
          StartDrops(ownership);
@@ -248,6 +272,7 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
          }
 
          var namesOfTheDatabases = await _instance.NamesOfDatabasesStartingWithAsync($"{_poolName}_", _stopping.Token).caf();
+         await ReadTheCommitDurabilityAsync().caf();
          _lastEpoch++;
 #pragma warning disable CA2000 // Kept as _ownership, which the work disposes when it loses the ownership and when the service stops.
          ownership = Ownership.TakenOver(ownershipConnection, _lastEpoch, _poolName, namesOfTheDatabases);
@@ -269,6 +294,15 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
          //Another service holds the lock, or the attempt failed, or the service's stop cut it short, perhaps with the lock taken.
          if(ownership == null) await ownershipConnection.DisposeAsync().caf();
       }
+   }
+
+   ///<summary>Reads how the instance's commits wait for the disk now, for the service to route the pools' requests by, and logs it when it<br/>
+   /// changed: so that a server set up otherwise while the service runs, as MySQL's settings can be, lends no pool the durability it had.</summary>
+   async Task ReadTheCommitDurabilityAsync()
+   {
+      var read = await _instance.CommitDurabilityAsync(_stopping.Token).caf();
+      var before = _commitDurability.Locked(it => it.Replaced(read));
+      if(before?.ToString() != read.ToString()) ServiceLog.Info($"{_instance.Description} {read}.");
    }
 
    ///<summary>Logs why the service doesn't own the instance, when the reason changes: it tries again every few seconds.</summary>
@@ -356,12 +390,18 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
          return new TheWaitForADatabaseItsProcessKeepsEnded(request);
       }, _ => new TheWaitForADatabaseItsProcessKeepsEnded(request));
 
-   ///<summary>Starts preparing a database for <paramref name="request"/>, when none set up with its schema is ready: an empty one it sets up,<br/>
-   /// else a new one it creates and sets up, while fewer exist than it may create, else one set up otherwise, which it empties and sets up.<br/>
-   /// Of the empty ones, and of those set up otherwise, it takes one the request's process keeps connections to first.</summary>
+   ///<summary>Starts preparing a database for <paramref name="request"/>, when none set up as it asks is ready: one with its schema, which it<br/>
+   /// sets to the commit durability the request asks for, else an empty one it sets up, else a new one it creates and sets up, while fewer<br/>
+   /// exist than it may create, else one set up otherwise, which it empties and sets up. Of those that exist, it takes one the request's<br/>
+   /// process keeps connections to first.</summary>
    bool TryToStartPreparingADatabaseFor(ReserveRequest request, Ownership ownership)
    {
-      if((ownership.ReadyDatabaseSetUpWith(Schema.None, request.DatabasesItsProcessKeepsConnectionsTo) ?? ownership.ReadyDatabaseSetUpWith(Schema.None)) is {} empty)
+      var kept = request.DatabasesItsProcessKeepsConnectionsTo;
+      if((ownership.ReadyDatabaseSetUpWith(request.Schema, kept) ?? ownership.ReadyDatabaseSetUpWith(request.Schema)) is {} committingOtherwise)
+      {
+         _lendingTally.SetToTheDurabilityAskedFor();
+         StartPreparing(committingOtherwise.BeingPrepared(), request, ownership, makingItEmpty: null);
+      } else if((ownership.ReadyDatabaseSetUpWith(Schema.None, kept) ?? ownership.ReadyDatabaseSetUpWith(Schema.None)) is {} empty)
       {
          _lendingTally.SetUpOnAnEmptyDatabase();
          StartPreparing(empty.BeingPrepared(), request, ownership, makingItEmpty: null);
@@ -369,7 +409,7 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
       {
          _lendingTally.Created();
          StartPreparing(ownership.BeingCreated(), request, ownership, makingItEmpty: _instance.CreateEmptyDatabaseAsync);
-      } else if((ownership.ReadyDatabaseReservedLast(request.DatabasesItsProcessKeepsConnectionsTo) ?? ownership.ReadyDatabaseReservedLast()) is {} setUpOtherwise)
+      } else if((ownership.ReadyDatabaseReservedLast(kept) ?? ownership.ReadyDatabaseReservedLast()) is {} setUpOtherwise)
       {
          _lendingTally.ResetFromOtherTables();
          StartPreparing(setUpOtherwise.BeingPrepared(), request, ownership, makingItEmpty: _instance.ResetDatabaseAsync);
@@ -378,18 +418,34 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
       return true;
    }
 
-   ///<summary>Has <paramref name="database"/> made empty by <paramref name="makingItEmpty"/>, unless it is empty already, and set up with the<br/>
-   /// schema of <paramref name="request"/>, in the background.</summary>
+   ///<summary>Has <paramref name="database"/> made empty by <paramref name="makingItEmpty"/>, unless it needs no emptying, set up with the<br/>
+   /// schema of <paramref name="request"/>, unless it is already, and set to the commit durability the request asks for, unless it is<br/>
+   /// already, in the background.</summary>
    void StartPreparing(PoolDatabase database, ReserveRequest request, Ownership ownership, Func<string, CancellationToken, Task>? makingItEmpty)
    {
       ownership.Update(database);
       var epoch = ownership.Epoch;
       InTheBackground(async () =>
       {
-         if(makingItEmpty != null) await makingItEmpty(database.Name, _stopping.Token).caf();
-         if(request.Schema.IsNone) return new DatabasePreparedForARequest(database.Id, epoch, request, DatabaseSetUp.None);
-         await _instance.SetUpAsync(database.Name, request.Schema.Statements, _stopping.Token).caf();
-         var setUp = new DatabaseSetUp(request.Schema, await _instance.CatalogOfAsync(database.Name, _stopping.Token).caf());
+         var setUp = database.SetUp;
+         if(makingItEmpty != null)
+         {
+            await makingItEmpty(database.Name, _stopping.Token).caf();
+            setUp = DatabaseSetUp.None;
+         }
+
+         if(!setUp.Schema.IsTheSameAs(request.Schema))
+         {
+            await _instance.SetUpAsync(database.Name, request.Schema.Statements, _stopping.Token).caf();
+            setUp = new DatabaseSetUp(request.Schema, setUp.Durability, await _instance.CatalogOfAsync(database.Name, _stopping.Token).caf());
+         }
+
+         if(setUp.Durability != request.DatabaseDurability)
+         {
+            await _instance.SetTheCommitDurabilityAsync(database.Name, request.DatabaseDurability, _stopping.Token).caf();
+            setUp = setUp.CommittingWith(request.DatabaseDurability);
+         }
+
          return new DatabasePreparedForARequest(database.Id, epoch, request, setUp);
       }, failure => new DatabasePreparedForARequest(database.Id, epoch, request, DatabaseSetUp.None, failure));
    }
@@ -425,7 +481,7 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
          var epoch = ownership.Epoch;
          InTheBackground(async () =>
          {
-            await _instance.EmptyAsync(beingEmptied.Name, _stopping.Token).caf();
+            await _instance.EmptyAsync(beingEmptied.Name, beingEmptied.SetUp.Durability, _stopping.Token).caf();
             return new DatabaseEmptied(beingEmptied.Id, epoch);
          }, failure => new DatabaseEmptied(beingEmptied.Id, epoch, failure));
       }
@@ -622,5 +678,19 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
       if(_ownership != null) await _ownership.DisposeAsync().caf(); //The work has ended, which alone reads and changes it.
       await Task.WhenAll(_backgroundWork).caf(ConfigureAwaitOptions.SuppressThrowing);
       _stopping.Dispose();
+   }
+
+   ///<summary>The <see cref="ServerCommitDurability"/> the work last read, which the requests of the pools are routed by on other threads.</summary>
+   sealed class ServerCommitDurabilityAsLastRead
+   {
+      internal ServerCommitDurability? Value { get; private set; }
+
+      ///<summary>Replaces the value with <paramref name="read"/>: returns the one it replaced.</summary>
+      internal ServerCommitDurability? Replaced(ServerCommitDurability read)
+      {
+         var before = Value;
+         Value = read;
+         return before;
+      }
    }
 }

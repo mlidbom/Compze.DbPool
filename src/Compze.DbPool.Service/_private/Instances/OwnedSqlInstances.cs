@@ -7,56 +7,71 @@ using Compze.Threading.Tasks;
 
 namespace Compze.DbPool.Service._private.Instances;
 
-///<summary>The SQL instances a service owns, at most one of each <see cref="SqlEngine"/>, as its configuration names them: what answers each<br/>
-/// request of a pool, at the instance of the engine the request names.</summary>
+///<summary>The SQL instances a service owns, as its configuration names them: what answers each request of a pool, at the instance of the<br/>
+/// engine the request names whose commits can be as the request's pool asks. One PostgreSQL and one SQL Server instance at most, which set<br/>
+/// the durability for each database or session. A MySQL server sets it for every database on it, so a service may own several MySQL<br/>
+/// instances, set up differently: the first configured answers the pools that ask for none.</summary>
 sealed class OwnedSqlInstances : IAsyncDisposable
 {
-   readonly IReadOnlyDictionary<SqlEngine, OwnedSqlInstance> _byEngine;
+   ///<summary>The instances in the order of <see cref="SqlEngine"/>, and of the configuration within an engine.</summary>
+   readonly IReadOnlyList<OwnedSqlInstance> _instances;
 
-   internal OwnedSqlInstances(DbPoolServiceConfiguration configuration)
-   {
-      _byEngine = ServedSqlInstance.EachConfiguredIn(configuration).ToDictionary(it => it.Engine, it => new OwnedSqlInstance(it, configuration));
-   }
+   internal OwnedSqlInstances(DbPoolServiceConfiguration configuration) =>
+      _instances = [..ServedSqlInstance.EachConfiguredIn(configuration).Select(it => new OwnedSqlInstance(it, configuration))];
 
    ///<summary>Completes once the service owns each instance, or has found it unreachable for now: see <see cref="OwnedSqlInstance.Started"/>.</summary>
    ///<exception cref="AnotherServiceOwnsTheInstanceException">Another service owns one of the instances.</exception>
-   internal Task StartedAsync() => Task.WhenAll(_byEngine.Values.Select(it => it.Started));
+   internal Task StartedAsync() => Task.WhenAll(_instances.Select(it => it.Started));
 
-   ///<summary>The answer to <paramref name="request"/>, which came over <paramref name="connection"/>, once the instance it names has served it,<br/>
-   /// or refused it.</summary>
-   internal async Task<AnswerOfTheDbPoolService> AnswerAsync(RequestOfAPool request, ConnectionOfARequest connection) => request switch
+   ///<summary>The answer to <paramref name="request"/>, which came over <paramref name="connection"/>, once the instance that answers it has<br/>
+   /// served it, or refused it: or the service's refusal, when none of its instances can.</summary>
+   internal async Task<AnswerOfTheDbPoolService> AnswerAsync(RequestOfAPool request, ConnectionOfARequest connection)
    {
-      OpenPool open           => await OpenPoolAsync(open, connection).caf(),
-      ReserveDatabase reserve => await ReserveAsync(reserve).caf(),
-      ReturnPool @return      => await ReturnAsync(@return).caf(),
-      JoinReservation join    => await JoinAsync(join).caf(),
-      _                       => throw new ArgumentOutOfRangeException(nameof(request), request, "The DbPool service's protocol has four requests.")
+      if(InstanceAnswering(request) is not {} instance) return RefusalOf(request, WhyNoInstanceAnswers(request));
+      return request switch
+      {
+         OpenPool open           => await instance.OpenPoolAsync(open, connection).caf(),
+         ReserveDatabase reserve => await instance.ReserveAsync(reserve.PoolId, reserve.Durability, reserve.ReservationName, Schema.Of(reserve.SchemaStatements),
+                                                                reserve.DatabasesItsProcessKeepsConnectionsTo.ToHashSet()).caf(),
+         ReturnPool @return      => await instance.ReturnAsync(@return.PoolId).caf(),
+         JoinReservation join    => await instance.JoinAsync(join.PoolId, join.SharingPoolId, join.ReservationName).caf(),
+         _                       => throw new ArgumentOutOfRangeException(nameof(request), request, "The DbPool service's protocol has four requests.")
+      };
+   }
+
+   ///<summary>The instance that answers <paramref name="request"/>: of the engine it names, the first configured, for a pool that asks for its<br/>
+   /// databases to commit as the server is, else the first whose commits can be as the pool asks. Null when there is none.</summary>
+   OwnedSqlInstance? InstanceAnswering(RequestOfAPool request) => InstancesOf(request.Engine).FirstOrDefault(it => request.Durability == CommitDurability.AsTheServerIs
+                                                                                                                  || it.Honors(request.Durability));
+
+   IEnumerable<OwnedSqlInstance> InstancesOf(SqlEngine engine) => _instances.Where(it => it.Engine == engine);
+
+   ///<summary>Why no instance answers <paramref name="request"/>: the configuration names none of its engine, or none commits as its pool asks.</summary>
+   string WhyNoInstanceAnswers(RequestOfAPool request)
+   {
+      var ofTheEngine = InstancesOf(request.Engine).ToList();
+      if(ofTheEngine.Count == 0) return $"The DbPool service owns no {request.Engine} instance: its configuration names none.";
+      return $"The DbPool service on {Environment.MachineName} owns no {request.Engine} instance whose commits can be {request.Durability}, as the pool asks: " +
+             $"{string.Join("; ", ofTheEngine.Select(it => it.DescribedWithItsCommitDurability()))}.{HowToHaveTheOther(request.Engine)}";
+   }
+
+   ///<summary>How a service of <paramref name="engine"/> comes to lend databases committing as a pool asks, where its server decides for every<br/>
+   /// database.</summary>
+   static string HowToHaveTheOther(SqlEngine engine) => engine == SqlEngine.MySql
+      ? " A MySQL server sets how its commits wait for the disk for every database on it: a second MySQL server, set up the other way, and named in the service's configuration beside the first, lends the pools that ask for the other. Compze.DbPool.Service's README tells how."
+      : "";
+
+   static AnswerOfTheDbPoolService RefusalOf(RequestOfAPool request, string why) => request switch
+   {
+      OpenPool                            => PoolOpened.Refused(why),
+      ReserveDatabase or JoinReservation  => DatabaseReserved.Refused(why),
+      ReturnPool                          => PoolReturned.Refused(why),
+      _                                   => throw new ArgumentOutOfRangeException(nameof(request), request, "The DbPool service's protocol has four requests.")
    };
 
-   Task<PoolOpened> OpenPoolAsync(OpenPool request, ConnectionOfARequest connection) =>
-      _byEngine.TryGetValue(request.Engine, out var instance)
-         ? instance.OpenPoolAsync(request, connection)
-         : Task.FromResult(PoolOpened.Refused(NoInstanceOf(request.Engine)));
+   ///<summary>A snapshot of each instance, in the order of <see cref="SqlEngine"/>, and of the configuration within an engine, each taken between<br/>
+   /// two pieces of its work: see <see cref="OwnedSqlInstance.SnapshotAsync"/>.</summary>
+   internal async Task<IReadOnlyList<SqlInstanceSnapshot>> SnapshotAsync() => await Task.WhenAll(_instances.Select(it => it.SnapshotAsync())).caf();
 
-   Task<DatabaseReserved> ReserveAsync(ReserveDatabase request) =>
-      _byEngine.TryGetValue(request.Engine, out var instance)
-         ? instance.ReserveAsync(request.PoolId, request.ReservationName, Schema.Of(request.SchemaStatements), request.DatabasesItsProcessKeepsConnectionsTo.ToHashSet())
-         : Task.FromResult(DatabaseReserved.Refused(NoInstanceOf(request.Engine)));
-
-   Task<DatabaseReserved> JoinAsync(JoinReservation request) =>
-      _byEngine.TryGetValue(request.Engine, out var instance)
-         ? instance.JoinAsync(request.PoolId, request.SharingPoolId, request.ReservationName)
-         : Task.FromResult(DatabaseReserved.Refused(NoInstanceOf(request.Engine)));
-
-   Task<PoolReturned> ReturnAsync(ReturnPool request) =>
-      _byEngine.TryGetValue(request.Engine, out var instance) ? instance.ReturnAsync(request.PoolId) : Task.FromResult(PoolReturned.Refused(NoInstanceOf(request.Engine)));
-
-   ///<summary>A snapshot of each instance, in the order of <see cref="SqlEngine"/>, each taken between two pieces of its work: see<br/>
-   /// <see cref="OwnedSqlInstance.SnapshotAsync"/>.</summary>
-   internal async Task<IReadOnlyList<SqlInstanceSnapshot>> SnapshotAsync() =>
-      await Task.WhenAll(_byEngine.OrderBy(it => it.Key).Select(it => it.Value.SnapshotAsync())).caf();
-
-   static string NoInstanceOf(SqlEngine engine) => $"The DbPool service owns no {engine} instance: its configuration names none.";
-
-   public async ValueTask DisposeAsync() => await Task.WhenAll(_byEngine.Values.Select(it => it.DisposeAsync().AsTask())).caf();
+   public async ValueTask DisposeAsync() => await Task.WhenAll(_instances.Select(it => it.DisposeAsync().AsTask())).caf();
 }

@@ -68,24 +68,39 @@ sealed class StatusReport
    StatusTable TableOfTheSqlInstances(StatusTable databasesLent, StatusTable poolsOpen) => new(
       "SQL instances",
       [
-         new("Server"), new("Owned"), new("Databases", isANumber: true), new("Lent", isANumber: true, listedIn: databasesLent), new("Free", isANumber: true),
+         new("Server"), new("Owned"), new("Commits"), new("Databases", isANumber: true), new("Lent", isANumber: true, listedIn: databasesLent), new("Free", isANumber: true),
          new("Becoming ready", isANumber: true), new("Retired", isANumber: true), new("Pools open", isANumber: true, listedIn: poolsOpen),
          new("Requests waiting", isANumber: true)
       ],
       [..Instances.Select(RowOf)],
-      [..Instances.Where(it => !it.IsOwned).Select(it => $"{it.Server} isn't owned, so the service lends nothing there: {it.WhyNotOwned}")],
+      [
+         ..Instances.Where(it => !it.IsOwned).Select(it => $"{it.Server} isn't owned, so the service lends nothing there: {it.WhyNotOwned}"),
+         ..Instances.Where(it => it.ServerCommitDurability is not null).Select(it => $"{it.Server} {it.ServerCommitDurability}.")
+      ],
       WhenNoInstanceIsConfigured);
 
    static IReadOnlyList<string> RowOf(SqlInstanceSnapshot instance) =>
    [
-      instance.Server, instance.IsOwned ? "yes" : "no", Number(instance.Databases.Count), Number(instance.Lent.Count()), Number(instance.Free.Count()),
-      Number(instance.BecomingReady.Count()), Number(instance.Retired.Count()), Number(instance.Pools.Count), Number(instance.RequestsWaiting)
+      instance.Server, instance.IsOwned ? "yes" : "no", instance.ServerCommitDurability?.Briefly ?? "not read", Number(instance.Databases.Count), Number(instance.Lent.Count()),
+      Number(instance.Free.Count()), Number(instance.BecomingReady.Count()), Number(instance.Retired.Count()), Number(instance.Pools.Count), Number(instance.RequestsWaiting)
    ];
+
+   ///<summary>The instance as a column or a row names it: by its engine, such as <c>MySQL</c>, unless the service owns several of the engine, as<br/>
+   /// it may of MySQL, whose servers each commit one way for every database: then as the log names it, such as <c>MySQL at localhost:3307</c>.</summary>
+   string NameOf(SqlInstanceSnapshot instance) => Instances.Count(it => it.Engine == instance.Engine) > 1 ? instance.Server : instance.EngineName;
+
+   ///<summary>How a pool asked its databases to commit, as a column shows it: nothing from a service of 0.34.0-alpha or earlier, which doesn't say.</summary>
+   static string Described(CommitDurability? durability) => durability switch
+   {
+      null                           => "",
+      CommitDurability.AsTheServerIs => "as the server is",
+      _                              => $"{durability}"
+   };
 
    StatusTable TableOfTheDatabasesLent() => new(
       "Databases lent",
       [
-         new("Engine"), new("Database"), new("Reservation"), new("Process"), new("Process id", isANumber: true), new("Machine"),
+         new("Server"), new("Database"), new("Reservation"), new("Commits"), new("Process"), new("Process id", isANumber: true), new("Machine"),
          new("Since"), new("Held for"), new("Until")
       ],
       [
@@ -101,7 +116,8 @@ sealed class StatusReport
       var reservation = database.Reservation ?? throw new ArgumentException($"{database.Name} is {database.State}, not lent.", nameof(database));
       return
       [
-         instance.EngineName, database.Name, reservation.Name, ..ColumnsOfTheProcess(reservation.Holder),
+         NameOf(instance), database.Name, reservation.Name, Described(instance.Pools.FirstOrDefault(it => it.Id == reservation.PoolId)?.Durability),
+         ..ColumnsOfTheProcess(reservation.Holder),
          TimeOf(reservation.Since), Readable(_snapshot.TakenAt - reservation.Since), TimeOf(reservation.Until)
       ];
    }
@@ -109,8 +125,8 @@ sealed class StatusReport
    StatusTable TableOfThePoolsOpen() => new(
       "Pools open",
       [
-         new("Engine"), new("Process"), new("Process id", isANumber: true), new("Machine"), new("Opened"), new("Open for"),
-         new("Databases held", isANumber: true), new("Reservations last")
+         new("Server"), new("Process"), new("Process id", isANumber: true), new("Machine"), new("Opened"), new("Open for"),
+         new("Databases held", isANumber: true), new("Reservations last"), new("Commits")
       ],
       [..Instances.SelectMany(instance => instance.Pools.Select(pool => RowOfThePool(instance, pool)))],
       notes: [],
@@ -118,8 +134,8 @@ sealed class StatusReport
 
    IReadOnlyList<string> RowOfThePool(SqlInstanceSnapshot instance, PoolSnapshot pool) =>
    [
-      instance.EngineName, ..ColumnsOfTheProcess(pool.OpenedBy), TimeOf(pool.OpenedAt), Readable(_snapshot.TakenAt - pool.OpenedAt),
-      Number(pool.DatabasesHeld), Readable(pool.ReservationLength)
+      NameOf(instance), ..ColumnsOfTheProcess(pool.OpenedBy), TimeOf(pool.OpenedAt), Readable(_snapshot.TakenAt - pool.OpenedAt),
+      Number(pool.DatabasesHeld), Readable(pool.ReservationLength), Described(pool.Durability)
    ];
 
    ///<summary>The process, process id and machine columns of <paramref name="process"/>, which a client through 0.25.0-alpha doesn't name.</summary>
@@ -128,12 +144,13 @@ sealed class StatusReport
 
    StatusTable TableOfTheLendingInTheLastMinute() => new(
       "Lending in the last minute",
-      [new("Databases"), ..Instances.Select(it => new StatusColumn(it.EngineName, isANumber: true))],
+      [new("Databases"), ..Instances.Select(it => new StatusColumn(NameOf(it), isANumber: true))],
       [
          Counted("Lent", it => it.Lent),
          Counted("  ready with their tables", it => it.LentReadyWithTheirTables),
          Counted("  ready empty", it => it.LentReadyEmpty),
          Counted("  set up on an empty database first", it => it.SetUpOnAnEmptyDatabase),
+         Counted("  set to the commit durability asked for first", it => it.SetToTheDurabilityAskedFor),
          Counted("  created first", it => it.Created),
          Counted("  reset from other tables first", it => it.ResetFromOtherTables),
          Counted("  to a process keeping connections to them", it => it.LentToAProcessKeepingConnectionsToThem),
@@ -157,8 +174,8 @@ sealed class StatusReport
       [what, ..Instances.Select(it => it.LastMinute is {} minute ? Number(count(minute)) : "")];
 
    string WhichMinute(SqlInstanceSnapshot instance) => instance.LastMinute is {} minute
-                                                          ? $"{instance.EngineName}: from {TimeOf(minute.From)} to {TimeOf(minute.To)}."
-                                                          : $"{instance.EngineName}: no whole minute yet.";
+                                                          ? $"{NameOf(instance)}: from {TimeOf(minute.From)} to {TimeOf(minute.To)}."
+                                                          : $"{NameOf(instance)}: no whole minute yet.";
 
    ///<summary>Writes the report as text, as the <c>status</c> command prints it.</summary>
    internal void WriteAsText(TextWriter writer)

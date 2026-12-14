@@ -17,6 +17,10 @@ sealed class SqlInstanceSnapshot
    /// earlier, which hasn't it.</summary>
    public string? Address { get; init; }
 
+   ///<summary>How the instance's commits wait for the disk, as the service last read it: null before the service first owned it, and from a<br/>
+   /// service of 0.34.0-alpha or earlier, which hasn't it.</summary>
+   public ServerCommitDurability? ServerCommitDurability { get; init; }
+
    ///<summary>Why the service doesn't own the instance, or null when it does: it lends nothing there until it does.</summary>
    public required string? WhyNotOwned { get; init; }
 
