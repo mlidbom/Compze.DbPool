@@ -21,8 +21,9 @@ function C-Install-DurableMySqlServer {
       beside it runs; and a firewall rule letting other machines reach its port, where one lets them reach the port of the
       MySQL beside it.
 
-    Registering the service, and the firewall rule, need an elevated prompt. Without one, it does what needs none, and stops
-    saying what is left. A second run changes nothing, and so does a run with everything in place.
+    Registering the service, and the firewall rule, need elevation: without it, the command does those steps in a process of
+    their own, elevated through a UAC prompt, and the rest unelevated. A second run changes nothing, and so does a run with
+    everything in place, which needs no elevation.
 
     It ends by listing each setting as the server reports it, and fails for one other than wanted.
 
@@ -39,7 +40,11 @@ function C-Install-DurableMySqlServer {
 
     .EXAMPLE
     C-Install-DurableMySqlServer
-    In an elevated prompt.
+
+    .EXAMPLE
+    ssh threadripper 'Import-Module C:/Dev/AgentTMP/runs/Compze.DbPool/<branch>/DevScripts/Compze.DbPool.psm1 -DisableNameChecking -ErrorAction Stop; C-Install-DurableMySqlServer'
+    Over ssh the command runs elevated already. Use the prepared DbPool checkout from the running-on-threadripper skill in place
+    of <branch>.
     #>
     [CmdletBinding()]
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseApprovedVerbs', '')]
@@ -57,13 +62,9 @@ function C-Install-DurableMySqlServer {
     $configurationChanged = Set-TheConfigurationOfTheDurableMySqlServer $server
     Initialize-TheDataFolderOfTheDurableMySqlServer $server
 
-    $leftForAnElevatedPrompt = @(Get-WhatTheDurableMySqlServerLacksThatTakesElevation $server $configurationChanged)
-    if ($leftForAnElevatedPrompt) {
-        if (-not (Test-ThisPromptIsElevated)) {
-            throw "$($server.ServiceName) lacks what only an elevated prompt can give it: $($leftForAnElevatedPrompt -join '; '). Run C-Install-DurableMySqlServer again in an elevated prompt."
-        }
-        Install-WhatTheDurableMySqlServerLacks $server
-        Start-TheDurableMySqlServer $server -Restart:$configurationChanged
+    if (Get-WhatTheDurableMySqlServerLacksThatTakesElevation $server $configurationChanged) {
+        if (Test-ThisPromptIsElevated) { Install-WhatTheDurableMySqlServerLacksAndStartIt $server $configurationChanged }
+        else { Invoke-TheElevatedStepsBehindAUacPrompt $server $configurationChanged }
     }
     Wait-UntilTheDurableMySqlServerTakesConnections $server
     $settings = @(Set-TheLoginsAndSettingsOfTheDurableMySqlServer $server)
@@ -167,13 +168,44 @@ function Test-TheAccountHasFullControlOf([string]$account, [string]$folder) {
 }
 
 function Test-TheFirewallLetsInPort([int]$port) {
-    # Without elevation, Get-NetFirewallPortFilter refuses its -Protocol, and fails for some rules it can't read, and says so for each:
-    # the rules of ports opened by hand, which it reads, are those that matter here.
-    [bool](Get-NetFirewallPortFilter -ErrorAction SilentlyContinue | Where-Object { $_.Protocol -eq 'TCP' -and $_.LocalPort -contains "$port" } |
-           Get-NetFirewallRule | Where-Object { $_.Enabled -eq 'True' -and $_.Direction -eq 'Inbound' -and $_.Action -eq 'Allow' })
+    # The rules in effect, from the active store, with their port filters: Get-NetFirewallPortFilter alone, without elevation, misses
+    # rules it can't read and fails for them, and it missed one this command had just added (2026-12-14). The persistent store took
+    # 23 s to read so, the active store under a second.
+    [bool](Get-NetFirewallRule -Direction Inbound -Action Allow -Enabled True -PolicyStore ActiveStore -ErrorAction SilentlyContinue |
+           Get-NetFirewallPortFilter -ErrorAction SilentlyContinue | Where-Object { $_.Protocol -eq 'TCP' -and $_.LocalPort -contains "$port" })
 }
 
-# Gives the server what Get-WhatTheDurableMySqlServerLacksThatTakesElevation found it lacks: in an elevated prompt.
+# Runs Install-WhatTheDurableMySqlServerLacksAndStartIt in a process of its own, elevated through a UAC prompt, with no window, and
+# waits for it: throws what it failed with, or that the prompt was declined.
+function Invoke-TheElevatedStepsBehindAUacPrompt($server, [bool]$configurationChanged) {
+    $failure = Join-Path ([IO.Path]::GetTempPath()) "C-Install-DurableMySqlServer-$PID.failure.txt"
+    Remove-Item $failure -ErrorAction SilentlyContinue
+    $script = @"
+`$ErrorActionPreference = 'Stop'
+try {
+    `$module = Import-Module '$(Join-Path $script:RepositoryRoot 'DevScripts\Compze.DbPool.psm1')' -DisableNameChecking -PassThru
+    & `$module {
+        param([string]`$serviceName, [int]`$port, [string]`$besideService, [bool]`$configurationChanged)
+        Install-WhatTheDurableMySqlServerLacksAndStartIt (Get-TheDurableMySqlServer `$serviceName `$port `$besideService) `$configurationChanged
+    } '$($server.ServiceName)' $($server.Port) '$($server.BesideService)' `$$configurationChanged
+}
+catch {
+    `$_ | Out-String | Set-Content -Path '$failure'
+    exit 1
+}
+"@
+    $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($script))
+    $elevated = Start-Process -FilePath (Get-Process -Id $PID).Path -Verb RunAs -WindowStyle Hidden -Wait -PassThru -ArgumentList '-NoProfile', '-EncodedCommand', $encoded
+    if ($elevated.ExitCode -ne 0) { throw "The elevated steps of installing $($server.ServiceName) failed: $(Get-Content -Raw $failure -ErrorAction SilentlyContinue)" }
+}
+
+# Gives the server what Get-WhatTheDurableMySqlServerLacksThatTakesElevation found it lacks, and starts it, or restarts it for a
+# configuration that changed: in an elevated process.
+function Install-WhatTheDurableMySqlServerLacksAndStartIt($server, [bool]$configurationChanged) {
+    Install-WhatTheDurableMySqlServerLacks $server
+    Start-TheDurableMySqlServer $server -Restart:$configurationChanged
+}
+
 function Install-WhatTheDurableMySqlServerLacks($server) {
     if (-not (Test-TheAccountHasFullControlOf $server.Account $server.Folder)) {
         $output = & icacls $server.Folder /grant "$($server.Account):(OI)(CI)F" /T /Q 2>&1
