@@ -8,6 +8,21 @@ Each package's history before it moved here, from Compze's repository, is in its
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.37.0-alpha] - 2026-12-14
+
+- **Requires a newer minor version of Compze.Threading:** 0.29.0 (was 0.28.0), which marks its bux classes BX, not CE: BX
+  marks a bux, our word for beautifying, simplifying extensions for another library. Every package of the DbPool family
+  takes it through Compze.DbPool. Upgrading to this version upgrades Compze.Threading, Compze.Underscore 0.8.0 and
+  Compze.Unit 0.8.0 too, so their changelogs apply to this upgrade as well. What code of yours that uses them renames:
+  - `LazyCE<TValue>` is `LazyBX<TValue>`.
+  - `Unit` is in the root namespace `Compze`: `using Compze.SystemCE;` for it becomes `using Compze;`, needed only outside
+    a namespace under `Compze`, and `using static Compze.SystemCE.UnitStatics;` becomes `using static Compze.UnitStatics;`.
+  - Code compiled against Compze.Threading 0.28.0 that calls `caf()`, `Task.RunOnThreadPoolAsync`,
+    `Task.RunOnDedicatedThreadAsync`, `TryWaitAsync` or `ThreadPool.DescribeState` compiles unchanged, but must be rebuilt.
+  - Code of yours that also references Compze.Threading.Interprocess needs it at 0.29.0-alpha: each version of it
+    requires exactly its own family's Compze.Threading.
+- Nothing else changed.
+
 ## [0.36.0-alpha] - 2026-12-14
 
 - **A pool that names no commit durability gets the fastest:** `CommitDurability.Fastest` replaces `AsTheServerIs`, in
