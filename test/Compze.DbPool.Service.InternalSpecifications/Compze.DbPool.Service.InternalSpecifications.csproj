@@ -12,6 +12,11 @@
     <RuntimeHostConfigurationOption Include="Compze.DbPool.FailFastOnAPoolNeverDisposed" Value="true" />
   </ItemGroup>
   <ItemGroup>
+    <!-- Turns on xUnit's diagnostic messages, which dotnet test's console shows: DbPoolServiceSpecification's, which say which SQL
+         instances the run's services own. -->
+    <Content Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.0.0" />
     <PackageReference Include="xunit.runner.visualstudio" Version="4.0.1">
       <PrivateAssets>all</PrivateAssets>

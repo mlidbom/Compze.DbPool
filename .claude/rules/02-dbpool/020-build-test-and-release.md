@@ -11,7 +11,8 @@ dotnet test Compze.DbPool.slnx --no-build
   git ignores. Edit it, build, then test. The first build selects MySQL from the example.
 - **The server layers reserve from a DbPool service:** on Magnus's machines threadripper's, as `Directory.Build.targets`
   sets `CompzeDbPoolService` to `threadripper:7531` for test projects; in CI, one the job starts from its own build.
-- **The service's specifications** start services of their own on the selected database servers. On MySQL, those of commit
+- **The service's specifications** start services of their own on the selected database servers, and say which, with where
+  each master connection string comes from, in the run's output: on Magnus's machines threadripper's. On MySQL, those of commit
   durability also need a second MySQL server, set up otherwise than the first, at port 3307 of the first's machine unless
   `COMPOSABLE_MYSQL_SECOND_DATABASE_POOL_MASTER_CONNECTIONSTRING` names another: `C-Install-DelayedMySqlServer` installs it.
 
@@ -22,7 +23,8 @@ checkout with the `running-on-threadripper` skill and run the command in it thro
 The command's help gives an SSH example. Threadripper's SSH server refuses the PowerShell remoting subsystem.
 
 - `C-Start-DbPoolService`, `C-Stop-DbPoolService`: a service from this checkout's build, beside the installed one.
-  `-WebPagePort` gives it a web page.
+  `-WebPagePort` gives it a web page. It says in one line which servers it owns: those the environment names, threadripper's
+  on Magnus's machines.
 - `C-Remove-DbPoolDatabases -PoolName <pool>`, or `C-Stop-DbPoolService -DropItsDatabases`: drops the databases a service
   of a pool of its own, as for a measurement, leaves on the SQL instances.
 - `C-Measure-SqlServerCost { <command> } [-Session <session>]`: what a command, such as a test run, costs a SQL Server

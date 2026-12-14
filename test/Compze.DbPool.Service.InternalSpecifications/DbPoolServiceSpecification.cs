@@ -3,19 +3,22 @@ using Compze.DbPool.ServiceClient._internal.Protocol;
 using Compze.DbPool.Tests.Infrastructure;
 using Compze.DbPool.Tests.Infrastructure.Matrix;
 using Compze.Threading.ResourceAccess;
+using Xunit;
 
 namespace Compze.DbPool.Service.InternalSpecifications;
 
 ///<summary>A specification of the DbPool service, which runs a service of its own on the SQL instance of the engine it runs on, under a pool<br/>
 /// name of its own: so that it touches no database of another service, nor of another run of the specifications. While it runs, the pools<br/>
 /// of this process reserve from it, and when it ends, it drops everything the service left on the instance.</summary>
-///<remarks>A run killed before a specification ended leaves that specification's pool on the instance: the first specification of each<br/>
+///<remarks>The first specification of a run that owns an instance says which, in the run's output (<see cref="TheSqlInstance.Description"/>):<br/>
+/// the environment's master connection strings may name another machine's servers.<br/>
+/// A run killed before a specification ended leaves that specification's pool on the instance: the first specification of each<br/>
 /// engine in a run drops the pools of the specifications that no service owns (<see cref="TheSqlInstance.DropThePoolsOfKilledRunsAsync"/>).<br/>
 /// The specifications of a run go one at a time, so none of this run's is between two services of its own meanwhile.</remarks>
 public abstract class DbPoolServiceSpecification : UniversalTestBase
 {
-   ///<summary>The master connection strings of the instances this run has dropped the pools of killed runs on.</summary>
-   static readonly IThreadShared<HashSet<string>> PoolsOfKilledRunsDroppedOn = IThreadShared.New(new HashSet<string>());
+   ///<summary>The master connection strings of the instances this run's specifications have owned.</summary>
+   static readonly IThreadShared<HashSet<string>> InstancesOwnedInThisRun = IThreadShared.New(new HashSet<string>());
 
    readonly List<IDbPool> _pools = [];
    readonly List<PoolOfAnOlderClient> _poolsOfOlderClients = [];
@@ -67,8 +70,16 @@ public abstract class DbPoolServiceSpecification : UniversalTestBase
    protected override async Task InitializeAsyncInternal()
    {
       foreach(var instance in InstancesOfTheService)
-         if(PoolsOfKilledRunsDroppedOn.Locked(it => it.Add(instance.MasterConnectionString))) await instance.DropThePoolsOfKilledRunsAsync();
+         if(InstancesOwnedInThisRun.Locked(it => it.Add(instance.MasterConnectionString))) await FirstOwnedInThisRunAsync(instance);
       await StartTheServiceAsync();
+   }
+
+   ///<summary>Says which instance the run's specifications own, in the run's output, as an xUnit diagnostic message, and drops the pools of<br/>
+   /// killed runs from it.</summary>
+   static async Task FirstOwnedInThisRunAsync(TheSqlInstance instance)
+   {
+      TestContext.Current.SendDiagnosticMessage($"The specifications' services own {instance.Description}.");
+      await instance.DropThePoolsOfKilledRunsAsync();
    }
 
    ///<summary>Starts the specification's service, at the port it had before when it is restarted, and points the pools of this process at it.</summary>
