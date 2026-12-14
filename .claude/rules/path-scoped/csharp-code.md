@@ -18,8 +18,9 @@ tooling can't know: the conventions DbPool shares with Compze, where it grew up.
 
 ## Extension methods
 
-- Logic that operates on a type it doesn't own becomes an extension method on that type, for discoverability. Extension
-  classes carry the `{TypeName}CE` suffix.
+- Logic that operates on a type it doesn't own becomes an extension method on that type, for discoverability.
+- **A bux's classes carry BX:** the extensions of another library's type, `{TypeName}BX`, such as `DbConnectionBX`.
+  Extension classes of Compze's own types keep the `{TypeName}CE` suffix until Magnus decides their mark.
 - **Use extension blocks, not the old `this T @this` syntax,** and name the receiver `@this`.
 
 ## Async

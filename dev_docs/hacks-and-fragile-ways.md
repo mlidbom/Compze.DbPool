@@ -7,7 +7,7 @@ Each entry's code carries a `hack:` comment naming it, so that one search finds 
 
 - **Does:** turns a `SocketException` whose `SocketErrorCode` is WSA_E_CANCELLED (10111), which `SocketError` has no
   member for, into an `OperationCanceledException` for the caller's token, while that token is cancelled.
-  `DbConnectionCE.OpenReportingCancellationAsSuchAsync`, in `src/Compze.DbPool/_internal/Connections/DbConnectionCE.cs`,
+  `DbConnectionBX.OpenReportingCancellationAsSuchAsync`, in `src/Compze.DbPool/_internal/Connections/DbConnectionBX.cs`,
   through which every asynchronous open of DbPool's goes: a pool's opens for its users, its checks of the sessions its
   process kept to a database, and the DbPool service's own.
 - **Works around:** a race in .NET's name lookup on Windows (`NameResolutionPal.Windows.cs`, .NET 11). When the token is

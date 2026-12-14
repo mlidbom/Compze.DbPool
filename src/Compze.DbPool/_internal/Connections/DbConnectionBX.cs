@@ -5,7 +5,7 @@ using Compze.Threading.Tasks;
 namespace Compze.DbPool._internal.Connections;
 
 ///<summary>Opening a <see cref="DbConnection"/> the way every asynchronous open in DbPool does: see <see cref="OpenReportingCancellationAsSuchAsync"/>.</summary>
-static class DbConnectionCE
+static class DbConnectionBX
 {
    extension(DbConnection @this)
    {
