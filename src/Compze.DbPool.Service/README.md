@@ -125,20 +125,23 @@ per database. Only MySQL sets it for the whole server: a second MySQL server, se
 for commits that don't wait.
 
 **A pool may ask how its commits wait for the disk,** `IDbPool.MsSql(durability: CommitDurability.Full)`, or `Delayed`, as a
-performance test that measures what production would see does; one that asks for neither gets the server's. The service
-reads how each server commits as it takes the server's lock, and each second after, and lends each pool from an instance
-that commits as it asks, or refuses it, naming the service and the server it lacks: never the other durability.
+performance test that measures what production would see does; one that asks for neither gets `Fastest`, the default:
+`Delayed` wherever a pool may choose. The service reads how each server commits as it takes the server's lock, and each
+second after, and lends each pool from an instance that commits as it asks, or refuses it, naming the service and the server
+it lacks: never the other durability.
 
 - **SQL Server:** the service sets each database it lends the pool, its `DELAYED_DURABILITY`, `DISABLED` or `FORCED`, as it
-  sets it up, and sets it back as the database comes back, to model's when the pool asked for neither. Setting it waits for
-  no other session in the database. A database a test set itself is set back too.
+  sets it up, and sets it back as the database comes back. A database it creates or resets is `FORCED`, as `Fastest` asks,
+  so lending it to most pools sets nothing. Setting it waits for no other session in the database. A database a test set
+  itself is set back too.
 - **PostgreSQL:** the service lends the pool a connection string whose `Options` start each session with
   `synchronous_commit` on or off. `ALTER DATABASE … SET` would reach only the sessions started after it, and a process keeps
   pooled sessions to the databases it is lent again. A returned database loses whatever settings a test gave it with
   `ALTER DATABASE … SET`. A server with `fsync` off never waits for the disk: it refuses `Full`.
 - **MySQL:** a server sets it for every database on it, and refuses either setting for a session, so the service owns a
-  second MySQL server, set up the other way, and lends each pool from one that commits as it asks. The first configured
-  lends the pools that ask for neither. Without the second, a pool asking for the first's other durability is refused.
+  second MySQL server, set up the other way, and lends each pool from one that commits as it asks. The first whose commits
+  don't wait lends the pools that ask for `Fastest`, and the first configured when none is. Without the second, a pool
+  asking for the first's other durability is refused.
 
 **`Full` is what the server does when set up as production's are, on the machine's own drive:** a drive with a volatile
 cache and no power-loss protection may answer before what it holds is safe. On Windows, PostgreSQL's default
@@ -159,13 +162,15 @@ server on a Windows machine, from the MySQL already installed there: a Windows s
 folder under `%ProgramData%\MySQL`, port 3307, and no X Protocol listener; commits that don't wait for the disk,
 `innodb_flush_log_at_trx_commit = 2` and `sync_binlog = 0`, persisted, with binary logs kept a day; room for 2,000
 connections; and the root logins of the MySQL beside it, with the development password. Registering the service takes an
-elevated prompt; a second run changes nothing. Then name it in the service's configuration, first, so that it lends the
-pools that ask for neither durability: `"MySql": ["Server=localhost;Port=3307;…", "Server=localhost;Port=3306;…"]`, and
-restart the service. It costs about half a gigabyte of memory, and nothing of the processors while idle.
+elevated prompt; a second run changes nothing. Then name it in the service's configuration beside the first,
+`"MySql": ["Server=localhost;Port=3306;…", "Server=localhost;Port=3307;…"]`, and restart the service. It costs about half a gigabyte of memory, and nothing of the processors while idle.
 
-`status` shows how each instance commits, and each pool and database lent what its pool asked for. A pool of 0.35.0-alpha
-or later asking a service of 0.34.0-alpha or earlier for `Full` or `Delayed` throws, as such a service ignores the request,
-and lends as the server commits.
+`status` shows how each instance commits, and each pool and database lent what its pool asked for: `Fastest: Delayed`, or
+`Fastest: Full`, for one that asked for the fastest. A pool of 0.35.0-alpha or later asking a service of 0.34.0-alpha or
+earlier for `Full` or `Delayed` throws, as such a service ignores the request, and lends as the server commits. Pools and
+services of 0.35.0-alpha and later work together either way round: a pool of 0.35.0-alpha asking for its default,
+`AsTheServerIs`, gets `Fastest` from a later service, and a later pool asking for `Fastest` gets from a service of
+0.35.0-alpha what that service's default gives, as the server commits, from the first MySQL server configured on MySQL.
 
 A test project names the service's machine and port, such as `192.168.0.11:7531`, in its build property
 `CompzeDbPoolService`: see Compze.DbPool.ServiceClient's README. A test on the service's own machine finds it at port 7531
@@ -203,7 +208,8 @@ engines and states are by name. It holds no credentials: an instance is named by
 - **Each of `Instances`:** `Engine`, `PostgreSql`, `MySql` or `MicrosoftSql`; `Server`, as the text names it, such as
   `PostgreSQL at localhost:5432`; `Address`, where the service reaches it, `host:port` for PostgreSQL and MySQL and SQL
   Server's data source, null from a service of 0.28.1-alpha or earlier; `ServerCommitDurability`, how its commits wait for
-  the disk, as the service last read its server: `AsTheServerIs`, `Full` or `Delayed`, `APoolMayChoose`, and `Settings`,
+  the disk, as the service last read its server: `AsTheServerIs`, as the server is set up, `Full` or `Delayed`,
+  `APoolMayChoose`, and `Settings`,
   the server's settings that decide it, null before the service owned it and from a service of 0.34.0-alpha or earlier;
   `WhyNotOwned`, null when the service owns it;
   `Databases`; `Pools`; `RequestsWaiting`; and `LastMinute`, null before a whole minute has passed.

@@ -34,8 +34,9 @@ function C-Install-DelayedMySqlServer {
 
     It ends by listing each setting as the server reports it, and fails for one other than wanted.
 
-    A DbPool service lends from it once its configuration names it beside the MySQL server as installed, first, as the first
-    configured lends the pools that ask for no durability: "MySql": ["<this one>", "<the server as installed>"].
+    A DbPool service lends from it once its configuration names it beside the MySQL server as installed:
+    "MySql": ["<the server as installed>", "<this one>"]. From 0.36.0-alpha on, the service lends it the pools that ask for
+    CommitDurability.Fastest, the default, wherever the configuration names it; before, the first configured lent them.
 
     .PARAMETER ServiceName
     The name of the Windows service, and of the server's folder under %ProgramData%\MySQL.

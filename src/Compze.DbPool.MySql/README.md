@@ -39,9 +39,10 @@ Compze.DbPool.Service's README says.
 
 A pool asks whether a commit to its databases returns before or after the server has it on disk, as a performance test that
 measures what production would see does: `IDbPool.MySql(durability: CommitDurability.Full)`, or `Delayed` for fast tests.
-Unless asked, they commit as the server is set up, which a test server set up for speed may make `Delayed`. A MySQL server
-sets it for every database on it, so the DbPool service lends a pool that asks for the other durability from a second MySQL
-server set up the other way, which its configuration names beside the first: Compze.DbPool.Service's README tells how. A
+A MySQL server sets it for every database on it, so the DbPool service lends a pool that asks for the other durability from
+a second MySQL server set up the other way, which its configuration names beside the first: Compze.DbPool.Service's README
+tells how. Unless asked, a pool gets `Fastest`, the default: from a MySQL server of the service whose commits don't wait,
+`Delayed`, and with none, as the first configured is set up. A
 pool asking for what its DbPool service can't give throws as it first reserves, naming the service and the server it lacks:
 never the other durability. So does one asking a service older than 0.35.0-alpha for `Full` or `Delayed`. A pool that joins
 a shared reservation asks for the durability of the pool that shares it.

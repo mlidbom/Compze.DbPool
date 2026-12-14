@@ -8,6 +8,32 @@ Each package's history before it moved here, from Compze's repository, is in its
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.36.0-alpha] - 2026-12-14
+
+- **A pool that names no commit durability gets the fastest:** `CommitDurability.Fastest` replaces `AsTheServerIs`, in
+  Compze.DbPool, as the default of `IDbPool.MsSql(…)`, `MySql(…)` and `PgSql(…)`. Code that wrote `AsTheServerIs` writes
+  `Fastest`, or leaves the argument out. The database servers may then keep the settings they are installed with, whose
+  commits wait for the disk, as production's do, and the tests still run fast.
+  - **SQL Server and PostgreSQL:** the pool's databases commit `Delayed`, however the server is set up.
+  - **MySQL:** the DbPool service lends the pool from a MySQL server it owns whose commits don't wait for the disk, wherever
+    its configuration names it, and with none, from the first configured, committing as that server is set up.
+  - `Full` and `Delayed` are as they were: a pool gets exactly what it asks for, or its first reservation throws.
+- **Compze.DbPool.Service on SQL Server sets a database it creates or resets to `DELAYED_DURABILITY = FORCED`,** as a pool
+  asking for `Fastest` needs it, so lending it to such a pool sets nothing; a database lent to a pool asking for `Full` is
+  set to `DISABLED` as before.
+- **Compze.DbPool.Service's `status` and web pages** show a pool that asked for the fastest as `Fastest: Delayed` or
+  `Fastest: Full`, what its instance gives it.
+- **Pools and services of 0.35.0-alpha and 0.36.0-alpha work together either way round:** the protocol stays at version 2,
+  and names `Fastest` as 0.35.0-alpha named its default, `AsTheServerIs`. A pool of 0.35.0-alpha asking for its default
+  gets `Fastest` from a service of 0.36.0-alpha. A pool of 0.36.0-alpha asking for `Fastest` gets from a service of
+  0.35.0-alpha its databases as their server commits, which on a server with the settings it is installed with is `Full`,
+  and on MySQL from the first MySQL server configured. Pools of 0.34.0-alpha and earlier, which name no durability, get
+  `Fastest` from a service of 0.36.0-alpha.
+- **Compze.DbPool.Service's README no longer has test servers set up for speed:** a server keeps the commit settings it
+  is installed with, and a second MySQL server, set up for speed, lends the MySQL pools that ask for `Fastest` or
+  `Delayed`. The development command `C-Install-DelayedMySqlServer` installs it on a Windows machine, in place of
+  `C-Install-DurableMySqlServer`, whose second server waited for the disk.
+
 ## [0.35.0-alpha] - 2026-12-14
 
 - **A pool chooses whether its databases' commits wait for the disk:** `IDbPool.MsSql(durability: CommitDurability.Full)`,

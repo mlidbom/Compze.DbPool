@@ -40,8 +40,8 @@ Compze.DbPool.Service's README says.
 
 A pool asks whether a commit to its databases returns before or after the server has it on disk, as a performance test that
 measures what production would see does: `IDbPool.PgSql(durability: CommitDurability.Full)`, or `Delayed` for fast tests.
-Unless asked, they commit as the server is set up, which a test server set up for speed may make `Delayed`. Each session the
-pool opens starts with `synchronous_commit` set so, an option of the connection string the DbPool service lends, which
+Unless asked, a pool gets `Fastest`, the default: `Delayed`, however the server is set up. Each session the pool opens starts
+with `synchronous_commit` set so, an option of the connection string the DbPool service lends, which
 `Options` given through `WithConnectionSettings` come after. A server with `fsync` off can't give `Full`. A pool asking for
 what its DbPool service can't give throws as it first reserves, naming the service and the server it lacks: never the other
 durability. So does one asking a service older than 0.35.0-alpha for `Full` or `Delayed`. A pool that joins a shared
