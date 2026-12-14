@@ -14,6 +14,9 @@ function C-Start-DbPoolService {
     It owns the SQL instances the master connection strings name, as the tests of this machine always found them: the
     environment variables COMPOSABLE_MSSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING, COMPOSABLE_PGSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING
     and COMPOSABLE_MYSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING, or the servers on this machine with the development credentials.
+    On MySQL also the second server, for the pools that ask for the commit durability the first lacks, as the service's
+    specifications find it: COMPOSABLE_MYSQL_SECOND_DATABASE_POOL_MASTER_CONNECTIONSTRING, or port 3307 of the first's machine,
+    as C-Install-DurableMySqlServer installs it, when it answers there.
     Its configuration file and its log are in a folder of its own under $env:TEMP\Compze.DbPool.Service.
 
     It listens on this machine only (127.0.0.1) unless given -ListenOn, an address other machines can reach it at.
@@ -73,6 +76,7 @@ function C-Start-DbPoolService {
     }
     if ($null -ne $WaitForADatabaseItsProcessKeeps -and -not $PoolName) { throw "-WaitForADatabaseItsProcessKeeps needs -PoolName: only the program that names a pool sets the wait." }
     if ($null -ne $KeepAnIdleSessionInADatabase -and -not $PoolName) { throw "-KeepAnIdleSessionInADatabase needs -PoolName: only the program that names a pool sets how long." }
+    if (Test-DbPoolServiceTakesConnections -Port $Port) { throw "Something listens at port $Port already, such as another DbPool service: give this one a -Port of its own." }
     $program = if ($PoolName) { $service.ProgramNamingItsPool } else { $service.Program }
     if (-not (Test-Path $program)) { throw "There is no build of the DbPool service at $($program): run dotnet build Compze.DbPool.slnx first." }
 
@@ -104,15 +108,32 @@ function C-Start-DbPoolService {
 # of this machine always found them: the environment variables COMPOSABLE_*_DATABASE_POOL_MASTER_CONNECTIONSTRING, or the
 # servers on this machine with the development credentials.
 function Set-DbPoolServiceConfigurationFile([string]$Path, [string]$ListenOn, [int]$Port, [Nullable[int]]$WebPagePort) {
+    $mySql = [Environment]::GetEnvironmentVariable('COMPOSABLE_MYSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING') ?? 'Server=localhost;Database=mysql;Uid=root;Pwd=Development!1;'
     $configuration = [ordered]@{
         ListenOn     = $ListenOn
         Port         = $Port
         PostgreSql   = [Environment]::GetEnvironmentVariable('COMPOSABLE_PGSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING') ?? 'Host=localhost;Database=postgres;Username=postgres;Password=Development!1;'
-        MySql        = [Environment]::GetEnvironmentVariable('COMPOSABLE_MYSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING') ?? 'Server=localhost;Database=mysql;Uid=root;Pwd=Development!1;'
+        MySql        = @(@($mySql) + @(Get-TheSecondMySqlServerBeside $mySql))
         MicrosoftSql = [Environment]::GetEnvironmentVariable('COMPOSABLE_MSSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING') ?? 'Data Source=localhost;Initial Catalog=master;Integrated Security=True;TrustServerCertificate=True;'
     }
     if ($null -ne $WebPagePort) { $configuration.WebPagePort = $WebPagePort }
     $configuration | ConvertTo-Json | Set-Content $Path -Encoding utf8
+}
+
+# The master connection string of the second MySQL server, whose commits wait for the disk otherwise than the first's, beside the
+# one $firstMySql names: COMPOSABLE_MYSQL_SECOND_DATABASE_POOL_MASTER_CONNECTIONSTRING, else port 3307 of the first's machine when
+# something answers there. Nothing when neither.
+function Get-TheSecondMySqlServerBeside([string]$firstMySql) {
+    $named = [Environment]::GetEnvironmentVariable('COMPOSABLE_MYSQL_SECOND_DATABASE_POOL_MASTER_CONNECTIONSTRING')
+    if ($named) { return $named }
+    # Through the builder's methods: PowerShell takes a property or an index of a dictionary, which the builder is, for a key of it.
+    $second = [Data.Common.DbConnectionStringBuilder]::new()
+    $second.set_ConnectionString($firstMySql)
+    $second.set_Item('Port', 3307)
+    $client = [Net.Sockets.TcpClient]::new()
+    try { if ($client.ConnectAsync($second.get_Item('Server'), 3307).Wait(1000) -and $client.Connected) { $second.get_ConnectionString() } }
+    catch { } # Refused, or no such host: no second server answers there.
+    finally { $client.Dispose() }
 }
 
 # Where this checkout's DbPool service runs from, and keeps its configuration, log, process id and, for a pool of its
