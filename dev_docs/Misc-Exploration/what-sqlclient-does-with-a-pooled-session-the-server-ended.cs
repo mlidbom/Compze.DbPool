@@ -2,7 +2,7 @@
 #:property NuGetAuditMode=direct
 
 // What does SqlClient do with a pooled session the server ended while it sat idle in its pool? Against the server the
-// COMPOSABLE_MSSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING environment variable names, in a database of its own:
+// COMPZE_MSSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING environment variable names, in a database of its own:
 // dotnet run --file what-sqlclient-does-with-a-pooled-session-the-server-ended.cs
 //
 // Three connections open at once, each session takes an application lock it owns and begins a transaction in T-SQL with an insert,
@@ -15,7 +15,7 @@
 using System.Data.Common;
 using Microsoft.Data.SqlClient;
 
-var master = Environment.GetEnvironmentVariable("COMPOSABLE_MSSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING")!;
+var master = Environment.GetEnvironmentVariable("COMPZE_MSSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING")!;
 var db = "dbpool_keep_probe";
 object? Scalar(DbConnection c, string sql) { using var cmd = c.CreateCommand(); cmd.CommandText = sql; return cmd.ExecuteScalar(); }
 using (var m = new SqlConnection(master)) { m.Open(); Scalar(m, $"IF DB_ID('{db}') IS NULL CREATE DATABASE {db}"); }

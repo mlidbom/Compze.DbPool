@@ -3,7 +3,7 @@
 #:property NuGetAuditMode=direct
 
 // What do Npgsql and MySqlConnector do with a pooled session the server ended while it sat idle in their pool? Against the servers
-// the COMPOSABLE_PGSQL_ / COMPOSABLE_MYSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING environment variables name, in a database of its
+// the COMPZE_PGSQL_ / COMPZE_MYSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING environment variables name, in a database of its
 // own: dotnet run --file what-a-driver-does-with-a-pooled-session-the-server-ended.cs -- pg   (or my; add "" prepare for Npgsql
 // with a prepared statement on each session)
 //
@@ -28,7 +28,7 @@ using Npgsql;
 using MySqlConnector;
 
 var engine = args[0];
-var master = engine == "pg" ? Environment.GetEnvironmentVariable("COMPOSABLE_PGSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING")! : Environment.GetEnvironmentVariable("COMPOSABLE_MYSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING")!;
+var master = engine == "pg" ? Environment.GetEnvironmentVariable("COMPZE_PGSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING")! : Environment.GetEnvironmentVariable("COMPZE_MYSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING")!;
 var db = "dbpool_keep_probe";
 DbConnection New(string cs) => engine == "pg" ? new NpgsqlConnection(cs) : new MySqlConnection(cs);
 string WithDb(string cs, bool pooled) => engine == "pg"

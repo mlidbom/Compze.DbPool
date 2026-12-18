@@ -73,7 +73,7 @@ jobs:
 
     env:
       # The service's specifications start services of their own on the job's server. PostgreSQL's and MySQL's defaults name it.
-      COMPOSABLE_MSSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING: "Data Source=localhost;Initial Catalog=master;User Id=sa;Password=Development!1;TrustServerCertificate=True;"
+      COMPZE_MSSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING: "Data Source=localhost;Initial Catalog=master;User Id=sa;Password=Development!1;TrustServerCertificate=True;"
 
     steps:
       - uses: actions/checkout@v7

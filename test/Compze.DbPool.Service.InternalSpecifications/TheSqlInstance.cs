@@ -37,7 +37,7 @@ public sealed class TheSqlInstance
    /// don't wait for the disk, unlike the first's as installed, as CI's second MySQL server is set up too. A MySQL server sets<br/>
    /// how its commits wait for the disk for every database on it, so a service lends the pools that ask for the other from a second.</summary>
    internal static TheSqlInstance TheSecondMySqlServer() =>
-      new(SqlLayer.MySql, MasterConnectionStringAndItsSource.InTheEnvironmentVariable("COMPOSABLE_MYSQL_SECOND_DATABASE_POOL_MASTER_CONNECTIONSTRING")
+      new(SqlLayer.MySql, MasterConnectionStringAndItsSource.InTheEnvironmentVariable("COMPZE_MYSQL_SECOND_DATABASE_POOL_MASTER_CONNECTIONSTRING")
                        ?? new(new MySqlConnectionStringBuilder(Of(SqlLayer.MySql).MasterConnectionString) { Port = 3307 }.ConnectionString, "beside the first, as the environment names none"));
 
    ///<summary>The instance of the engine the specification runs on.</summary>
@@ -57,18 +57,18 @@ public sealed class TheSqlInstance
 
    MasterConnectionStringAndItsSource TheMasterConnectionStringAndItsSource => _masterConnectionStringOfAnother ?? _layer switch
    {
-      SqlLayer.PgSql => MasterConnectionStringAndItsSource.InTheEnvironmentVariable("COMPOSABLE_PGSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING")
+      SqlLayer.PgSql => MasterConnectionStringAndItsSource.InTheEnvironmentVariable("COMPZE_PGSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING")
                      ?? MasterConnectionStringAndItsSource.OfThisMachine("Host=localhost;Database=postgres;Username=postgres;Password=Development!1;"),
-      SqlLayer.MySql => MasterConnectionStringAndItsSource.InTheEnvironmentVariable("COMPOSABLE_MYSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING")
+      SqlLayer.MySql => MasterConnectionStringAndItsSource.InTheEnvironmentVariable("COMPZE_MYSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING")
                      ?? MasterConnectionStringAndItsSource.OfThisMachine("Server=localhost;Database=mysql;Uid=root;Pwd=Development!1;"),
-      SqlLayer.MsSql => MasterConnectionStringAndItsSource.InTheEnvironmentVariable("COMPOSABLE_MSSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING")
+      SqlLayer.MsSql => MasterConnectionStringAndItsSource.InTheEnvironmentVariable("COMPZE_MSSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING")
                      ?? MasterConnectionStringAndItsSource.OfThisMachine("Data Source=localhost;Initial Catalog=master;User Id=sa;Password=Development!1;TrustServerCertificate=True;"),
       _ => throw new UnreachableException($"{_layer} is not a {nameof(SqlLayer)}.")
    };
 
    ///<summary>Which instance this is, for the run's output: its engine and its server's address, as the service's log names it, and where its<br/>
    /// master connection string comes from, never its credentials. Such as<br/>
-   /// <c>MySQL at 192.168.0.11:3306, from the environment variable COMPOSABLE_MYSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING</c>.</summary>
+   /// <c>MySQL at 192.168.0.11:3306, from the environment variable COMPZE_MYSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING</c>.</summary>
    internal string Description => $"{Served().Description}, {TheMasterConnectionStringAndItsSource.Source}";
 
    ///<summary>A master connection string, and where it comes from, as <see cref="Description"/> tells it.</summary>

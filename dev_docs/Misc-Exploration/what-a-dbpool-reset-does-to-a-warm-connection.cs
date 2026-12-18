@@ -29,12 +29,12 @@ const string Reset = """
 if(args.Contains("sqlserver")) await ProbeSqlServer();
 if(args.Contains("postgresql")) await ProbePostgreSql();
 if(args.Contains("mysql")) await ProbeMySql();
-if(args.Contains("drop-postgresql")) await Execute(new NpgsqlConnection(Environment.GetEnvironmentVariable("COMPOSABLE_PGSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING")!), $"DROP DATABASE IF EXISTS {ProbeDatabase} WITH (FORCE)", commandTimeoutSeconds: 600);
+if(args.Contains("drop-postgresql")) await Execute(new NpgsqlConnection(Environment.GetEnvironmentVariable("COMPZE_PGSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING")!), $"DROP DATABASE IF EXISTS {ProbeDatabase} WITH (FORCE)", commandTimeoutSeconds: 600);
 
 async Task ProbeSqlServer()
 {
    Console.WriteLine("== SQL Server");
-   var master = Environment.GetEnvironmentVariable("COMPOSABLE_MSSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING")!;
+   var master = Environment.GetEnvironmentVariable("COMPZE_MSSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING")!;
    await Execute(new SqlConnection(master), $"IF DB_ID('{ProbeDatabase}') IS NOT NULL BEGIN ALTER DATABASE [{ProbeDatabase}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{ProbeDatabase}] END; CREATE DATABASE [{ProbeDatabase}]; ALTER DATABASE [{ProbeDatabase}] SET READ_COMMITTED_SNAPSHOT ON;");
    var database = new SqlConnectionStringBuilder(master) { InitialCatalog = ProbeDatabase, MaxPoolSize = 10 }.ConnectionString;
    var otherPool = new SqlConnectionStringBuilder(database) { ApplicationName = "probe other pool" }.ConnectionString;
@@ -57,7 +57,7 @@ async Task ProbeSqlServer()
 async Task ProbePostgreSql()
 {
    Console.WriteLine("== PostgreSQL");
-   var master = Environment.GetEnvironmentVariable("COMPOSABLE_PGSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING")!;
+   var master = Environment.GetEnvironmentVariable("COMPZE_PGSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING")!;
    await Execute(new NpgsqlConnection(master), $"DROP DATABASE IF EXISTS {ProbeDatabase} WITH (FORCE)", commandTimeoutSeconds: 600);
    await Execute(new NpgsqlConnection(master), $"CREATE DATABASE {ProbeDatabase}");
    var database = new NpgsqlConnectionStringBuilder(master) { Database = ProbeDatabase, MinPoolSize = 1, MaxPoolSize = 10, ConnectionIdleLifetime = 10 }.ConnectionString;
@@ -93,7 +93,7 @@ async Task<long> PhysicalSessions(string master)
 async Task ProbeMySql()
 {
    Console.WriteLine("== MySQL");
-   var master = Environment.GetEnvironmentVariable("COMPOSABLE_MYSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING")!;
+   var master = Environment.GetEnvironmentVariable("COMPZE_MYSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING")!;
    await Execute(new MySqlConnection(master), $"DROP DATABASE IF EXISTS {ProbeDatabase}; CREATE DATABASE {ProbeDatabase};");
    var database = new MySqlConnectionStringBuilder(master) { Database = ProbeDatabase, MinimumPoolSize = 1, MaximumPoolSize = 10 }.ConnectionString;
 

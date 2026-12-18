@@ -2,7 +2,7 @@
 #:property NuGetAuditMode=direct
 
 // Which database is a pooled MySqlConnector session in once a statement switched it into another with USE, and its connection went
-// back to the pool? Against the server the COMPOSABLE_MYSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING environment variable names, in a
+// back to the pool? Against the server the COMPZE_MYSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING environment variable names, in a
 // database of its own: dotnet run --file which-database-a-pooled-mysql-session-is-in-after-a-use.cs
 //
 // A pooled connection to the master connection string's database switches into the database with USE and is closed into the pool.
@@ -20,7 +20,7 @@
 // So a session the service switches into a database is switched back out before its connection goes back to the pool.
 using MySqlConnector;
 
-var master = new MySqlConnectionStringBuilder(Environment.GetEnvironmentVariable("COMPOSABLE_MYSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING")
+var master = new MySqlConnectionStringBuilder(Environment.GetEnvironmentVariable("COMPZE_MYSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING")
                                               ?? "Server=localhost;Database=mysql;Uid=root;Pwd=Development!1;")
              {
                 Pooling = true,

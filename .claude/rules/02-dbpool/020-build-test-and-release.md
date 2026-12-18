@@ -14,7 +14,7 @@ dotnet test Compze.DbPool.slnx --no-build
 - **The service's specifications** start services of their own on the selected database servers, and say which, with where
   each master connection string comes from, in the run's output: on Magnus's machines threadripper's. On MySQL, those of commit
   durability also need a second MySQL server, set up otherwise than the first, at port 3307 of the first's machine unless
-  `COMPOSABLE_MYSQL_SECOND_DATABASE_POOL_MASTER_CONNECTIONSTRING` names another: `C-Install-DelayedMySqlServer` installs it.
+  `COMPZE_MYSQL_SECOND_DATABASE_POOL_MASTER_CONNECTIONSTRING` names another: `C-Install-DelayedMySqlServer` installs it.
 
 ## The development commands
 

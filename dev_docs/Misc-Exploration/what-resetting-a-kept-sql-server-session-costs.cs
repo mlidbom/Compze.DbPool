@@ -4,7 +4,7 @@
 // What resetting a kept pooled session costs: reopening a pooled connection and running one statement, which makes SqlClient
 // send sp_reset_connection with it, against the same statement on a connection that stays open, which sends no reset.
 // Usage: dotnet run --file what-resetting-a-kept-sql-server-session-costs.cs -- [local|threadripper] [iterations]
-//    local: this machine's default instance, Windows authentication. threadripper: COMPOSABLE_MSSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING's.
+//    local: this machine's default instance, Windows authentication. threadripper: COMPZE_MSSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING's.
 //    SQL Server's processor time is the sum of its schedulers' total_cpu_usage_ms: the whole instance's, so measure on a quiet one.
 //
 // Measured 2026-12-06, SQL Server 2025 and SqlClient 6.1.3: 5,000 operations of each kind on Magnus's workstation's instance, otherwise
@@ -26,7 +26,7 @@ var target = args.FirstOrDefault() ?? "local";
 var iterations = args.Length > 1 ? int.Parse(args[1]) : 5000;
 var baseString = target == "local"
                     ? "Server=.;Integrated Security=true;TrustServerCertificate=true;Database=tempdb"
-                    : new SqlConnectionStringBuilder(Environment.GetEnvironmentVariable("COMPOSABLE_MSSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING")) { InitialCatalog = "tempdb" }.ConnectionString;
+                    : new SqlConnectionStringBuilder(Environment.GetEnvironmentVariable("COMPZE_MSSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING")) { InitialCatalog = "tempdb" }.ConnectionString;
 var pooled = baseString + ";Application Name=bench-pooled;Pooling=true";
 var observer = baseString + ";Application Name=bench-observer;Pooling=false";
 

@@ -12,10 +12,10 @@ function C-Start-DbPoolService {
     C-Stop-DbPoolService stops it.
 
     It owns the SQL instances the master connection strings name, as the tests of this machine always found them: the
-    environment variables COMPOSABLE_MSSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING, COMPOSABLE_PGSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING
-    and COMPOSABLE_MYSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING, or the servers on this machine with the development credentials.
+    environment variables COMPZE_MSSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING, COMPZE_PGSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING
+    and COMPZE_MYSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING, or the servers on this machine with the development credentials.
     On MySQL also the second server, for the pools that ask for the commit durability the first lacks, as the service's
-    specifications find it: COMPOSABLE_MYSQL_SECOND_DATABASE_POOL_MASTER_CONNECTIONSTRING, or port 3307 of the first's machine,
+    specifications find it: COMPZE_MYSQL_SECOND_DATABASE_POOL_MASTER_CONNECTIONSTRING, or port 3307 of the first's machine,
     as C-Install-DelayedMySqlServer installs it, when it answers there.
     As it starts, it says in one line which they are: each one's server, and where its master connection string comes from. The
     environment may name another machine's servers, as on Magnus's machine, where they are threadripper's.
@@ -109,16 +109,16 @@ function C-Start-DbPoolService {
 }
 
 # The SQL instances a service of this checkout owns, as the tests of this machine always found them: each engine's server that
-# its master connection string names, in the environment variable COMPOSABLE_*_DATABASE_POOL_MASTER_CONNECTIONSTRING, or else this
+# its master connection string names, in the environment variable COMPZE_*_DATABASE_POOL_MASTER_CONNECTIONSTRING, or else this
 # machine's, with the development credentials. On MySQL also the second server, when there is one (Get-TheSecondMySqlServerBeside).
 # Each is its Engine, its ConnectionString, where that comes from, its Source, and the Address of its server.
 function Get-SqlInstancesOfAServiceOfThisCheckout {
-    $mySql = New-SqlInstanceFromTheEnvironment 'MySQL' 'COMPOSABLE_MYSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING' 'Server=localhost;Database=mysql;Uid=root;Pwd=Development!1;'
+    $mySql = New-SqlInstanceFromTheEnvironment 'MySQL' 'COMPZE_MYSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING' 'Server=localhost;Database=mysql;Uid=root;Pwd=Development!1;'
     @(
-        New-SqlInstanceFromTheEnvironment 'PostgreSQL' 'COMPOSABLE_PGSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING' 'Host=localhost;Database=postgres;Username=postgres;Password=Development!1;'
+        New-SqlInstanceFromTheEnvironment 'PostgreSQL' 'COMPZE_PGSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING' 'Host=localhost;Database=postgres;Username=postgres;Password=Development!1;'
         $mySql
         Get-TheSecondMySqlServerBeside $mySql.ConnectionString
-        New-SqlInstanceFromTheEnvironment 'SQL Server' 'COMPOSABLE_MSSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING' 'Data Source=localhost;Initial Catalog=master;Integrated Security=True;TrustServerCertificate=True;'
+        New-SqlInstanceFromTheEnvironment 'SQL Server' 'COMPZE_MSSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING' 'Data Source=localhost;Initial Catalog=master;Integrated Security=True;TrustServerCertificate=True;'
     )
 }
 
@@ -172,10 +172,10 @@ function Set-DbPoolServiceConfigurationFile([string]$Path, [object[]]$Instances,
 }
 
 # The second MySQL server, set up to wait for the disk otherwise than the first, beside the one $firstMySql names:
-# COMPOSABLE_MYSQL_SECOND_DATABASE_POOL_MASTER_CONNECTIONSTRING, else port 3307 of the first's machine when something answers there.
+# COMPZE_MYSQL_SECOND_DATABASE_POOL_MASTER_CONNECTIONSTRING, else port 3307 of the first's machine when something answers there.
 # Nothing when neither.
 function Get-TheSecondMySqlServerBeside([string]$firstMySql) {
-    $variable = 'COMPOSABLE_MYSQL_SECOND_DATABASE_POOL_MASTER_CONNECTIONSTRING'
+    $variable = 'COMPZE_MYSQL_SECOND_DATABASE_POOL_MASTER_CONNECTIONSTRING'
     $named = [Environment]::GetEnvironmentVariable($variable)
     if ($named) { return New-SqlInstance 'MySQL' $named "from the environment variable $variable" }
     # Through the builder's methods: PowerShell takes a property or an index of a dictionary, which the builder is, for a key of it.

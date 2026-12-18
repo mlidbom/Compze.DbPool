@@ -21,7 +21,7 @@ function C-Measure-SqlServerCost {
 
     .PARAMETER MasterConnectionString
     A connection string to the instance whose login may read its server state: the DbPool service's master connection string,
-    by default the one the environment variable COMPOSABLE_MSSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING holds.
+    by default the one the environment variable COMPZE_MSSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING holds.
 
     .PARAMETER Session
     An open PowerShell remoting session on the instance's machine, for the processor time of its sqlservr: without it, this
@@ -34,11 +34,11 @@ function C-Measure-SqlServerCost {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][scriptblock]$Command,
-        [string]$MasterConnectionString = $env:COMPOSABLE_MSSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING,
+        [string]$MasterConnectionString = $env:COMPZE_MSSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING,
         [System.Management.Automation.Runspaces.PSSession]$Session
     )
 
-    if (-not $MasterConnectionString) { throw 'Give -MasterConnectionString, or set COMPOSABLE_MSSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING.' }
+    if (-not $MasterConnectionString) { throw 'Give -MasterConnectionString, or set COMPZE_MSSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING.' }
 
     $before = Read-SqlServerCounters $MasterConnectionString $Session
     $ran = [System.Diagnostics.Stopwatch]::StartNew()
