@@ -1,6 +1,7 @@
 # Publishes a release of the DbPool family when its tag, v<version>, is pushed on a commit whose CI run passed: the six
 # packages to the shared feed and to nuget.org, and a GitHub release with that version's section of CHANGELOG.md once the
-# shared feed serves them. Nothing waits for nuget.org, which has refused the account since 2026-12-10. The release leaves
+# shared feed serves them. Nothing waits for nuget.org, and its job is paused while nuget.org has locked the account, since
+# 2026-12-10. The release leaves
 # the versions on the shared feed: mlidbom/nuget-feed prunes it on a daily schedule of its own.
 name: Publish
 
@@ -121,7 +122,10 @@ jobs:
           prerelease=$([[ "$VERSION" == *-* ]] && echo --prerelease || true)
           gh release create "$GITHUB_REF_NAME" release/*.nupkg --repo "$GITHUB_REPOSITORY" --title "$VERSION" --notes-file release/release-notes.md $prerelease
 
+  # Paused while nuget.org keeps the account locked, since 2026-12-10: it was failing at every tag. To resume, delete the
+  # if: false below.
   nuget-org:
+    if: false
     needs: pack
     runs-on: ubuntu-latest
     permissions:

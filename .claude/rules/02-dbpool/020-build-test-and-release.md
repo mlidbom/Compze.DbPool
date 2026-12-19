@@ -77,10 +77,9 @@ A merge to main that changes a package is released, as in Compze:
    warnings. It runs nothing on this machine or threadripper.
 3. **The go:** send `dbpool-head` the SHA and the evidence. On its go, fast-forward main to the SHA, push main, then
    push the tag `v<version>` on it. That tag starts `.github/workflows/publish.yml`, which checks that a CI run of the commit
-   passed, publishes to the shared feed and nuget.org, and makes the GitHub release once the shared feed serves the version.
+   passed, publishes to the shared feed, and makes the GitHub release once the shared feed serves the version.
 4. **Follow it** with `C-Wait-ForDbPoolReleaseToFinishPublishing -RunId <publish-run-id>`. When the shared feed serves
-   the version and the GitHub release exists, the command returns. Nothing waits for the `nuget-org` job: since
-   2026-12-10 nuget.org has locked the account, so it fails, and a failed one can be rerun later with
-   `gh run rerun <id> --failed`. Tell `dbpool-head` then, and whether the service or its protocol changed: it tells
+   the version and the GitHub release exists, the command returns. The `nuget-org` job is paused, `if: false`, while
+   nuget.org keeps the account locked, since 2026-12-10 (Magnus, 2026-12-19: "Please actually pause it"). Tell `dbpool-head` then, and whether the service or its protocol changed: it tells
    the consumers, and Compze pins the service's version for its CI. Upgrade the services of Magnus's machines if the
    service changed.
