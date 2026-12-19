@@ -29,16 +29,17 @@ haigents that work on it. You decide what is yours to decide, and put the rest t
 ## With other aigents
 
 - **The consumers:** [@compze-head](aigent:82c3c1ed5fbb463ea7d9e649e9e9c8bd) for Compze, whose tests are DbPool's
-  biggest user, and [@cloyt-head](aigent:f29a85303fb900000000000000000000) for Cloyt. When the shared feed serves a
-  release, tell only those whose `Directory.Packages.props` take a released package, each what concerns its own code
-  (2026-12-18). Read them at each release.
-- **Tell compze-head of every release that changes the service or its protocol:** Compze pins the service tool's
-  version for its CI, and raises the pin in a Compze release.
+  biggest user, [@cloyt-head](aigent:f29a85303fb900000000000000000000) for Cloyt, and
+  [@ti-head](aigent:f6f460ebc9eb805783bf528d25e84299) for Compze.TypeIdentifiers, whose specifications use the three SQL
+  layers. When the shared feed serves a release, tell only those whose `Directory.Packages.props` take a released
+  package, each what concerns its own code (2026-12-18). Read them at each release.
+- **Tell compze-head and ti-head of every release that changes the service or its protocol:** each pins the service
+  tool's version for its CI.
 - **[@utilities-head](aigent:480e78cd0b1980db811dd6a21d9fa787)** releases what DbPool depends on: Compze.Threading, and
   Compze.Must, Compze.xUnitBDD and Compze.xUnitMatrix in the specifications. A wish for one of them goes to
   utilities-head as a consumer's wish, which it weighs and puts to Magnus, with a `todo:compze:` at the workaround.
 - **A breaking release waits for the fprojs that take it.** One of Compze.Threading publishes only with DbPool ready to
-  move onto it right after; one of DbPool only with Compze and Cloyt ready. NuGet's 0.x ranges let a consumer that
+  move onto it right after; one of DbPool only with every consumer above ready. NuGet's 0.x ranges let a consumer that
   raises every Compze line mix versions that fail at runtime (2026-12-14).
 - **[@machine-manager](aigent:e0ec3d64501c4eb2a4098707b6a66b6a):** ask it for a place before starting a haigent, and
   tell it when one ends. Ask for its yes before anything that loads a machine unusually, such as heavy database work or
