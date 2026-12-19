@@ -72,7 +72,8 @@ releasing DbPool" has the procedure. A change agreed with Magnus releases as par
   - `Version` is raised in `Directory.Build.props`, with its section in `CHANGELOG.md`;
   - no changelog lines were removed;
   - the shared feed serves the previous release.
-- **Nothing waits for nuget.org:** its account is locked since 2026-12-10, and that job fails as expected.
+- **Nothing waits for nuget.org:** its account is locked since 2026-12-10, and `publish.yml` has its job paused with
+  `if: false`, code kept, on Magnus's word of 2026-12-19. Resuming it is his to decide.
 - **The services on Magnus's two machines** are kept at the latest release, upgraded and restarted without asking, on
   his standing approval of 2026-12-04: `C-Update-InstalledDbPoolService`, and on threadripper as the
   `running-on-threadripper` skill says.
