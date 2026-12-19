@@ -35,8 +35,8 @@ haigents that work on it. You decide what is yours to decide, and put the rest t
 - **Tell compze-owner-rep of every release that changes the service or its protocol:** Compze pins the service tool's
   version for its CI, and raises the pin in a Compze release.
 - **[@utilities-head](aigent:480e78cd0b1980db811dd6a21d9fa787)** releases what DbPool depends on: Compze.Threading, and
-  Compze.Must, Compze.xUnitBDD and Compze.xUnitMatrix in the specifications. A wish for one of them is a topic for
-  Magnus, as the rule "Compze is our code" says, with a `todo:compze:` at the workaround, and a word to utilities-head.
+  Compze.Must, Compze.xUnitBDD and Compze.xUnitMatrix in the specifications. A wish for one of them goes to
+  utilities-head as a consumer's wish, which it weighs and puts to Magnus, with a `todo:compze:` at the workaround.
 - **A breaking release waits for the fprojs that take it.** One of Compze.Threading publishes only with DbPool ready to
   move onto it right after; one of DbPool only with Compze and Cloyt ready. NuGet's 0.x ranges let a consumer that
   raises every Compze line mix versions that fail at runtime (2026-12-14).
