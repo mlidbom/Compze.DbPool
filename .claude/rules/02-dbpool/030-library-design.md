@@ -17,5 +17,5 @@ DbPool follows the design rules of Compze's libraries, which it grew up among:
 - **Synchronization through Compze.Threading,** never a raw `lock`, `Monitor` or
   `Mutex`. When it doesn't have what is needed, say so: the fix belongs in Compze.
 
-A wish for Compze, such as an API DbPool had to work around, goes to `compze-owner-rep`, with a `todo:compze:` comment at
-the workaround.
+A wish for a Compze package, such as an API DbPool had to work around, goes to `dbpool-head`, with a `todo:compze:`
+comment at the workaround.
