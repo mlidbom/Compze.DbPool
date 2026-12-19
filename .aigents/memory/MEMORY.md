@@ -1,3 +1,4 @@
+- [Magnus's standing decisions on DbPool](magnus-standing-decisions-on-dbpool.md) — the closed topics that decided what DbPool is: only our own clients, no automatic service start, no SQLite, safe test servers, Fastest by default
 - [Elevated steps get a UAC prompt](elevated-steps-get-a-uac-prompt.md) — run what needs elevation behind a UAC prompt; never ask Magnus to run it elevated
 - [Fixed reservation lengths beat a heartbeat](fixed-reservation-lengths-beat-a-heartbeat.md) — a lease heartbeat (2026-07) removed the bound on reservations, exhausted NCrunch's pool and was reverted; keep every reservation bounded
 - [Never change a developer's MySQL server from code](never-change-a-developers-mysql-server-from-code.md) — no SET GLOBAL from DbPool or its tests; a faster server is a separate test server; Task Manager's disk response time misleads
