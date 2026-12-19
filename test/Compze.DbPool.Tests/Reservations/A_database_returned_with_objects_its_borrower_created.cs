@@ -122,10 +122,16 @@ public class A_database_returned_with_objects_its_borrower_created
       switch(TestEnv.SqlLayer)
       {
          case SqlLayer.MsSql:
-            message.Must().Contain("added: schema borrower's]schema").Contain("borrowed_numbers").Contain("borrowed_id").Contain("borrowed_rows").Contain("borrowed_xml");
+            message.Must().Contain("added: schema borrower's]schema")
+                   .Contain("added: object borrower's]schema borrowed_numbers SO")
+                   .Contain("added: type borrower's]schema borrowed_id")
+                   .Contain("added: type borrower's]schema borrowed_rows")
+                   .Contain("added: xml schema collection borrower's]schema borrowed_xml");
             break;
          case SqlLayer.PgSql:
-            message.Must().Contain("added: schema borrower's schema").Contain("borrowed_numbers").Contain("borrowed_colour");
+            message.Must().Contain("added: schema borrower's schema")
+                   .Contain("added: relation borrower's schema borrowed_numbers S")
+                   .Contain("added: type borrower's schema borrowed_colour");
             break;
          case SqlLayer.MySql:
             message.Must().Contain("borrowed_event");

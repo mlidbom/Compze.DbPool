@@ -420,7 +420,7 @@ sealed partial class OwnedSqlInstance
          $"The DbPool service took back {string.Join(", ", stillJoined)}, which the pool shared, while a pool of another process that joined it was still open: dispose the pool that joins a reservation before the pool that shared it, as its process may still use the database.";
 
       static string WhyChangedTablesAreRefused(IReadOnlyList<TablesOfAReturnedDatabase> changed) =>
-         $"A test changed the tables the service set up, as its pool declared them, in {string.Join(", and in ", changed)}. A database lent with its tables must come back with them, empty or not, and the service reset these to no tables. A test that changes the tables of its database needs a pool that leaves the schemas to the databases' users: TestDatabaseSchemas.CreatedByTheirUsers.";
+         $"A test changed the schema its pool declared in {string.Join(", and in ", changed)}. The service will reset the database. A test that changes its database schema needs a pool that leaves schema creation to the borrower (TestDatabaseSchemas.CreatedByTheirUsers).";
 
       protected override PoolReturned RefusalSaying(string why) => PoolReturned.Refused(why);
 

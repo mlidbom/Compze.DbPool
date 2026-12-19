@@ -618,7 +618,7 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
       foreach(var checkedDatabase in check.Databases)
       {
          var beingChecked = ownership.TheDatabaseWithId(checkedDatabase.AsReserved.Id);
-         if(!checkedDatabase.AreAsSetUp) ServiceLog.Warning($"{(request == null ? "The service took back" : "A pool returned")} {checkedDatabase}. Its tables are other than it was set up with, so the service {(request == null ? "" : "refused the return, and ")}resets it to no tables.");
+         if(!checkedDatabase.AreAsSetUp) ServiceLog.Warning($"{(request == null ? "The service took back" : "A pool returned")} {checkedDatabase}. Its schema changed, so the service {(request == null ? "" : "refused the return and ")}will reset the database.");
          if(checkedDatabase.AreAsSetUp) _lendingTally.EmptiedKeepingTheirTables();
          else _lendingTally.RefusedForChangedTables();
          ownership.Update(checkedDatabase.AreAsSetUp ? beingChecked.FoundAsItWasSetUp() : beingChecked.FoundChanged());

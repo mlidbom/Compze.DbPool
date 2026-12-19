@@ -176,12 +176,25 @@ sealed class ServedMsSqlInstance : ServedSqlInstanceWhoseSessionsSwitchDatabases
       return $" ON (NAME = [{databaseName}], FILENAME = N'{prefix}.mdf') LOG ON (NAME = [{databaseName}_log], FILENAME = N'{prefix}_log.ldf')";
    }
 
-   ///<summary>Drops every object of the database, and sets it to commit with <see cref="ServedSqlInstance.DurabilityOfAnEmptyDatabase"/>: see<br/>
-   /// <see cref="ServedSqlInstanceWhoseSessionsSwitchDatabases.InTheDatabaseAsync"/>.</summary>
-   internal override Task ResetDatabaseAsync(string databaseName, CancellationToken cancellationToken) =>
-      InTheDatabaseAsync(databaseName, connection => ExecuteEachAsync(connection, [MsSqlDropAllObjects.AndSetReadCommittedSnapshotIsolationLevel,
-                                                                                   ..StatementsSettingTheDatabaseToCommit(DurabilityOfAnEmptyDatabase)], cancellationToken),
-                         cancellationToken);
+   ///<summary>Empties the database in place when possible, keeping idle connections open for the next borrower. When<br/>
+   /// <see cref="MsSqlDropAllObjects.TryResetInPlace"/> declines, the service needs the database to itself to replace it.</summary>
+   internal override async Task ResetDatabaseAsync(string databaseName, CancellationToken cancellationToken)
+   {
+      var resetInPlace = false;
+      await InTheDatabaseAsync(databaseName, async connection =>
+      {
+         using var command = CommandOn(connection, MsSqlDropAllObjects.TryResetInPlace);
+         resetInPlace = (bool)(await command.ExecuteScalarAsync(cancellationToken).caf())!;
+         if(resetInPlace) await ExecuteEachAsync(connection, StatementsSettingTheDatabaseToCommit(DurabilityOfAnEmptyDatabase), cancellationToken).caf();
+      }, cancellationToken).caf();
+
+      if(resetInPlace) return;
+      await ExecuteOnMasterAsync($"""
+                                 ALTER DATABASE [{databaseName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE;
+                                 DROP DATABASE [{databaseName}];
+                                 """, cancellationToken).caf();
+      await CreateAsync(databaseName, cancellationToken).caf();
+   }
 
    ///<summary>As the model database is set up, which each new database copies: its <c>DELAYED_DURABILITY</c>, <c>FORCED</c> for<br/>
    /// <see cref="CommitDurability.Delayed"/>, else <see cref="CommitDurability.Full"/>. <c>ALLOWED</c> delays only the commits that ask to be<br/>
@@ -228,6 +241,7 @@ sealed class ServedMsSqlInstance : ServedSqlInstanceWhoseSessionsSwitchDatabases
 
    protected override IReadOnlyList<string> QueriesSelectingTheCatalog { get; } =
    [
+      MsSqlDropAllObjects.ObjectsOutsideSysObjects,
       "SELECT 'object', SCHEMA_NAME(schema_id), name, type FROM sys.objects WHERE is_ms_shipped = 0",
       """
       SELECT 'column', SCHEMA_NAME(objects.schema_id), objects.name, columns.name, TYPE_NAME(columns.user_type_id), columns.max_length, columns.precision,

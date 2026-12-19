@@ -171,24 +171,22 @@ sealed class ServedPgSqlInstance : ServedSqlInstance
    internal override Task ResetDatabaseAsync(string databaseName, CancellationToken cancellationToken) =>
       InTheDatabaseAsync(databaseName, connection => ExecuteEachAsync(connection, [DropEverySchemaAndCreatePublicAnew, ResetEverySettingOfTheDatabase], cancellationToken), cancellationToken);
 
-   const string DropEverySchemaAndCreatePublicAnew = """
-                                                     DO $$
-                                                     DECLARE
-                                                        dbRecord RECORD;
-                                                     BEGIN
-                                                        FOR dbRecord IN (SELECT nspname
-                                                                         FROM pg_catalog.pg_namespace
-                                                                         WHERE nspname NOT IN ('information_schema', 'pg_catalog', 'pg_toast'))
-                                                        LOOP
-                                                           EXECUTE format('DROP SCHEMA %I CASCADE;', dbRecord.nspname);
-                                                        END LOOP;
+   static readonly string DropEverySchemaAndCreatePublicAnew = $"""
+      DO $$
+      DECLARE
+         dbRecord RECORD;
+      BEGIN
+         FOR dbRecord IN (SELECT nspname FROM pg_catalog.pg_namespace WHERE {IsAUsersSchema("nspname")})
+         LOOP
+            EXECUTE format('DROP SCHEMA %I CASCADE;', dbRecord.nspname);
+         END LOOP;
 
-                                                        CREATE SCHEMA public AUTHORIZATION postgres;
-                                                        COMMENT ON SCHEMA public IS 'standard public schema';
-                                                        GRANT ALL ON SCHEMA public TO PUBLIC;
-                                                        GRANT ALL ON SCHEMA public TO postgres;
-                                                     END; $$;
-                                                     """;
+         CREATE SCHEMA public AUTHORIZATION postgres;
+         COMMENT ON SCHEMA public IS 'standard public schema';
+         GRANT ALL ON SCHEMA public TO PUBLIC;
+         GRANT ALL ON SCHEMA public TO postgres;
+      END; $$;
+      """;
 
    ///<summary>On a connection from the service's own driver pool of the database. A PostgreSQL session can't switch databases, as SQL Server's<br/>
    /// and MySQL's do, so the service keeps a session of its own idle in each database it works in, for<br/>
@@ -236,6 +234,21 @@ sealed class ServedPgSqlInstance : ServedSqlInstance
 
    protected override IReadOnlyList<string> QueriesSelectingTheCatalog { get; } =
    [
+      $"""
+       SELECT 'schema', nspname, NULL::text FROM pg_namespace WHERE {IsAUsersSchema("nspname")}
+       UNION ALL
+       SELECT 'type', namespace.nspname, types.typname FROM pg_type types JOIN pg_namespace namespace ON namespace.oid = types.typnamespace
+       WHERE {IsAUsersSchema("namespace.nspname")}
+       UNION ALL
+       SELECT 'trigger', namespace.nspname, pg_get_triggerdef(triggers.oid) FROM pg_trigger triggers JOIN pg_class tables ON tables.oid = triggers.tgrelid
+       JOIN pg_namespace namespace ON namespace.oid = tables.relnamespace
+       WHERE NOT triggers.tgisinternal AND {IsAUsersSchema("namespace.nspname")}
+       UNION ALL
+       SELECT 'dependency', namespace.nspname, pg_describe_object(objects.classid, objects.objid, objects.objsubid)
+       FROM pg_depend objects JOIN pg_namespace namespace ON namespace.oid = objects.refobjid
+       WHERE objects.refclassid = 'pg_namespace'::regclass AND {IsAUsersSchema("namespace.nspname")}
+         AND objects.classid NOT IN ('pg_class'::regclass, 'pg_type'::regclass, 'pg_constraint'::regclass, 'pg_proc'::regclass)
+       """,
       $"""
        SELECT 'relation', namespace.nspname, class.relname, class.relkind FROM pg_class class JOIN pg_namespace namespace ON namespace.oid = class.relnamespace
        WHERE {IsAUsersSchema("namespace.nspname")}
