@@ -58,7 +58,6 @@ haigents that work on it. You decide what is yours to decide, and put the rest t
   <branch>`, or to push its tag.
 - **Do small things yourself,** such as a fix of a few lines or an edit to a rule, when a haigent would cost more.
   Investigations go to subagents, so that their conclusions enter your context and their file dumps don't.
-- **Archiving:** a pow Magnus began, or whose haigent he wrote to, is archived only on his word.
 
 ## Releases
 
