@@ -10,7 +10,7 @@ dotnet test Compze.DbPool.slnx --no-build
 - **The SQL layers a run covers** are the ones `test/Compze.DbPool.Tests.Infrastructure/TestUsingSqlLayers` names, which
   git ignores. Edit it, build, then test. The first build selects MySQL from the example.
 - **The server layers reserve from a DbPool service:** on Magnus's machines threadripper's, as `Directory.Build.targets`
-  sets `CompzeDbPoolService` to `threadripper:7531` for test projects; in CI, one the job starts from its own build.
+  sets `CompzeDbPoolService` to threadripper's address, `192.168.0.11:7531`, for test projects; in CI, one the job starts from its own build.
 - **The service's specifications** start services of their own on the selected database servers, and say which, with where
   each master connection string comes from, in the run's output: on Magnus's machines threadripper's. On MySQL, those of commit
   durability also need a second MySQL server, set up otherwise than the first, at port 3307 of the first's machine unless
