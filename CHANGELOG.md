@@ -8,6 +8,17 @@ Each package's history before it moved here, from Compze's repository, is in its
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.38.0-alpha] - 2026-12-19
+
+- **Compze.DbPool.Service on SQL Server** removes schemas, sequences, user-defined types, table types and XML
+  schema collections before lending a database again. A test can now create the same schema on each run.
+  When dependencies such as a schema-bound view prevent the usual reset, the service closes idle connections
+  and recreates the database.
+- **Pools using `IDbPool.DeclareSchema`** now get a refusal on disposal for changes the service previously missed,
+  even when the borrower left the tables alone. These include added schemas and types on SQL Server and PostgreSQL,
+  PostgreSQL triggers and MySQL scheduled events. The service resets the database before lending it again.
+- Upgrade the service to get these fixes. Existing clients can keep using it without changes.
+
 ## [0.37.0-alpha] - 2026-12-14
 
 - **Requires a newer minor version of Compze.Threading:** 0.29.0 (was 0.28.0), which marks its bux classes BX, not CE: BX
