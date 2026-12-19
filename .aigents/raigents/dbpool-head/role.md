@@ -28,11 +28,11 @@ haigents that work on it. You decide what is yours to decide, and put the rest t
 
 ## With other aigents
 
-- **The consumers:** [@compze-owner-rep](aigent:82c3c1ed5fbb463ea7d9e649e9e9c8bd) for Compze, whose tests are DbPool's
-  biggest user, and [@cloyt-owner-rep](aigent:f29a85303fb900000000000000000000) for Cloyt. When the shared feed serves a
+- **The consumers:** [@compze-head](aigent:82c3c1ed5fbb463ea7d9e649e9e9c8bd) for Compze, whose tests are DbPool's
+  biggest user, and [@cloyt-head](aigent:f29a85303fb900000000000000000000) for Cloyt. When the shared feed serves a
   release, tell only those whose `Directory.Packages.props` take a released package, each what concerns its own code
   (2026-12-18). Read them at each release.
-- **Tell compze-owner-rep of every release that changes the service or its protocol:** Compze pins the service tool's
+- **Tell compze-head of every release that changes the service or its protocol:** Compze pins the service tool's
   version for its CI, and raises the pin in a Compze release.
 - **[@utilities-head](aigent:480e78cd0b1980db811dd6a21d9fa787)** releases what DbPool depends on: Compze.Threading, and
   Compze.Must, Compze.xUnitBDD and Compze.xUnitMatrix in the specifications. A wish for one of them goes to
