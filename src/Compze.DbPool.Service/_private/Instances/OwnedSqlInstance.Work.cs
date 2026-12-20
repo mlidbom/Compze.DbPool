@@ -1,3 +1,4 @@
+using Compze.DbPool.Service._private.Engines;
 using Compze.DbPool.Service._private.Listening;
 using Compze.DbPool.Service._private.Snapshots;
 using Compze.DbPool.ServiceClient._internal.Protocol;
@@ -255,7 +256,7 @@ sealed partial class OwnedSqlInstance
       internal Schema Schema { get; }
 
       ///<summary>The commit durability the database itself must be set to for the pool: see<br/>
-      /// <see cref="Engines.ServedSqlInstance.DurabilityOfADatabaseFor"/>.</summary>
+      /// <see cref="ServedSqlInstance.GetRequiredDatabaseDurability"/>.</summary>
       internal CommitDurability? DatabaseDurability { get; }
 
       ///<summary>The names of the databases whose idle connections the pool's process keeps: none from a client of 0.23.0-alpha and earlier.</summary>
@@ -272,7 +273,7 @@ sealed partial class OwnedSqlInstance
          if(ownership.ReadyDatabaseSetUpAsAskedFor(Schema, DatabaseDurability, DatabasesItsProcessKeepsConnectionsTo) is {} readyAndKept) return TryReserveReady(instance, readyAndKept, ownership);
          if(WaitsForADatabaseItsProcessKeeps(instance, ownership)) return false;
          if(ownership.ReadyDatabaseSetUpAsAskedFor(Schema, DatabaseDurability) is {} ready) return TryReserveReady(instance, ready, ownership);
-         if(!IsPreparingADatabase) IsPreparingADatabase = instance.TryToStartPreparingADatabaseFor(this, ownership);
+         if(!IsPreparingADatabase) IsPreparingADatabase = instance.TryStartPreparingDatabase(this, ownership);
          return false;
       }
 

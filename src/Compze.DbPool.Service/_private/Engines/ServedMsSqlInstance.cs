@@ -207,7 +207,7 @@ sealed class ServedMsSqlInstance : ServedSqlInstanceWhoseSessionsSwitchDatabases
 
    ///<summary>A SQL Server database commits as its own <c>DELAYED_DURABILITY</c> says, which the service sets as the pool asks:<br/>
    /// <see cref="CommitDurability.Delayed"/> for one that asks for <see cref="CommitDurability.Fastest"/>.</summary>
-   internal override CommitDurability? DurabilityOfADatabaseFor(CommitDurability poolsDurability) =>
+   internal override CommitDurability? GetRequiredDatabaseDurability(CommitDurability poolsDurability) =>
       poolsDurability == CommitDurability.Fastest ? CommitDurability.Delayed : poolsDurability;
 
    ///<summary>Sets the database's <c>DELAYED_DURABILITY</c>: <c>DISABLED</c> for <see cref="CommitDurability.Full"/>, <c>FORCED</c> for<br/>
@@ -225,7 +225,7 @@ sealed class ServedMsSqlInstance : ServedSqlInstanceWhoseSessionsSwitchDatabases
    ];
 
    ///<summary>The <c>DELAYED_DURABILITY</c> of a database that commits with <paramref name="durability"/>, one that<br/>
-   /// <see cref="DurabilityOfADatabaseFor"/> gives.</summary>
+   /// <see cref="GetRequiredDatabaseDurability"/> gives.</summary>
    static string DelayedDurabilityFor(CommitDurability? durability) => durability switch
    {
       CommitDurability.Full    => "DISABLED",

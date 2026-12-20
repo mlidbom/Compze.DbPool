@@ -25,7 +25,7 @@ sealed class DatabaseSetUp
    internal Schema Schema { get; }
 
    ///<summary>The commit durability the database itself is set to, null where it holds none of its own: see<br/>
-   /// <see cref="ServedSqlInstance.DurabilityOfADatabaseFor"/>. The service sets it back as it empties the database, whatever its borrower<br/>
+   /// <see cref="ServedSqlInstance.GetRequiredDatabaseDurability"/>. The service sets it back as it empties the database, whatever its borrower<br/>
    /// set it to.</summary>
    internal CommitDurability? Durability { get; }
 

@@ -114,7 +114,7 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
    ///<summary>Reserves a database for the pool <paramref name="poolId"/>, whose databases commit with <paramref name="durability"/>, under<br/>
    /// <paramref name="reservationName"/>, set up with <paramref name="schema"/>: one of <paramref name="databasesItsProcessKeepsConnectionsTo"/> first.</summary>
    internal Task<DatabaseReserved> ReserveAsync(Guid poolId, CommitDurability durability, string reservationName, Schema schema, IReadOnlySet<string> databasesItsProcessKeepsConnectionsTo) =>
-      AskAsync(new ReserveRequest(poolId, durability, _instance.DurabilityOfADatabaseFor(durability), reservationName, schema, databasesItsProcessKeepsConnectionsTo, DeadlineOfARequest()));
+      AskAsync(new ReserveRequest(poolId, durability, _instance.GetRequiredDatabaseDurability(durability), reservationName, schema, databasesItsProcessKeepsConnectionsTo, DeadlineOfARequest()));
 
    ///<summary>Has the pool <paramref name="poolId"/> join the database the pool <paramref name="sharingPoolId"/> holds for <paramref name="reservationName"/>.</summary>
    internal Task<DatabaseReserved> JoinAsync(Guid poolId, Guid sharingPoolId, string reservationName) => AskAsync(new JoinRequest(poolId, sharingPoolId, reservationName, DeadlineOfARequest()));
@@ -399,7 +399,7 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
    /// sets to the commit durability the request asks for, else an empty one it sets up, else a new one it creates and sets up, while fewer<br/>
    /// exist than it may create, else one set up otherwise, which it empties and sets up. Of those that exist, it takes one the request's<br/>
    /// process keeps connections to first.</summary>
-   bool TryToStartPreparingADatabaseFor(ReserveRequest request, Ownership ownership)
+   bool TryStartPreparingDatabase(ReserveRequest request, Ownership ownership)
    {
       var kept = request.DatabasesItsProcessKeepsConnectionsTo;
       if((ownership.ReadyDatabaseSetUpWith(request.Schema, kept) ?? ownership.ReadyDatabaseSetUpWith(request.Schema)) is {} committingOtherwise)

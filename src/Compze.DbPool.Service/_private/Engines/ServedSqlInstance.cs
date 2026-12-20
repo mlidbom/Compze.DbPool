@@ -102,21 +102,21 @@ abstract class ServedSqlInstance
    ///<summary>The commit durability a database of the instance must itself be set to for a pool that asks for <paramref name="poolsDurability"/>:<br/>
    /// by default none, null, where the pool's commits get their durability otherwise, as from the connection string a PostgreSQL pool is<br/>
    /// lent, or from the server of a MySQL database. A SQL Server database keeps one of its own.</summary>
-   internal virtual CommitDurability? DurabilityOfADatabaseFor(CommitDurability poolsDurability) => null;
+   internal virtual CommitDurability? GetRequiredDatabaseDurability(CommitDurability poolsDurability) => null;
 
    ///<summary>The commit durability a database that the service made empty, by creating or resetting it, is itself set to: the one a pool that<br/>
    /// asks for <see cref="CommitDurability.Fastest"/>, as most do, needs of it, so that lending it to one sets nothing.</summary>
-   internal CommitDurability? DurabilityOfAnEmptyDatabase => DurabilityOfADatabaseFor(CommitDurability.Fastest);
+   internal CommitDurability? DurabilityOfAnEmptyDatabase => GetRequiredDatabaseDurability(CommitDurability.Fastest);
 
    ///<summary>Sets the database <paramref name="databaseName"/> to commit with <paramref name="durability"/>, one that<br/>
-   /// <see cref="DurabilityOfADatabaseFor"/> gives.</summary>
+   /// <see cref="GetRequiredDatabaseDurability"/> gives.</summary>
    internal Task SetTheCommitDurabilityAsync(string databaseName, CommitDurability? durability, CancellationToken cancellationToken) =>
       StatementsSettingTheDatabaseToCommit(durability) is { Count: > 0 } statements
          ? InTheDatabaseAsync(databaseName, connection => ExecuteEachAsync(connection, statements, cancellationToken), cancellationToken)
          : Task.CompletedTask;
 
    ///<summary>The statements that set the database they run in to commit with <paramref name="durability"/>, one that<br/>
-   /// <see cref="DurabilityOfADatabaseFor"/> gives, and change nothing in one set so already: so that a returned database commits as it was<br/>
+   /// <see cref="GetRequiredDatabaseDurability"/> gives, and change nothing in one set so already: so that a returned database commits as it was<br/>
    /// set up to, whatever its borrower set it to. None where a borrower can set no durability on a database.</summary>
    protected abstract IReadOnlyList<string> StatementsSettingTheDatabaseToCommit(CommitDurability? durability);
 
