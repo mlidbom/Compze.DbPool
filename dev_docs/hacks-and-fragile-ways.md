@@ -41,3 +41,16 @@ Each entry's code carries a `hack:` comment naming it, so that one search finds 
 - **The driver must retain the cancellation** in the chain. The driver may use its own
   token, so a driver timeout that wraps a cancellation just as the caller cancels also counts as cancellation.
   If Npgsql lets the cancellation through directly, the workaround is unnecessary for that open.
+
+### `sqlclient-loses-the-callers-token` during a SQL Server connection open
+
+- **Microsoft.Data.SqlClient 6.1.3** can report a cancelled open with `CancellationToken.None`. A caller that
+  checks `OperationCanceledException.CancellationToken` can mistake its own cancellation for someone else's.
+  When_SqlClient_starts_opening_a_connection.cs reproduces this through `IReservedDatabase.OpenConnectionAsync`
+  by cancelling at SqlClient's `Diagnostics.SqlClientConnectionOpenBefore` event.
+- **Pools and the service** use `DbConnectionBX.OpenReportingCancellationAsSuchAsync`. When the caller's token
+  is cancelled and the driver reports cancellation with a different token, DbPool preserves the driver's
+  message and exception inside a new `System.OperationCanceledException` carrying the caller's token.
+  A driver that supplies the caller's token already needs no correction, even if it wraps another cancellation.
+- **The caller's token takes precedence** if the driver and the caller cancel at the same time. When the caller
+  hasn't cancelled, the driver's exception passes through unchanged.

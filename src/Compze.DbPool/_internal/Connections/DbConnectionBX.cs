@@ -10,8 +10,9 @@ static class DbConnectionBX
    extension(DbConnection @this)
    {
       ///<summary>Opens the connection with <see cref="DbConnection.OpenAsync(CancellationToken)"/>. If <paramref name="cancellationToken"/><br/>
-      /// cancels the open, the caller gets an <see cref="OperationCanceledException"/> even when the driver wraps it in another exception<br/>
-      /// or Windows reports a cancelled host name lookup as a <see cref="SocketException"/>.</summary>
+      /// cancels the open, the caller gets an <see cref="OperationCanceledException"/> carrying that token. This also applies when<br/>
+      /// the driver omits or replaces the token, wraps the cancellation in another exception, or Windows reports a cancelled<br/>
+      /// host name lookup as a <see cref="SocketException"/>.</summary>
       ///<remarks>Code that stops by cancelling its work, such as the DbPool service, takes an <see cref="OperationCanceledException"/> for the<br/>
       /// stop, and any other exception for a failure.</remarks>
       internal async Task OpenReportingCancellationAsSuchAsync(CancellationToken cancellationToken)
@@ -21,15 +22,21 @@ static class DbConnectionBX
          {
             await @this.OpenAsync(cancellationToken).caf();
          }
-         catch(Exception failure) when(cancellationToken.IsCancellationRequested && IsCancellationReportedAsFailure(failure))
+         catch(Exception failure) when(NeedsCallerCancellationToken(failure, cancellationToken))
          {
             throw new OperationCanceledException(failure.Message, failure, cancellationToken);
          }
       }
    }
 
-   static bool IsCancellationReportedAsFailure(Exception failure)
+   static bool NeedsCallerCancellationToken(Exception failure, CancellationToken callerToken)
    {
+      if(!callerToken.IsCancellationRequested) return false;
+
+      //hack: SqlClient can report a cancelled open with CancellationToken.None. See
+      //   sqlclient-loses-the-callers-token in dev_docs/hacks-and-fragile-ways.md.
+      if(failure is OperationCanceledException cancellation) return cancellation.CancellationToken != callerToken;
+
       //hack: Windows can report a cancelled host name lookup as a Sockets.SocketException. See
       //   windows-cancelled-name-lookup-is-a-socket-exception in dev_docs/hacks-and-fragile-ways.md.
       if(failure is SocketException socket && IsACancelledNameLookup(socket)) return true;

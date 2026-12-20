@@ -18,10 +18,26 @@ public class When_a_driver_fails_to_open_a_connection : UniversalTestBase
 
    protected override void DisposeInternal() => _caller.Dispose();
 
-   [XF] public async Task a_cancellation_reported_directly_reaches_the_caller_unchanged()
+   [XF] public async Task a_cancellation_with_the_callers_token_reaches_the_caller_unchanged()
    {
-      var cancellation = new OperationCanceledException(_caller.Token);
+      var cancellation = new OperationCanceledException("Open cancelled", new OperationCanceledException(), _caller.Token);
       (await OpenAsync<OperationCanceledException>(cancellation, cancelDuringOpen: true)).Must().ReferenceEqual(cancellation);
+   }
+
+   [XF] public async Task a_cancellation_with_another_token_is_reported_with_the_callers_cancelled_token()
+   {
+      var original = new OperationCanceledException(new CancellationToken(canceled: true));
+      var reported = await OpenAsync<OperationCanceledException>(original, cancelDuringOpen: true);
+
+      reported.CancellationToken.Must().Be(_caller.Token);
+      reported.InnerException.Must().ReferenceEqual(original);
+      reported.Message.Must().Be(original.Message);
+   }
+
+   [XF] public async Task a_cancellation_without_a_token_reaches_the_caller_unchanged_when_the_caller_did_not_cancel()
+   {
+      var original = new OperationCanceledException();
+      (await OpenAsync<OperationCanceledException>(original, cancelDuringOpen: false)).Must().ReferenceEqual(original);
    }
 
    [XF] public async Task a_cancelled_Windows_host_name_lookup_is_reported_with_the_callers_cancelled_token()
