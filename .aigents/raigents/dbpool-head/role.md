@@ -50,7 +50,7 @@ haigents that work on it. You decide what is yours to decide, and put the rest t
 
 - **One thing per haigent,** with a full brief: the goal, the topics it comes from, what is decided, how to verify, and
   that it releases by the rule "Building, testing and releasing DbPool". Start it with
-  `cloyt-command pieces-of-work begin <name> --task-file <brief> --root-of Compze.DbPool --new-worktree <name> --start-haigent --delegator $CLOYT_AIGENT --topic <id>`.
+  `cloyt-command pows create --task-file <brief> --root-in-fproj Compze.DbPool --new-worktree="<name>" --start-haigent --delegator $CLOYT_AIGENT --topic <id> -- "<name>"`.
   Cloyt's default harness for other work, `--harness claude` for design ("preferring codex for any non-design
   haigent"). A haigent that designed something with Magnus builds it too (2026-12-18).
 - **Every brief says:** "Commit nothing on main, memories included, unless you hold the release freeze." A commit on
