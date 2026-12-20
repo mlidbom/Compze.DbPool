@@ -8,9 +8,9 @@
     <IsTestProject>false</IsTestProject>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Microsoft.Diagnostics.NETCore.Client" Version="0.2.661903" />
-    <PackageReference Include="Microsoft.Diagnostics.Runtime" Version="4.2.751201" />
-    <PackageReference Include="xunit.v3.extensibility.core" Version="4.0.3" />
+    <PackageReference Include="Microsoft.Diagnostics.NETCore.Client" />
+    <PackageReference Include="Microsoft.Diagnostics.Runtime" />
+    <PackageReference Include="xunit.v3.extensibility.core" />
   </ItemGroup>
   <!-- The SQL layers the specifications run on: TestUsingSqlLayers, made from its example by the first build, which every
        specification project that references this one gets a copy of in its output folder. -->
@@ -24,7 +24,7 @@
     </Content>
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="Compze.Threading" Version="0.29.0" />
-    <PackageReference Include="Compze.xUnitMatrix" Version="0.17.0-beta" />
+    <PackageReference Include="Compze.Threading" />
+    <PackageReference Include="Compze.xUnitMatrix" />
   </ItemGroup>
 </Project>

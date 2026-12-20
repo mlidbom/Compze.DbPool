@@ -6,7 +6,7 @@
     <Description>PostgreSQL database pool support for Compze integration testing.</Description>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Npgsql" Version="9.0.4" />
+    <PackageReference Include="Npgsql" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Compze.DbPool.ServiceClient\Compze.DbPool.ServiceClient.csproj" />
