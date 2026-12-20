@@ -1,0 +1,1 @@
+- [threading-head releases Compze.Threading](threading-head-releases-compze-threading.md) — not utilities-head; a breaking Threading release breaks older DbPool binaries through caf()
