@@ -8,6 +8,15 @@ Each package's history before it moved here, from Compze's repository, is in its
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.39.0-alpha] - 2026-12-20
+
+- **Compze.DbPool.Service on PostgreSQL** now reclaims space when a test returns a database with a declared
+  schema. It truncates tables it finds larger than 1 MiB, counting indexes and TOAST, together with tables
+  referencing them. Later tests avoid scanning the large files left by earlier tests. Growth confined to indexes
+  can go unnoticed until PostgreSQL refreshes its size estimates.
+- Upgrade the service to get this change. Existing clients keep working. The public API, protocol and emptying
+  on SQL Server and MySQL are unchanged.
+
 ## [0.38.0-alpha] - 2026-12-19
 
 - **Compze.DbPool.Service on SQL Server** removes schemas, sequences, user-defined types, table types and XML
