@@ -87,7 +87,7 @@ sealed class LendingMeasurements
    /// 0.22.0-alpha a reservation includes opening the connection, a login to the server, which before was part of the write.</summary>
    static void ReserveAndWrite(IDbPool pool, string reservationName, Durations reservation, Durations? write = null)
    {
-      using var connection = reservation.Time(() => pool.DatabaseFor(reservationName).OpenConnection());
+      using var connection = reservation.Time(() => pool.GetDatabase(reservationName).OpenConnection());
       if(write is null) MeasuredEngine.WriteTo(connection);
       else write.Time(() => MeasuredEngine.WriteTo(connection));
    }

@@ -152,9 +152,9 @@ public sealed class TheSqlInstance
    /// and whose databases commit with <paramref name="durability"/>.</summary>
    internal IDbPool NewPool(TimeSpan reservationLength, CommitDurability durability = CommitDurability.Fastest) => _layer switch
    {
-      SqlLayer.PgSql => IDbPool.PgSql(reservationLength, durability),
-      SqlLayer.MySql => IDbPool.MySql(reservationLength, durability),
-      SqlLayer.MsSql => IDbPool.MsSql(reservationLength, durability),
+      SqlLayer.PgSql => IDbPool.NewPgSql(reservationLength, durability),
+      SqlLayer.MySql => IDbPool.NewMySql(reservationLength, durability),
+      SqlLayer.MsSql => IDbPool.NewMsSql(reservationLength, durability),
       _ => throw new UnreachableException($"{_layer} is not a {nameof(SqlLayer)}.")
    };
 

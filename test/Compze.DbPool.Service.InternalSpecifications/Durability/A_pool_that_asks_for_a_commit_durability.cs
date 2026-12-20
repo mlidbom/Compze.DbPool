@@ -23,11 +23,11 @@ public abstract class A_pool_that_asks_for_a_commit_durability : DbPoolServiceSp
    protected override async Task InitializeAsyncInternal()
    {
       await base.InitializeAsyncInternal();
-      var database = NewPool(durability: Asked).DatabaseFor("asking");
+      var database = NewPool(durability: Asked).GetDatabase("asking");
       OfTheDatabaseLent = await CommitDurabilityOfAConnectionToAsync(database);
       OfASessionHandedOutAgain = await CommitDurabilityOfAConnectionToAsync(database);
       await ReturnThePoolsAsync();
-      OfTheNextPoolAskingForTheFastest = await CommitDurabilityOfAConnectionToAsync(NewPool(durability: CommitDurability.Fastest).DatabaseFor("asking for the fastest"));
+      OfTheNextPoolAskingForTheFastest = await CommitDurabilityOfAConnectionToAsync(NewPool(durability: CommitDurability.Fastest).GetDatabase("asking for the fastest"));
    }
 
    async Task<CommitDurability> CommitDurabilityOfAConnectionToAsync(IReservedDatabase database)

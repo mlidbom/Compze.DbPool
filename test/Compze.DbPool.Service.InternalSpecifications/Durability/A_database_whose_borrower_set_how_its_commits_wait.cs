@@ -26,7 +26,7 @@ public abstract class A_database_whose_borrower_set_how_its_commits_wait : DbPoo
       await base.InitializeAsyncInternal();
       var borrower = NewPool();
       Declare(borrower);
-      var database = borrower.DatabaseFor(ReservationName);
+      var database = borrower.GetDatabase(ReservationName);
       await Instance.SessionOfAConnectionFromTheDriversPoolAsync(database, Instance.StatementSettingTheDatabaseToCommit(CommitDurability.Full));
       await TheSqlInstance.ClearTheDriverPoolsOfThisProcessAsync();
       SetByItsBorrower = await Instance.CommitDurabilityOfTheDatabaseItselfAsync(database);
@@ -34,7 +34,7 @@ public abstract class A_database_whose_borrower_set_how_its_commits_wait : DbPoo
       await TheSqlInstance.ClearTheDriverPoolsOfThisProcessAsync();
       var nextBorrower = NewPool();
       Declare(nextBorrower);
-      OfTheNextBorrower = await CommitDurabilityOfAConnectionToAsync(nextBorrower.DatabaseFor(ReservationName));
+      OfTheNextBorrower = await CommitDurabilityOfAConnectionToAsync(nextBorrower.GetDatabase(ReservationName));
    }
 
    async Task<CommitDurability> CommitDurabilityOfAConnectionToAsync(IReservedDatabase database)

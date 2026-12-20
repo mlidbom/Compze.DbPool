@@ -7,7 +7,7 @@ namespace Compze.DbPool;
 ///<remarks>A connection that it opens, and that is still open as the pool is disposed, the pool closes, and then throws, naming it: see<br/>
 /// <see cref="IDbPool"/>.</remarks>
 ///<remarks>Two of the same reservation, whose connections open with the same settings, are equal: those of each call of<br/>
-/// <see cref="IDbPool.DatabaseFor(string)"/> for one name are.</remarks>
+/// <see cref="IDbPool.GetDatabase(string)"/> for one name are.</remarks>
 public interface IReservedDatabase
 {
    ///<summary>Opens a connection to the database, from the driver's pool: reserves the database first, if no connection to it has opened before.</summary>
@@ -17,12 +17,13 @@ public interface IReservedDatabase
    /// the caller holds no thread. Through the DbPool service, a reservation is a call across the network.</summary>
    Task<DbConnection> OpenConnectionAsync(CancellationToken cancellationToken = default);
 
-   ///<summary>The reservation of the database, for another process to join: its pool's <see cref="IDbPool.DatabaseFor(SharedReservation)"/>.<br/>
-   /// Reserves the database first, if no connection to it has opened before. Pass it to the other process as its <see cref="object.ToString"/>.</summary>
-   SharedReservation SharedWithAnotherProcess();
+   ///<summary>Returns the reservation for another process to join, reserving the database first if necessary.<br/>
+   /// Pass the result of <see cref="SharedReservation.ToString"/> to that process. Its pool can then use<br/>
+   /// <see cref="IDbPool.GetDatabase(SharedReservation)"/> with the result of <see cref="SharedReservation.Parse"/>.</summary>
+   SharedReservation ShareReservation();
 
-   ///<summary><see cref="SharedWithAnotherProcess"/>, for a caller that awaits it.</summary>
-   Task<SharedReservation> SharedWithAnotherProcessAsync(CancellationToken cancellationToken = default);
+   ///<summary><see cref="ShareReservation"/>, for a caller that awaits it.</summary>
+   Task<SharedReservation> ShareReservationAsync(CancellationToken cancellationToken = default);
 }
 
 ///<summary>An <see cref="IReservedDatabase"/> whose connections are the driver's <typeparamref name="TConnection"/>s. Its database's package<br/>

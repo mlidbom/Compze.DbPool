@@ -22,7 +22,7 @@ public class A_pool_waiting_while_the_only_database_is_being_reset : DbPoolServi
       await using var holdingTheLock = await Instance.OpenTransactionHoldingALockOnAsync(connectionString, table);
       await ReturnThePoolsAsync();
 
-      var refusal = (await InvokingAsync(() => NewPool().DatabaseFor("waits for the reset").OpenConnectionAsync()).Must().ThrowAsync<Exception>()).Which.Message;
+      var refusal = (await InvokingAsync(() => NewPool().GetDatabase("waits for the reset").OpenConnectionAsync()).Must().ThrowAsync<Exception>()).Which.Message;
       refusal.Must().Contain("0 databases were reserved out of a maximum of 1. At the deadline the service counted 1 being reset.");
    }
 }

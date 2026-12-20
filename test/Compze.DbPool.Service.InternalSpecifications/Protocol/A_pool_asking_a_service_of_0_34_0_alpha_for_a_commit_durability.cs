@@ -18,7 +18,7 @@ public class A_pool_asking_a_service_of_0_34_0_alpha_for_a_commit_durability : D
       await base.InitializeAsyncInternal();
       _olderService = new AServiceOf0_34_0OpeningPools();
       PointThePoolsAt(_olderService.Address);
-      _thrown = (await InvokingAsync(() => NewPool(durability: CommitDurability.Full).DatabaseFor("asking an older service").OpenConnectionAsync()).Must().ThrowAsync<NotSupportedException>()).Which;
+      _thrown = (await InvokingAsync(() => NewPool(durability: CommitDurability.Full).GetDatabase("asking an older service").OpenConnectionAsync()).Must().ThrowAsync<NotSupportedException>()).Which;
    }
 
    protected override async Task DisposeAsyncInternal()

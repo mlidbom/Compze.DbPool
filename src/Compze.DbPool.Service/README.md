@@ -128,7 +128,7 @@ the service sets how the databases it lends commit, as each pool asks (below), o
 per database. Only MySQL sets it for the whole server: a second MySQL server, set up for speed, lends the pools that ask
 for commits that don't wait.
 
-**A pool may ask how its commits wait for the disk,** `IDbPool.MsSql(durability: CommitDurability.Full)`, or `Delayed`, as a
+**A pool may ask how its commits wait for the disk,** `IDbPool.NewMsSql(durability: CommitDurability.Full)`, or `Delayed`, as a
 performance test that measures what production would see does; one that asks for neither gets `Fastest`, the default:
 `Delayed` wherever a pool may choose. The service reads how each server commits as it takes the server's lock, and each
 second after, and lends each pool from an instance that commits as it asks, or refuses it, naming the service and the server

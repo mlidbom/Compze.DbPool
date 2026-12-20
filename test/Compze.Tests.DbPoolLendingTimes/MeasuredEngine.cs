@@ -17,9 +17,9 @@ sealed class MeasuredEngine
    ///<summary>The engine named <paramref name="name"/> as in the test combinations, as <c>PgSql</c>, or null for a name of none.</summary>
    internal static MeasuredEngine? Named(string name) => name switch
    {
-      "PgSql" => new MeasuredEngine(reservationLength => IDbPool.PgSql(reservationLength)),
-      "MySql" => new MeasuredEngine(reservationLength => IDbPool.MySql(reservationLength)),
-      "MsSql" => new MeasuredEngine(reservationLength => IDbPool.MsSql(reservationLength)),
+      "PgSql" => new MeasuredEngine(reservationLength => IDbPool.NewPgSql(reservationLength)),
+      "MySql" => new MeasuredEngine(reservationLength => IDbPool.NewMySql(reservationLength)),
+      "MsSql" => new MeasuredEngine(reservationLength => IDbPool.NewMsSql(reservationLength)),
       _       => null
    };
 

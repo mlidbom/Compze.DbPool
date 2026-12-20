@@ -24,9 +24,9 @@ public class After_a_process_returns_three_more_server_databases_than_it_keeps_c
 
    protected override async Task InitializeAsyncInternal()
    {
-      _observer = await Pool.DatabaseFor("observes the server's connections").OpenConnectionAsync(TestContext.Current.CancellationToken);
+      _observer = await Pool.GetDatabase("observes the server's connections").OpenConnectionAsync(TestContext.Current.CancellationToken);
       var pools = Enumerable.Range(0, DatabasesAProcessKeepsConnectedTo + 3).Select(_ => CreatePool()).ToList();
-      foreach(var pool in pools) _returned.Add(await DatabaseOfABorrower.WhoOpenedConnectionsAndClosedThemAsync(pool.DatabaseFor("returned one after another")));
+      foreach(var pool in pools) _returned.Add(await DatabaseOfABorrower.WhoOpenedConnectionsAndClosedThemAsync(pool.GetDatabase("returned one after another")));
       pools.ForEach(it => it.Dispose());
    }
 

@@ -18,8 +18,8 @@ public class A_pool_joining_a_reservation_whose_pool_asked_for_another_commit_du
    protected override async Task InitializeAsyncInternal()
    {
       await base.InitializeAsyncInternal();
-      var shared = await NewPool(durability: CommitDurability.Full).DatabaseFor(ReservationName).SharedWithAnotherProcessAsync();
-      _refusal = (await InvokingAsync(() => NewPool().DatabaseFor(shared).OpenConnectionAsync()).Must().ThrowAsync<Exception>()).Which.Message;
+      var shared = await NewPool(durability: CommitDurability.Full).GetDatabase(ReservationName).ShareReservationAsync();
+      _refusal = (await InvokingAsync(() => NewPool().GetDatabase(shared).OpenConnectionAsync()).Must().ThrowAsync<Exception>()).Which.Message;
    }
 
    [PCT] public void the_join_is_refused_saying_that_a_pool_that_joins_a_reservation_asks_for_the_commit_durability_of_the_pool_that_shares_it() =>

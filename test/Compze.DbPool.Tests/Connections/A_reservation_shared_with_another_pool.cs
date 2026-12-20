@@ -15,7 +15,7 @@ public class A_reservation_shared_with_another_pool : UniversalTestBase
    readonly IDbPool _joining = DbPoolTestBase.CreatePool();
    readonly SharedReservation _shared;
 
-   public A_reservation_shared_with_another_pool() => _shared = _sharing.DatabaseFor(ReservationName).SharedWithAnotherProcess();
+   public A_reservation_shared_with_another_pool() => _shared = _sharing.GetDatabase(ReservationName).ShareReservation();
 
    protected override void DisposeInternal()
    {
@@ -32,11 +32,11 @@ public class A_reservation_shared_with_another_pool : UniversalTestBase
    [PCT] public void its_text_reads_as_the_same_reservation() => SharedReservation.Parse(_shared.ToString()).Must().Be(_shared);
 
    [PCT] public void the_pool_that_joins_it_opens_connections_to_the_shared_database() =>
-      NameOfTheDatabaseOf(_joining.DatabaseFor(_shared)).Must().Be(NameOfTheDatabaseOf(_sharing.DatabaseFor(ReservationName)));
+      NameOfTheDatabaseOf(_joining.GetDatabase(_shared)).Must().Be(NameOfTheDatabaseOf(_sharing.GetDatabase(ReservationName)));
 
    public class while_the_pool_that_joined_it_is_open : A_reservation_shared_with_another_pool
    {
-      public while_the_pool_that_joined_it_is_open() => NameOfTheDatabaseOf(_joining.DatabaseFor(_shared));
+      public while_the_pool_that_joined_it_is_open() => NameOfTheDatabaseOf(_joining.GetDatabase(_shared));
 
       [PCT] public void disposing_the_pool_that_shared_it_throws_saying_that_a_pool_that_joined_it_is_still_open() =>
          Invoking(_sharing.Dispose).Must().Throw<Exception>().Which.Message.Must().Contain("joined");
@@ -46,7 +46,7 @@ public class A_reservation_shared_with_another_pool : UniversalTestBase
    {
       public once_the_pool_that_joined_it_is_disposed()
       {
-         NameOfTheDatabaseOf(_joining.DatabaseFor(_shared));
+         NameOfTheDatabaseOf(_joining.GetDatabase(_shared));
          _joining.Dispose();
       }
 

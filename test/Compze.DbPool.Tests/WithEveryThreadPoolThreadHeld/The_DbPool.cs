@@ -20,15 +20,15 @@ public class The_DbPool : DbPoolTestBase
    static readonly TimeSpan PatienceForReservingAndResettingADatabase = TimeSpan.FromSeconds(30);
 
    [PCT] public void the_first_synchronous_OpenConnection_of_a_reservation_name_reserves_and_resets_a_database_and_opens_a_connection_to_it() =>
-      EveryThreadPoolThreadHeld.Run(() => NameOfTheDatabaseFor(ReservationName, Pool), PatienceForReservingAndResettingADatabase).Must().Be(NameOfTheDatabaseFor(ReservationName, Pool));
+      EveryThreadPoolThreadHeld.Run(() => GetDatabaseName(ReservationName, Pool), PatienceForReservingAndResettingADatabase).Must().Be(GetDatabaseName(ReservationName, Pool));
 
    public class after_a_first_OpenConnection_of_a_reservation_name : The_DbPool
    {
       readonly string _database;
 
-      public after_a_first_OpenConnection_of_a_reservation_name() => _database = NameOfTheDatabaseFor(ReservationName, Pool);
+      public after_a_first_OpenConnection_of_a_reservation_name() => _database = GetDatabaseName(ReservationName, Pool);
 
       [PCT] public void a_synchronous_OpenConnection_of_the_same_name_opens_a_connection_to_the_same_database() =>
-         EveryThreadPoolThreadHeld.Run(() => NameOfTheDatabaseFor(ReservationName, Pool)).Must().Be(_database);
+         EveryThreadPoolThreadHeld.Run(() => GetDatabaseName(ReservationName, Pool)).Must().Be(_database);
    }
 }

@@ -24,7 +24,7 @@ public class A_SQL_Server_database_returned_with_a_schema_bound_view : DbPoolSer
 
    async Task<string> CreateTableAndViewInTheDatabaseAsync()
    {
-      await using var connection = await NewPool().DatabaseFor("schema binding").OpenConnectionAsync();
+      await using var connection = await NewPool().GetDatabase("schema binding").OpenConnectionAsync();
       await using var command = connection.CreateCommand();
       command.CommandText = "CREATE TABLE dbo.borrowed_table (id int)";
       await command.ExecuteNonQueryAsync();

@@ -17,10 +17,10 @@ public class A_session_left_holding_locks_by_a_connection_closed_into_the_driver
 
    public A_session_left_holding_locks_by_a_connection_closed_into_the_drivers_pool()
    {
-      _observer = _observersPool.DatabaseFor("observes the locks of the other pool's session").OpenConnection();
+      _observer = _observersPool.GetDatabase("observes the locks of the other pool's session").OpenConnection();
       using var pool = DbPoolTestBase.CreatePool();
       long session;
-      using(var connection = pool.DatabaseFor("left holding locks").OpenConnection())
+      using(var connection = pool.GetDatabase("left holding locks").OpenConnection())
       {
          session = SessionsOfTheServer.SessionOf(connection);
          SessionsOfTheServer.TakeLocksThatOutliveTheConnection(connection);

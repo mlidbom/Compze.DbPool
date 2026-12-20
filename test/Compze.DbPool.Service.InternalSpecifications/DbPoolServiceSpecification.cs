@@ -158,7 +158,7 @@ public abstract class DbPoolServiceSpecification : UniversalTestBase
    /// pool reserves as its first connection to it opens, as this one does, and closes: with the instance's master login, for the specification<br/>
    /// to use the database as a client of its own does, outside the pool, which the pool doesn't close nor reset as it returns the database.</summary>
    protected Task<string> ConnectionStringOfTheDatabaseLentAsync(IDbPool pool, string reservationName, CancellationToken cancellationToken = default) =>
-      ConnectionStringOfTheDatabaseLentAsync(pool.DatabaseFor(reservationName), cancellationToken);
+      ConnectionStringOfTheDatabaseLentAsync(pool.GetDatabase(reservationName), cancellationToken);
 
    protected async Task<string> ConnectionStringOfTheDatabaseLentAsync(IReservedDatabase database, CancellationToken cancellationToken = default)
    {
@@ -168,7 +168,7 @@ public abstract class DbPoolServiceSpecification : UniversalTestBase
 
    ///<summary><see cref="ConnectionStringOfTheDatabaseLentAsync(IDbPool,string,CancellationToken)"/>, reserving synchronously.</summary>
    protected string ConnectionStringOfTheDatabaseLent(IDbPool pool, string reservationName) =>
-      ConnectionStringOfTheDatabaseLent(pool.DatabaseFor(reservationName));
+      ConnectionStringOfTheDatabaseLent(pool.GetDatabase(reservationName));
 
    protected string ConnectionStringOfTheDatabaseLent(IReservedDatabase database)
    {

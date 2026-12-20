@@ -18,7 +18,7 @@ public class A_pool_waiting_for_a_database_while_the_only_one_is_held : DbPoolSe
    {
       await base.InitializeAsyncInternal();
       await ConnectionStringOfTheDatabaseLentAsync(NewPool(), "holds the only database");
-      _refusal = (await InvokingAsync(() => NewPool().DatabaseFor("waits for a database").OpenConnectionAsync()).Must().ThrowAsync<Exception>()).Which.Message;
+      _refusal = (await InvokingAsync(() => NewPool().GetDatabase("waits for a database").OpenConnectionAsync()).Must().ThrowAsync<Exception>()).Which.Message;
    }
 
    [PCT] public void the_reservation_is_refused_saying_that_no_database_was_ready_within_2_seconds() =>

@@ -23,24 +23,26 @@ public interface IDbPool : IDisposable
    /// Statements declared before are declared once. Once the database is reserved, its schema can't change: statements it lacks throw.</summary>
    void DeclareSchema(string reservationName, IReadOnlyList<string> statements);
 
-   ///<summary>The database this pool holds for <paramref name="reservationName"/>, which opens the connections to it. The first connection to<br/>
-   /// open reserves and empties it, set up with the schema declared for the name by <see cref="DeclareSchema"/>, if any.</summary>
+   ///<summary>Returns a handle to the database for <paramref name="reservationName"/> without reserving it.<br/>
+   /// Opening the first connection or calling <see cref="IReservedDatabase.ShareReservation"/> reserves the database<br/>
+   /// and prepares it with the schema declared by <see cref="DeclareSchema"/>, if any.</summary>
    ///<remarks>The first opening for a name reserves and resets its database without holding the pool's lock, so openings for other names<br/>
    /// don't wait for it: a reset can take seconds on a busy server. Openings for the same name wait until its database is ready.</remarks>
-   IReservedDatabase DatabaseFor(string reservationName);
+   IReservedDatabase GetDatabase(string reservationName);
 
-   ///<summary>The database another process's pool shares through <paramref name="sharedReservation"/>: this pool joins the reservation, and<br/>
-   /// opens connections of its own to the database. Dispose this pool before the pool that shared it.</summary>
-   IReservedDatabase DatabaseFor(SharedReservation sharedReservation);
+   ///<summary>Returns a handle to the database another process shares through <paramref name="sharedReservation"/>.<br/>
+   /// This pool joins the reservation when it opens its first connection to the database.<br/>
+   /// Dispose this pool before the pool that shared the reservation.</summary>
+   IReservedDatabase GetDatabase(SharedReservation sharedReservation);
 }
 
 ///<summary>An <see cref="IDbPool"/> whose databases open the connections of the driver <typeparamref name="TConnection"/>, such as<br/>
-/// <c>SqlConnection</c>, as the database's package creates it: <c>IDbPool.MsSql()</c>.</summary>
+/// <c>SqlConnection</c>, as the database's package creates it: <c>IDbPool.NewMsSql()</c>.</summary>
 public interface IDbPool<TConnection> : IDbPool where TConnection : DbConnection
 {
-   ///<inheritdoc cref="IDbPool.DatabaseFor(string)"/>
-   new IReservedDatabase<TConnection> DatabaseFor(string reservationName);
+   ///<inheritdoc cref="IDbPool.GetDatabase(string)"/>
+   new IReservedDatabase<TConnection> GetDatabase(string reservationName);
 
-   ///<inheritdoc cref="IDbPool.DatabaseFor(SharedReservation)"/>
-   new IReservedDatabase<TConnection> DatabaseFor(SharedReservation sharedReservation);
+   ///<inheritdoc cref="IDbPool.GetDatabase(SharedReservation)"/>
+   new IReservedDatabase<TConnection> GetDatabase(SharedReservation sharedReservation);
 }

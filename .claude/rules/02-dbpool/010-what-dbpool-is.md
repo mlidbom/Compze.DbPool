@@ -11,7 +11,7 @@ the Compze family, and lived in Compze's repository until 2026-12-05; Compze's t
 
 - `src/Compze.DbPool`: the pool, `IDbPool`, and the reservations and schema declarations every SQL layer shares.
 - `src/Compze.DbPool.MicrosoftSql`, `.PostgreSql`, `.MySql`: the SQL layers, each creating its pool, as
-  `IDbPool.PgSql()`.
+  `IDbPool.NewPgSql()`.
 - `src/Compze.DbPool.ServiceClient`: how the server layers reserve their databases from a DbPool service, over DbPool's
   own TCP protocol. Its build file gives a test project the build property `CompzeDbPoolService`, which names the
   service.

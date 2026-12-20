@@ -19,7 +19,7 @@ public abstract class A_pool_that_asks_for_the_fastest_commit_durability : DbPoo
    {
       await base.InitializeAsyncInternal();
       AsTheFirstServerIs = await Instance.CommitDurabilityAsTheServerIsAsync();
-      var database = NewPool().DatabaseFor("asking for the fastest");
+      var database = NewPool().GetDatabase("asking for the fastest");
       OfTheDatabaseLent = await CommitDurabilityOfAConnectionToAsync(database);
       OfASessionHandedOutAgain = await CommitDurabilityOfAConnectionToAsync(database);
    }

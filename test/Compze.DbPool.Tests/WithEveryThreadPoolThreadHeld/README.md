@@ -4,7 +4,7 @@ A synchronous reservation must finish even when every worker in the process is o
 blocks the workers, runs the call on a dedicated thread, and records where it waited if it times out.
 [Fixture](../../Compze.DbPool.Tests.Infrastructure/Threading/EveryThreadPoolThreadHeld.cs)
 
-- `The_DbPool` opens the first connection through `DatabaseFor(reservationName)`, then checks that a later
+- `The_DbPool` opens the first connection through `IDbPool.GetDatabase(reservationName)`, then checks that a later
   `OpenConnection` for the same reservation opens the same database.
 - The provider specifications issue 200 synchronous commands on one connection. One connection has only ever run
   commands synchronously. The other has already run an asynchronous command.

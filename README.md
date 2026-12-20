@@ -6,9 +6,9 @@ pool. When the test returns it, the service empties it for the next borrower.
 | Package | What it is |
 |---|---|
 | [Compze.DbPool](https://www.nuget.org/packages/Compze.DbPool) | The pool, `IDbPool` |
-| [Compze.DbPool.MicrosoftSql](https://www.nuget.org/packages/Compze.DbPool.MicrosoftSql) | SQL Server databases: `IDbPool.MsSql()` |
-| [Compze.DbPool.PostgreSql](https://www.nuget.org/packages/Compze.DbPool.PostgreSql) | PostgreSQL databases: `IDbPool.PgSql()` |
-| [Compze.DbPool.MySql](https://www.nuget.org/packages/Compze.DbPool.MySql) | MySQL databases: `IDbPool.MySql()` |
+| [Compze.DbPool.MicrosoftSql](https://www.nuget.org/packages/Compze.DbPool.MicrosoftSql) | SQL Server databases: `IDbPool.NewMsSql()` |
+| [Compze.DbPool.PostgreSql](https://www.nuget.org/packages/Compze.DbPool.PostgreSql) | PostgreSQL databases: `IDbPool.NewPgSql()` |
+| [Compze.DbPool.MySql](https://www.nuget.org/packages/Compze.DbPool.MySql) | MySQL databases: `IDbPool.NewMySql()` |
 | [Compze.DbPool.ServiceClient](https://www.nuget.org/packages/Compze.DbPool.ServiceClient) | How the server layers reserve their databases from a DbPool service. Not for direct use |
 | [Compze.DbPool.Service](https://www.nuget.org/packages/Compze.DbPool.Service) | The DbPool service, a .NET tool: owns the database servers and lends their databases to the pools of every machine on a trusted network |
 

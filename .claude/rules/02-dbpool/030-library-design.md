@@ -6,7 +6,7 @@ DbPool follows the design rules of Compze's libraries, which it grew up among:
   another DbPool package uses it, `_private` when none does. No public type lives under either; no internal type lives
   outside them. ReSharper's "can be made internal" is answered by making it internal, or by a black-box specification
   that shows a consumer needs it.
-- **Interfaces over classes,** created through static factory methods on the interface, as `IDbPool.PgSql()`. Value
+- **Interfaces over classes,** created through static factory methods on the interface, as `IDbPool.NewPgSql()`. Value
   objects and exceptions may be classes.
 - **Designed for every consumer, not for Compze:** what Compze's tests need shows a need, not what DbPool's API should
   be. A public type keeps the semantics its name leads a consumer to expect.

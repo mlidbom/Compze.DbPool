@@ -17,8 +17,8 @@ public class When_SqlClient_starts_opening_a_connection : DbPoolTestBase
       Assert.SkipUnless(TestEnv.SqlLayer == SqlLayer.MsSql, "Only SqlClient raises this event.");
 
       const string reservation = "cancelled at SqlClient's open event";
-      await NameOfTheDatabaseForAsync(reservation, Pool);
-      var database = Pool.DatabaseFor(reservation);
+      await GetDatabaseNameAsync(reservation, Pool);
+      var database = Pool.GetDatabase(reservation);
       using var caller = new CancellationTokenSource();
       var thisOpen = new AsyncLocal<CancellationTokenSource?> { Value = caller };
       var observer = new Observer<KeyValuePair<string, object?>>(CancelOnOpen);

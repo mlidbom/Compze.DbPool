@@ -35,7 +35,7 @@ public abstract class A_pool_of_a_project_whose_setting_names_its_DbPool_service
       Thrown = await CaughtAsync(async () =>
       {
          _pool = NewPool(TimeSpan.FromMinutes(2));
-         await using var connection = await _pool.DatabaseFor("reserved where the project's setting points").OpenConnectionAsync();
+         await using var connection = await _pool.GetDatabase("reserved where the project's setting points").OpenConnectionAsync();
       });
    }
 
@@ -80,9 +80,9 @@ public abstract class A_pool_of_a_project_whose_setting_names_its_DbPool_service
 
    static IDbPool NewPool(TimeSpan reservationLength) => TestEnv.SqlLayer switch
    {
-      SqlLayer.PgSql => IDbPool.PgSql(reservationLength),
-      SqlLayer.MySql => IDbPool.MySql(reservationLength),
-      SqlLayer.MsSql => IDbPool.MsSql(reservationLength),
+      SqlLayer.PgSql => IDbPool.NewPgSql(reservationLength),
+      SqlLayer.MySql => IDbPool.NewMySql(reservationLength),
+      SqlLayer.MsSql => IDbPool.NewMsSql(reservationLength),
       _ => throw new UnreachableException($"{TestEnv.SqlLayer} is not a {nameof(SqlLayer)}.")
    };
 

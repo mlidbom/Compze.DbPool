@@ -36,7 +36,7 @@ public class PoolScenariosForAChildProcess
       var pool = instance.NewPool(ReservationLength);
 #pragma warning restore CA2000
       string connectionString;
-      await using(var connection = await pool.DatabaseFor("held until its process is killed").OpenConnectionAsync(TestContext.Current.CancellationToken))
+      await using(var connection = await pool.GetDatabase("held until its process is killed").OpenConnectionAsync(TestContext.Current.CancellationToken))
          connectionString = instance.ConnectionStringTo(connection.Database);
       await instance.CreateTableAsync(connectionString, Table);
 

@@ -50,7 +50,7 @@ public class A_PostgreSQL_database_returned_with_a_large_table : DbPoolServiceSp
                           "CREATE TABLE direct_reference (id int PRIMARY KEY REFERENCES grown)",
                           "CREATE TABLE indirect_reference (id int REFERENCES direct_reference)",
                           "CREATE TABLE unrelated (id int)"]);
-      return pool.DatabaseFor("growth").OpenConnectionAsync();
+      return pool.GetDatabase("growth").OpenConnectionAsync();
    }
 
    static async Task<(uint Table, long Bytes, uint ReferencingFile, uint UnrelatedFile)> FilesOfAsync(DbConnection connection)

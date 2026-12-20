@@ -30,7 +30,7 @@ public class A_database_returned_with_objects_its_borrower_created
       {
          using var pool = DbPoolTestBase.CreatePool();
          if(declareSchema) pool.DeclareSchema(Reservation, ["CREATE TABLE declared_by_the_pool (id int)"]);
-         using(var connection = pool.DatabaseFor(Reservation).OpenConnection())
+         using(var connection = pool.GetDatabase(Reservation).OpenConnection())
          {
             if(!returned.Add(connection.Database)) return ObjectsOfTheBorrowerIn(connection);
             CreateObjectsIn(connection);

@@ -4,7 +4,7 @@ using MySqlConnector;
 
 namespace Compze.DbPool.MySql;
 
-///<summary>What the MySQL databases of a pool, <c>IDbPool.MySql()</c>, take from the driver: its connection settings.</summary>
+///<summary>What the MySQL databases of a pool, <c>IDbPool.NewMySql()</c>, take from the driver: its connection settings.</summary>
 public static class MySqlReservedDatabases
 {
    extension(IReservedDatabase<MySqlConnection> @this)

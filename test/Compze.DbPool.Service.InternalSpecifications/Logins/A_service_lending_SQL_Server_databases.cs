@@ -25,7 +25,7 @@ public class A_service_lending_SQL_Server_databases : DbPoolServiceSpecification
    ///<summary>The login the connections of a new pool of this process log in as.</summary>
    protected async Task<string> LoginOfANewPoolOfThisProcessAsync()
    {
-      await using var connection = await NewPool().DatabaseFor("of this process").OpenConnectionAsync();
+      await using var connection = await NewPool().GetDatabase("of this process").OpenConnectionAsync();
       return await Instance.LoginOfAsync(connection);
    }
 

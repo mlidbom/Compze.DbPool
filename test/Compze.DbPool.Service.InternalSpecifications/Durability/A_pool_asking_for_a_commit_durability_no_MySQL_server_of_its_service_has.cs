@@ -18,7 +18,7 @@ public class A_pool_asking_for_a_commit_durability_no_MySQL_server_of_its_servic
       Assert.SkipUnless(Instance.Layer == SqlLayer.MySql, "SQL Server and PostgreSQL commit as each pool asks: only a MySQL server sets it for every database.");
       await base.InitializeAsyncInternal();
       var otherwise = await Instance.CommitDurabilityAsTheServerIsAsync() == CommitDurability.Full ? CommitDurability.Delayed : CommitDurability.Full;
-      _refusal = (await InvokingAsync(() => NewPool(durability: otherwise).DatabaseFor("asking otherwise").OpenConnectionAsync()).Must().ThrowAsync<Exception>()).Which.Message;
+      _refusal = (await InvokingAsync(() => NewPool(durability: otherwise).GetDatabase("asking otherwise").OpenConnectionAsync()).Must().ThrowAsync<Exception>()).Which.Message;
    }
 
    [PCT] public void the_reservation_is_refused_naming_the_service() => _refusal.Must().Contain($"The DbPool service on {Environment.MachineName} owns no MySql instance whose commits can be");

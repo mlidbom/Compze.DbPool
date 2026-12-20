@@ -25,23 +25,23 @@ public class A_database_of_a_pool_with_connection_settings : DbPoolTestBase
    }
 
    [PCT] public void closing_a_connection_with_no_settings_leaves_its_physical_connection_open_in_the_providers_pool() =>
-      ThePhysicalConnectionOfAConnectionClosedStaysOpen(Pool.DatabaseFor(ReservationName)).Must().BeTrue();
+      ThePhysicalConnectionOfAConnectionClosedStaysOpen(Pool.GetDatabase(ReservationName)).Must().BeTrue();
 
    [PCT] public void closing_a_connection_with_pooling_off_ends_its_physical_connection() =>
       ThePhysicalConnectionOfAConnectionClosedStaysOpen(DatabaseOutsideTheProvidersPool(ReservationName)).Must().BeFalse();
 
    [PCT] public void settings_that_name_another_database_throw() =>
-      Invoking(() => WithConnectionSettings(Pool.DatabaseFor(ReservationName), it => it["Database"] = "another_database")).Must().Throw<ArgumentException>();
+      Invoking(() => WithConnectionSettings(Pool.GetDatabase(ReservationName), it => it["Database"] = "another_database")).Must().Throw<ArgumentException>();
 
    [PCT] public void settings_that_have_an_open_connection_tell_its_password_throw() =>
-      Invoking(() => WithConnectionSettings(Pool.DatabaseFor(ReservationName), it => it["Persist Security Info"] = true)).Must().Throw<ArgumentException>();
+      Invoking(() => WithConnectionSettings(Pool.GetDatabase(ReservationName), it => it["Persist Security Info"] = true)).Must().Throw<ArgumentException>();
 
    ///<summary>The process has the server reset each session the driver keeps before it returns a database, with the reset the driver sends as<br/>
    /// it hands a pooled session out again. SqlClient always resets.</summary>
    [PCT] public void settings_that_have_the_driver_hand_out_a_pooled_session_unreset_throw()
    {
       Assert.SkipWhen(TestEnv.SqlLayer == SqlLayer.MsSql, "SqlClient has no setting that turns its reset of a pooled session off.");
-      Invoking(() => WithConnectionSettings(Pool.DatabaseFor(ReservationName), it =>
+      Invoking(() => WithConnectionSettings(Pool.GetDatabase(ReservationName), it =>
       {
          if(TestEnv.SqlLayer == SqlLayer.PgSql) it["No Reset On Close"] = true;
          else it["Connection Reset"] = false;

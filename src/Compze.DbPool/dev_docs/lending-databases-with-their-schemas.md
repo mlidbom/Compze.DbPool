@@ -6,7 +6,7 @@ schema can then share the cost of creating it. Each borrower starts with empty t
 ## What the borrower declares
 
 Call `IDbPool.DeclareSchema(reservationName, statements)` before opening the first connection through
-`DatabaseFor(reservationName)` or sharing the reservation with another process. Several components can contribute.
+`IDbPool.GetDatabase(reservationName)` or sharing the reservation with another process. Several components can contribute.
 The pool keeps each distinct statement once, in declaration order. Repeating a declaration after reservation works if
 every statement was already declared. Adding a statement then throws. [IDbPool](../IDbPool.cs)
 

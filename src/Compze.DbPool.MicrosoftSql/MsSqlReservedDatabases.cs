@@ -4,7 +4,7 @@ using Microsoft.Data.SqlClient;
 
 namespace Compze.DbPool.MicrosoftSql;
 
-///<summary>What the SQL Server databases of a pool, <c>IDbPool.MsSql()</c>, take from the driver: its connection settings.</summary>
+///<summary>What the SQL Server databases of a pool, <c>IDbPool.NewMsSql()</c>, take from the driver: its connection settings.</summary>
 public static class MsSqlReservedDatabases
 {
    extension(IReservedDatabase<SqlConnection> @this)

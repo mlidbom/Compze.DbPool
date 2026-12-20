@@ -25,14 +25,14 @@ public class A_database_whose_borrower_prepared_a_statement : DbPoolServiceSpeci
       protected override async Task InitializeAsyncInternal()
       {
          await base.InitializeAsyncInternal();
-         await using(var connection = await NewPool().DatabaseFor("prepared first").OpenConnectionAsync())
+         await using(var connection = await NewPool().GetDatabase("prepared first").OpenConnectionAsync())
          {
             await ExecuteAsync(connection, $"CREATE TABLE {Table} (id int)");
             await ColumnsReadByThePreparedStatementAsync(connection);
          }
          await ReturnThePoolsAsync();
 
-         await using var connectionOfTheNextBorrower = await NewPool().DatabaseFor("prepared next").OpenConnectionAsync();
+         await using var connectionOfTheNextBorrower = await NewPool().GetDatabase("prepared next").OpenConnectionAsync();
          await ExecuteAsync(connectionOfTheNextBorrower, $"CREATE TABLE {Table} (id int, added int)");
          _whatTheStatementThrew = await Record.ExceptionAsync(async () => _columnsItRead = await ColumnsReadByThePreparedStatementAsync(connectionOfTheNextBorrower));
       }

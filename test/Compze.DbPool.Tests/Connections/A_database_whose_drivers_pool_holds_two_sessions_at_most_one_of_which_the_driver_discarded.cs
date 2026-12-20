@@ -18,9 +18,9 @@ public class A_database_whose_drivers_pool_holds_two_sessions_at_most_one_of_whi
 
    public A_database_whose_drivers_pool_holds_two_sessions_at_most_one_of_which_the_driver_discarded()
    {
-      using var observer = Pool.DatabaseFor("observes the other pool's sessions").OpenConnection();
+      using var observer = Pool.GetDatabase("observes the other pool's sessions").OpenConnection();
       using var pool = CreatePool();
-      var database = WithConnectionSettings(pool.DatabaseFor("two sessions at most"), it =>
+      var database = WithConnectionSettings(pool.GetDatabase("two sessions at most"), it =>
       {
          it[MaxPoolSizeKeyword] = MostSessions;
          if(TestEnv.SqlLayer == SqlLayer.MsSql) it["ConnectRetryCount"] = 0;

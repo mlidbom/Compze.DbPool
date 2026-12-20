@@ -32,7 +32,7 @@ public class A_reservation_refused_while_several_processes_hold_the_databases : 
          await ConnectionStringOfTheDatabaseLentAsync(pool, "second");
          ConnectionStringOfTheDatabaseLent(NewPool(), "third");
 
-         var refusal = (await InvokingAsync(() => NewPool().DatabaseFor("waits for a database").OpenConnectionAsync()).Must().ThrowAsync<Exception>()).Which.Message;
+         var refusal = (await InvokingAsync(() => NewPool().GetDatabase("waits for a database").OpenConnectionAsync()).Must().ThrowAsync<Exception>()).Which.Message;
          using var process = Process.GetCurrentProcess();
          refusal.Must().Contain($"10 databases were reserved out of a maximum of 10. {process.ProcessName} (process {process.Id} on {Environment.MachineName}) holds 3 in 2 pools.")
                 .Contain("Runner (process 101 on WEST) holds 2 in 1 pool.")

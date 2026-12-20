@@ -30,7 +30,7 @@ public class A_pool_whose_process_looks_for_its_DbPool_service_where_a_listener_
       _listenerThatNeverAccepts.Start();
       TheProjectsDbPoolServiceSetting.PointThePoolsAt(WhereThePoolLooks);
       var pool = _pool = _instance.NewPool(TimeSpan.FromMinutes(2));
-      _notFound = (await InvokingAsync(() => pool.DatabaseFor("reserved where a listener never answers").OpenConnectionAsync()).Must().ThrowAsync<DbPoolServiceNotFoundException>()).Which;
+      _notFound = (await InvokingAsync(() => pool.GetDatabase("reserved where a listener never answers").OpenConnectionAsync()).Must().ThrowAsync<DbPoolServiceNotFoundException>()).Which;
    }
 
    protected override Task DisposeAsyncInternal()

@@ -4,7 +4,7 @@ using Npgsql;
 
 namespace Compze.DbPool.PostgreSql;
 
-///<summary>What the PostgreSQL databases of a pool, <c>IDbPool.PgSql()</c>, take from the driver: its connection settings.</summary>
+///<summary>What the PostgreSQL databases of a pool, <c>IDbPool.NewPgSql()</c>, take from the driver: its connection settings.</summary>
 public static class PgSqlReservedDatabases
 {
    extension(IReservedDatabase<NpgsqlConnection> @this)

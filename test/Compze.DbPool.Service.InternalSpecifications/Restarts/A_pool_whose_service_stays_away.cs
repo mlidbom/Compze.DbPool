@@ -21,7 +21,7 @@ public class A_pool_whose_service_stays_away : DbPoolServiceSpecification
       await ReturnThePoolsAsync();
       await StopTheServiceAsync();
       var stopwatch = Stopwatch.StartNew();
-      _whyItFailed = (await InvokingAsync(() => NewPool().DatabaseFor("reserved while the service stays away").OpenConnectionAsync()).Must().ThrowAsync<Exception>()).Which.Message;
+      _whyItFailed = (await InvokingAsync(() => NewPool().GetDatabase("reserved while the service stays away").OpenConnectionAsync()).Must().ThrowAsync<Exception>()).Which.Message;
       _tookUntilItFailed = stopwatch.Elapsed;
    }
 

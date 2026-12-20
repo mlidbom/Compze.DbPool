@@ -22,9 +22,9 @@ public class Sessions_left_holding_locks_in_the_drivers_pool_one_of_which_the_se
 
    public Sessions_left_holding_locks_in_the_drivers_pool_one_of_which_the_server_ended()
    {
-      _observer = _observersPool.DatabaseFor("observes the locks of the other pool's sessions").OpenConnection();
+      _observer = _observersPool.GetDatabase("observes the locks of the other pool's sessions").OpenConnection();
       using var pool = DbPoolTestBase.CreatePool();
-      var database = pool.DatabaseFor("left holding locks");
+      var database = pool.GetDatabase("left holding locks");
       var connections = Enumerable.Range(0, Sessions).Select(_ => database.OpenConnection()).ToList();
       var sessions = connections.Select(SessionsOfTheServer.SessionOf).ToList();
       for(var number = 0; number < Sessions; number++) SessionsOfTheServer.TakeLocksThatOutliveTheConnection(connections[number], number);

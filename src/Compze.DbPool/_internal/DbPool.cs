@@ -50,7 +50,7 @@ sealed partial class DbPool<TConnection> : IDbPool<TConnection> where TConnectio
       });
 
    ///<inheritdoc/>
-   public IReservedDatabase<TConnection> DatabaseFor(string reservationName) =>
+   public IReservedDatabase<TConnection> GetDatabase(string reservationName) =>
       _reservations.Update(reservations =>
       {
          ObjectDisposedException.ThrowIf(_disposed, this);
@@ -58,15 +58,15 @@ sealed partial class DbPool<TConnection> : IDbPool<TConnection> where TConnectio
       });
 
    ///<inheritdoc/>
-   public IReservedDatabase<TConnection> DatabaseFor(SharedReservation sharedReservation) =>
+   public IReservedDatabase<TConnection> GetDatabase(SharedReservation sharedReservation) =>
       _reservations.Update(reservations =>
       {
          ObjectDisposedException.ThrowIf(_disposed, this);
          return new ReservedDatabase(this, reservations.Joining(sharedReservation), ConnectionSettings.None);
       });
 
-   IReservedDatabase IDbPool.DatabaseFor(string reservationName) => DatabaseFor(reservationName);
-   IReservedDatabase IDbPool.DatabaseFor(SharedReservation sharedReservation) => DatabaseFor(sharedReservation);
+   IReservedDatabase IDbPool.GetDatabase(string reservationName) => GetDatabase(reservationName);
+   IReservedDatabase IDbPool.GetDatabase(SharedReservation sharedReservation) => GetDatabase(sharedReservation);
 
    ///<summary>Opens a connection with <paramref name="settings"/> to the database of <paramref name="reservation"/>, borrowing the database<br/>
    /// first unless another call has, and tracks it until it closes.</summary>
@@ -115,11 +115,11 @@ sealed partial class DbPool<TConnection> : IDbPool<TConnection> where TConnectio
 
    ///<summary>The reservation of the database of <paramref name="reservation"/>, for another process's pool to join: borrows the database first<br/>
    /// unless another call has.</summary>
-   SharedReservation SharedWithAnotherProcess(Reservation reservation, CancellationToken cancellationToken) =>
+   SharedReservation ShareReservation(Reservation reservation, CancellationToken cancellationToken) =>
       InACall(reservation, _ => reservation.Shared(_lender), cancellationToken);
 
-   ///<summary><see cref="SharedWithAnotherProcess"/>, awaiting the lender.</summary>
-   Task<SharedReservation> SharedWithAnotherProcessAsync(Reservation reservation, CancellationToken cancellationToken) =>
+   ///<summary><see cref="ShareReservation"/>, awaiting the lender.</summary>
+   Task<SharedReservation> ShareReservationAsync(Reservation reservation, CancellationToken cancellationToken) =>
       InACallAsync(reservation, _ => Task.FromResult(reservation.Shared(_lender)), cancellationToken);
 
    ///<summary>Runs <paramref name="use"/> on the database of <paramref name="reservation"/> as a call that <see cref="Dispose"/> waits for. The call<br/>

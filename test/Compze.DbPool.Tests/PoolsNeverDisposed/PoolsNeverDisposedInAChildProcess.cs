@@ -27,7 +27,7 @@ public class PoolsNeverDisposedInAChildProcess
    }
 
    ///<summary>Not inlined, so that nothing in the calling method holds on to the pool.</summary>
-   [MethodImpl(MethodImplOptions.NoInlining)] static void CreateAPoolAndDropIt() => _ = IDbPool.PgSql();
+   [MethodImpl(MethodImplOptions.NoInlining)] static void CreateAPoolAndDropIt() => _ = IDbPool.NewPgSql();
 
    static void FinalizeWhatWasDropped()
    {
