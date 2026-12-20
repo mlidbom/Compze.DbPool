@@ -143,16 +143,13 @@ abstract class ServedSqlInstance
       return new DatabaseCatalog(lines);
    }
 
-   ///<summary>Deletes every row of the database <paramref name="databaseName"/>, and restarts what numbers the rows where the engine does so<br/>
-   /// cheaply, keeping its tables: far less work for the server than dropping and creating them. Sets it back to commit with<br/>
-   /// <paramref name="durability"/>, the one it was set up with.</summary>
+   ///<summary>Empties the tables of <paramref name="databaseName"/> in place and restarts the numbering of rows where the engine does so<br/>
+   /// cheaply. Restores the <paramref name="durability"/> it was set up with.</summary>
    internal Task EmptyAsync(string databaseName, CommitDurability? durability, CancellationToken cancellationToken) =>
       InTheDatabaseAsync(databaseName, async connection =>
       {
-         var tables = await LinesSelectedAsync(connection, SelectTheTables, cancellationToken).caf();
-         var references = await ReferencesSelectedAsync(connection, cancellationToken).caf();
-         await ExecuteEachAsync(connection, [..StatementsDeletingEveryRowOf(TablesReferencingOthersFirst(tables, references)), ..StatementsRestartingTheRowNumbers,
-                                             ..StatementsSettingTheDatabaseToCommit(durability)], cancellationToken).caf();
+         var emptyTables = await StatementsEmptyingTablesAsync(connection, cancellationToken).caf();
+         await ExecuteEachAsync(connection, [..emptyTables, ..StatementsRestartingTheRowNumbers, ..StatementsSettingTheDatabaseToCommit(durability)], cancellationToken).caf();
       }, cancellationToken);
 
    ///<summary>Runs <paramref name="work"/> on an open connection whose current database is <paramref name="databaseName"/>, which no other work<br/>
@@ -165,12 +162,20 @@ abstract class ServedSqlInstance
    /// engine needs to make one type or collation of what its catalog keeps in several.</summary>
    protected abstract IReadOnlyList<string> QueriesSelectingTheCatalog { get; }
 
-   ///<summary>SQL that selects the name of every table of the database it runs in, quoted as a statement names it.</summary>
+   ///<summary>SQL that selects each table, quoted for use in a statement, with whatever else<br/>
+   /// <see cref="StatementsEmptyingTablesAsync"/> needs to decide how to empty it.</summary>
    protected abstract string SelectTheTables { get; }
 
    ///<summary>SQL that selects each foreign key of the database it runs in as two names, quoted as <see cref="SelectTheTables"/> quotes them:<br/>
    /// the table that references, and the table it references.</summary>
    protected abstract string SelectTheForeignKeys { get; }
+
+   protected virtual async Task<IReadOnlyList<string>> StatementsEmptyingTablesAsync(DbConnection connection, CancellationToken cancellationToken)
+   {
+      var tables = await LinesSelectedAsync(connection, SelectTheTables, cancellationToken).caf();
+      var referencedBy = await TablesReferencingEachTableAsync(connection, cancellationToken).caf();
+      return StatementsDeletingEveryRowOf(TablesReferencingOthersFirst(tables, referencedBy));
+   }
 
    ///<summary>The statements that delete every row of <paramref name="tables"/>, which reference those after them, if any, not those before.</summary>
    protected virtual IReadOnlyList<string> StatementsDeletingEveryRowOf(IReadOnlyList<string> tables) => [..tables.Select(table => $"DELETE FROM {table}")];
@@ -181,9 +186,8 @@ abstract class ServedSqlInstance
    ///<summary><paramref name="tables"/> ordered so that each table comes before every table it references: deleting their rows in that order<br/>
    /// deletes no row another references. A table that references itself is no matter: the engines that check a reference at the end of<br/>
    /// the statement check it once the statement has deleted every row.</summary>
-   static IReadOnlyList<string> TablesReferencingOthersFirst(IReadOnlyList<string> tables, IReadOnlyList<(string Referencing, string Referenced)> references)
+   protected static IReadOnlyList<string> TablesReferencingOthersFirst(IEnumerable<string> tables, ILookup<string, string> referencedBy)
    {
-      var referencedBy = references.Where(it => it.Referencing != it.Referenced).ToLookup(it => it.Referenced, it => it.Referencing);
       var ordered = new List<string>();
       var left = tables.ToHashSet(StringComparer.Ordinal);
       while(left.Count > 0)
@@ -197,13 +201,14 @@ abstract class ServedSqlInstance
       return ordered;
    }
 
-   async Task<IReadOnlyList<(string Referencing, string Referenced)>> ReferencesSelectedAsync(DbConnection connection, CancellationToken cancellationToken)
+   ///<summary>For each table, the other tables that reference it through a foreign key.</summary>
+   protected async Task<ILookup<string, string>> TablesReferencingEachTableAsync(DbConnection connection, CancellationToken cancellationToken)
    {
       using var command = CommandOn(connection, SelectTheForeignKeys);
       using var reader = await command.ExecuteReaderAsync(cancellationToken).caf();
-      var references = new List<(string, string)>();
+      var references = new List<(string Referencing, string Referenced)>();
       while(await reader.ReadAsync(cancellationToken).caf()) references.Add((reader.GetString(0), reader.GetString(1)));
-      return references;
+      return references.Where(it => it.Referencing != it.Referenced).ToLookup(it => it.Referenced, it => it.Referencing);
    }
 
    ///<summary>A line for each row <paramref name="sql"/> selects: its columns that aren't null, separated by a space.</summary>

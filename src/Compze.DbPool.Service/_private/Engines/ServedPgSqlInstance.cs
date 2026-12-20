@@ -270,7 +270,69 @@ sealed class ServedPgSqlInstance : ServedSqlInstance
        """
    ];
 
-   protected override string SelectTheTables { get; } = $"SELECT format('%I.%I', schemaname, tablename) FROM pg_tables WHERE {IsAUsersSchema("schemaname")}";
+   const int CheckTotalSizeAtBytes = 64 * 1024;
+   const int TruncateAboveBytes = 1024 * 1024;
+
+   ///<summary>Whether to replace a table's files depends on its total size including indexes and TOAST. Checking every file<br/>
+   /// on Windows is expensive, so first check the heap and TOAST heap and look for a large index in the catalog.<br/>
+   /// On a small heap, growth confined to indexes can go unnoticed until VACUUM or ANALYZE updates <c>pg_class.relpages</c>.</summary>
+   protected override string SelectTheTables { get; } =
+      $"""
+       WITH large_indexes AS (
+          SELECT indexes.indrelid FROM pg_index indexes JOIN pg_class files ON files.oid = indexes.indexrelid
+          WHERE files.relpages * current_setting('block_size')::bigint >= {CheckTotalSizeAtBytes}
+       )
+       SELECT format('%I.%I', namespace.nspname, tables.relname),
+              CASE WHEN pg_relation_size(tables.oid) >= {CheckTotalSizeAtBytes}
+                     OR pg_relation_size(NULLIF(tables.reltoastrelid, 0)) >= {CheckTotalSizeAtBytes}
+                     OR tables.oid IN (SELECT indrelid FROM large_indexes)
+                     OR tables.reltoastrelid IN (SELECT indrelid FROM large_indexes)
+                   THEN pg_total_relation_size(tables.oid) > {TruncateAboveBytes}
+                   ELSE false END
+       FROM pg_class tables JOIN pg_namespace namespace ON namespace.oid = tables.relnamespace
+       WHERE tables.relkind IN ('r', 'p') AND {IsAUsersSchema("namespace.nspname")}
+       """;
+
+   ///<summary>Truncate large tables together with every table that references them, directly or indirectly, as PostgreSQL requires.<br/>
+   /// DELETE keeps the files of the remaining tables, which makes the usual return cheap.</summary>
+   protected override async Task<IReadOnlyList<string>> StatementsEmptyingTablesAsync(DbConnection connection, CancellationToken cancellationToken)
+   {
+      var (toTruncate, toDeleteFrom) = await TablesBySizeAsync(connection, cancellationToken).caf();
+      var referencedBy = await TablesReferencingEachTableAsync(connection, cancellationToken).caf();
+      IncludeTablesReferencingThoseToTruncate();
+
+      var deletes = StatementsDeletingEveryRowOf(TablesReferencingOthersFirst(toDeleteFrom, referencedBy));
+      return toTruncate.Count == 0 ? deletes : [$"TRUNCATE TABLE {string.Join(", ", toTruncate)}", ..deletes];
+
+      void IncludeTablesReferencingThoseToTruncate()
+      {
+         for(var index = 0; index < toTruncate.Count; index++)
+            foreach(var referencing in referencedBy[toTruncate[index]])
+               if(toDeleteFrom.Remove(referencing)) toTruncate.Add(referencing);
+      }
+   }
+
+   async Task<(List<string> ToTruncate, HashSet<string> ToDeleteFrom)> TablesBySizeAsync(DbConnection connection, CancellationToken cancellationToken)
+   {
+      var toTruncate = new List<string>();
+      var toDeleteFrom = new HashSet<string>(StringComparer.Ordinal);
+      var command = CommandOn(connection, SelectTheTables);
+      await using(command.caf())
+      {
+         var reader = await command.ExecuteReaderAsync(cancellationToken).caf();
+         await using(reader.caf())
+         {
+            while(await reader.ReadAsync(cancellationToken).caf())
+            {
+               var table = reader.GetString(0);
+               if(reader.GetBoolean(1)) toTruncate.Add(table);
+               else toDeleteFrom.Add(table);
+            }
+         }
+      }
+
+      return (toTruncate, toDeleteFrom);
+   }
 
    protected override string SelectTheForeignKeys => """
                                                      SELECT format('%I.%I', referencing_namespace.nspname, referencing.relname),

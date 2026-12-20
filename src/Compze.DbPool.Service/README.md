@@ -12,6 +12,10 @@ first's do (below).
 - **Reservations in memory:** a restarted service knows nothing of the reservations made before. It empties each database
   of its pool that it finds and lends it again, even one a test still holds: restart it when no tests run.
 - **Ready databases:** a returned database is emptied in the background, so the next test is lent one already empty.
+  When keeping a declared schema on PostgreSQL, the service truncates tables it finds larger than 1 MiB, including
+  indexes and TOAST, together with tables referencing them. It deletes rows from the other tables. This keeps a
+  test that inserts many rows from leaving large files for later tests to scan. The size check uses index estimates,
+  so it can miss growth confined to indexes until PostgreSQL refreshes them.
 - **A process's own databases first:** a reservation names the databases whose idle connections its process keeps, and
   the service lends a ready one of those first, waiting up to a second for one being emptied, so that the process
   reuses its connections rather than starting new sessions.
