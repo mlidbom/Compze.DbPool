@@ -8,6 +8,27 @@ Each package's history before it moved here, from Compze's repository, is in its
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.42.0-alpha] - 2026-12-20
+
+**Breaking changes.** Update the calls below and rebuild every library that uses them. Upgrade those
+libraries together with DbPool. The arguments and return types are unchanged.
+
+| Package | Operation | New call |
+|---|---|---|
+| Compze.DbPool | Get a database by reservation name | `IDbPool.GetDatabase(reservationName)` |
+| Compze.DbPool | Get a database another process shares | `IDbPool.GetDatabase(sharedReservation)` |
+| Compze.DbPool | Share a reservation | `IReservedDatabase.ShareReservation()` or `IReservedDatabase.ShareReservationAsync()` |
+| Compze.DbPool.MicrosoftSql | Create a SQL Server pool | `IDbPool.NewMsSql()` |
+| Compze.DbPool.PostgreSql | Create a PostgreSQL pool | `IDbPool.NewPgSql()` |
+| Compze.DbPool.MySql | Create a MySQL pool | `IDbPool.NewMySql()` |
+
+Both overloads of `IDbPool.GetDatabase` and `IDbPool<TConnection>.GetDatabase` return a handle.
+The first connection opened through it reserves the database or joins the shared reservation.
+Sharing a reservation before opening a connection still reserves the database.
+
+**Compze.DbPool.ServiceClient and Compze.DbPool.Service** use the same protocol as before.
+A 0.41.0-alpha service can serve 0.42.0-alpha clients.
+
 ## [0.41.0-alpha] - 2026-12-20
 
 - **Compze.DbPool and Compze.DbPool.Service** now preserve your cancellation token when you cancel an
