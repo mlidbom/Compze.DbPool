@@ -12,7 +12,7 @@ public class A_pool_never_disposed_in_a_process_whose_switch_FailFastOnAPoolNeve
    string _output = "";
 
    protected override async Task InitializeAsyncInternal() =>
-      _output = await ExplicitTestInAChildProcess.RunAsync(typeof(PoolsNeverDisposedInAChildProcess),
+      _output = await ExplicitTestProcess.RunAsync(typeof(PoolsNeverDisposedInAChildProcess),
                                                            nameof(PoolsNeverDisposedInAChildProcess.drop_a_pool_undisposed_with_the_switch_off),
                                                            TimeSpan.FromMinutes(1));
 
@@ -21,5 +21,5 @@ public class A_pool_never_disposed_in_a_process_whose_switch_FailFastOnAPoolNeve
              .Contain($"Turn on the AppContext switch {PoolsNeverDisposedInAChildProcess.FailFastSwitch}");
 
    [XF] public void leaves_the_process_running() =>
-      _output.Must().Contain(ExplicitTestInAChildProcess.SummaryOfOnePassingTest);
+      _output.Must().Contain(ExplicitTestProcess.SummaryOfOnePassingTest);
 }

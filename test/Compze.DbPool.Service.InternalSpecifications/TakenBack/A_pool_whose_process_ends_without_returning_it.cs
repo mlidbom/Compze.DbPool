@@ -35,7 +35,7 @@ public class A_pool_whose_process_ends_without_returning_it : DbPoolServiceSpeci
       try
       {
          var databaseFile = Path.Combine(directory.FullName, "reserved-database");
-         await using var otherProcess = ExplicitTestInAChildProcess.Start(typeof(PoolScenariosForAChildProcess),
+         await using var otherProcess = ExplicitTestProcess.Start(typeof(PoolScenariosForAChildProcess),
                                                                           nameof(PoolScenariosForAChildProcess.reserve_a_database_create_a_table_in_it_and_hold_it_until_killed),
                                                                           new Dictionary<string, string>
                                                                           {

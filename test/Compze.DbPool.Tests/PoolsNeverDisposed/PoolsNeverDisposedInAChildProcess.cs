@@ -5,7 +5,7 @@ using Compze.xUnitBDD;
 
 namespace Compze.DbPool.Tests.PoolsNeverDisposed;
 
-///<summary>What the specifications of a pool never disposed have a process of its own do, through <see cref="ExplicitTestInAChildProcess"/>:<br/>
+///<summary>What the specifications of a pool never disposed have a process of its own do, through <see cref="ExplicitTestProcess"/>:<br/>
 /// create a pool, drop it undisposed, and have the garbage collector finalize it. Each is explicit, so that no ordinary test run runs it.</summary>
 public class PoolsNeverDisposedInAChildProcess
 {

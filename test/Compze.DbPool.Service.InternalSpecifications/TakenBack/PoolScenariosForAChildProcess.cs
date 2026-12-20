@@ -6,7 +6,7 @@ using Xunit;
 namespace Compze.DbPool.Service.InternalSpecifications.TakenBack;
 
 ///<summary>What the specifications of the databases the service takes back have another process do, through<br/>
-/// <see cref="ExplicitTestInAChildProcess"/>. Each is explicit, so that no ordinary test run runs it.</summary>
+/// <see cref="ExplicitTestProcess"/>. Each is explicit, so that no ordinary test run runs it.</summary>
 public class PoolScenariosForAChildProcess
 {
    ///<summary>The address of the service the pool reserves from, such as <c>127.0.0.1:50123</c>.</summary>
