@@ -8,6 +8,15 @@ Each package's history before it moved here, from Compze's repository, is in its
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.41.0-alpha] - 2026-12-20
+
+- **Compze.DbPool and Compze.DbPool.Service** now preserve your cancellation token when you cancel an
+  asynchronous connection open and the driver reports cancellation with a different token. In particular,
+  SqlClient can return `CancellationToken.None` on SQL Server. You can now match the cancellation to your
+  request by checking `OperationCanceledException.CancellationToken`.
+- Upgrade the pool packages for your opens and the service for its own opens. The public API and service
+  protocol are unchanged.
+
 ## [0.40.0-alpha] - 2026-12-20
 
 - **Compze.DbPool and Compze.DbPool.Service** now report cancellation when you cancel an asynchronous
