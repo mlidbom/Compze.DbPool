@@ -8,6 +8,15 @@ Each package's history before it moved here, from Compze's repository, is in its
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.40.0-alpha] - 2026-12-20
+
+- **Compze.DbPool and Compze.DbPool.Service** now report cancellation when you cancel an asynchronous
+  PostgreSQL connection open during the TLS handshake and Npgsql wraps the cancellation in an
+  `Npgsql.NpgsqlException`. You get a `System.OperationCanceledException` with your token and the driver
+  exception inside. A genuine handshake failure still reaches you unchanged.
+- Upgrade the pool packages for your own opens and the service for its opens during shutdown.
+  The public API and service protocol are unchanged.
+
 ## [0.39.0-alpha] - 2026-12-20
 
 - **Compze.DbPool.Service on PostgreSQL** now reclaims space when a test returns a database with a declared
