@@ -8,9 +8,13 @@ Each package's history before it moved here, from Compze's repository, is in its
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
-## [0.42.0-alpha] - 2026-12-20
+## [0.42.0-alpha] - 2026-12-21
 
-**Breaking changes.** Update the calls below and rebuild every library that uses them. Upgrade those
+**Upgrade DbPool to 0.42.0-alpha and Compze.Threading to 0.32.0 together.** Compze.Threading renamed the
+return types of `ConfigureAwaitBX.caf`. Older DbPool binaries refer to those types and fail at runtime
+with Compze.Threading 0.32.0. Rebuild other assemblies that call `ConfigureAwaitBX.caf` too.
+
+**Breaking API renames.** Update the calls below and rebuild every library that uses them. Upgrade those
 libraries together with DbPool. The arguments and return types are unchanged.
 
 | Package | Operation | New call |
@@ -31,6 +35,10 @@ as Compze.Sql.Testing 0.82.0-alpha calls it.
 
 **Compze.DbPool.ServiceClient and Compze.DbPool.Service** use the same protocol as before.
 A 0.41.0-alpha service can serve 0.42.0-alpha clients.
+
+DbPool's specifications now use Compze.Must 0.21.0, Compze.xUnitBDD 0.18.0-beta and Compze.xUnitMatrix
+0.18.0-beta. These are test dependencies only. If your tests use Compze.Must, upgrade it to 0.21.0 or
+later before upgrading Compze.Threading so that `MustActions.ThrowAsync` continues to work.
 
 ## [0.41.0-alpha] - 2026-12-20
 
