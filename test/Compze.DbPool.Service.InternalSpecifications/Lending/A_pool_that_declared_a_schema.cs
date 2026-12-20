@@ -79,7 +79,9 @@ public class A_pool_that_declared_a_schema : DbPoolServiceSpecification
       }
 
       [PCT] public void the_return_fails_naming_the_reservation_and_the_added_table() =>
-         MessagesOf(_whatTheReturnThrew).Must().Contain($"reserved as '{ReservationName}'").Contain(AddedTable).Contain("TestDatabaseSchemas.CreatedByTheirUsers");
+         MessagesOf(_whatTheReturnThrew).Must().Contain($"reserved as '{ReservationName}'")
+                                              .Contain(AddedTable)
+                                              .Contain("Compze.Sql.Testing's TestDatabaseSchemas.CreatedByUsers");
 
       [PCT] public async Task the_database_has_the_declared_table() => (await Instance.HasTableAsync(_reserved, Table)).Must().BeTrue();
       [PCT] public async Task the_database_lacks_the_added_table() => (await Instance.HasTableAsync(_reserved, AddedTable)).Must().BeFalse();

@@ -23,7 +23,7 @@ partial class DbPool<TConnection>
             throw new InvalidOperationException($"""
                                                  The database reserved for '{_reservationName}' was set up with its schema as it was reserved, which lacks {lacking.Count} statements declared since, the first of them:
                                                  {lacking[0]}
-                                                 A container that joins a database after the database is reserved, such as an endpoint of a host started later, needs a pool that leaves the schemas to the databases' users: TestDatabaseSchemas.CreatedByTheirUsers.
+                                                 A container that joins a database after it is reserved, such as an endpoint of a host started later, needs a pool that leaves schema creation to the borrower (Compze.Sql.Testing's TestDatabaseSchemas.CreatedByUsers).
                                                  """);
          Schema = Schema.With(lacking);
       }

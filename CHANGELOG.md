@@ -26,6 +26,9 @@ Both overloads of `IDbPool.GetDatabase` and `IDbPool<TConnection>.GetDatabase` r
 The first connection opened through it reserves the database or joins the shared reservation.
 Sharing a reservation before opening a connection still reserves the database.
 
+The pool and service now refer to `TestDatabaseSchemas.CreatedByUsers` in their schema error messages,
+as Compze.Sql.Testing 0.82.0-alpha calls it.
+
 **Compze.DbPool.ServiceClient and Compze.DbPool.Service** use the same protocol as before.
 A 0.41.0-alpha service can serve 0.42.0-alpha clients.
 
