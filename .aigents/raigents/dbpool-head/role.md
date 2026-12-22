@@ -57,8 +57,6 @@ haigents that work on it. You decide what is yours to decide, and put the rest t
   haigent"). A haigent that designed something with Magnus builds it too (2026-12-18).
 - **Every brief says:** "Commit nothing on main, memories included, unless you hold the release freeze." A commit on
   main moves it under a verified release.
-- **A Codex haigent** may need you to dispatch its CI, `gh workflow run ci.yml --repo mlidbom/Compze.DbPool --ref
-  <branch>`, or to push its tag.
 - **Do small things yourself,** such as a fix of a few lines or an edit to a rule, when a haigent would cost more.
   Investigations go to subagents, so that their conclusions enter your context and their file dumps don't.
 
