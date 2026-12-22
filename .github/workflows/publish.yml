@@ -89,11 +89,11 @@ jobs:
           if-no-files-found: error
           compression-level: 0
 
-  # The shared feed, nuget.deskmancer.com, serves the release within seconds of this job's push, before nuget.org has
+  # The shared feed, nuget.compze.net, serves the release within seconds of this job's push, before nuget.org has
   # validated it.
   shared-feed:
     needs: pack
-    uses: mlidbom/nuget-feed/.github/workflows/publish.yml@decbe21f536d99e2d7b8c75cf317938001e0efb5
+    uses: mlidbom/nuget-feed/.github/workflows/publish.yml@1cb9ce40f2f24cf4eadf667a9ab8e50b4852a2b6
     with:
       artifact: ${{ needs.pack.outputs.artifact }}
     secrets:

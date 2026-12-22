@@ -29,7 +29,7 @@ on separate lines. Each layer reserves its databases from a DbPool service.
 ## Releasing
 
 All six packages are released together, at the version in `Directory.Build.props`, by pushing the tag `v<version>` on a
-commit whose CI run passed: `.github/workflows/publish.yml` publishes them to the shared feed, nuget.deskmancer.com, and to
+commit whose CI run passed: `.github/workflows/publish.yml` publishes them to the shared feed, nuget.compze.net, and to
 nuget.org, with that version's section of `CHANGELOG.md` as the GitHub release's notes.
 
 ## License
