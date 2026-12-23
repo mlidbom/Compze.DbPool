@@ -1,6 +1,6 @@
 ---
 name: magnus-standing-decisions-on-dbpool
-description: "Where Magnus decided what DbPool is (closed topics, 2026-12-03 to 2026-12-18), with the decisions the repository's documents don't already state: only our own clients, no automatic service start, no SQLite, test servers keep safe defaults"
+description: "Where Magnus decided what DbPool is (closed topics, 2026-12-03 to 2026-12-23), with the decisions the repository's documents don't already state: only our own clients, no automatic service start, no SQLite, test servers keep safe defaults, Query Store stays on"
 metadata:
   node_type: memory
   type: reference
@@ -8,7 +8,7 @@ metadata:
   modified: 2026-12-19T08:10:00.000Z
 ---
 
-Read the topic before reopening any of these decisions. All are closed.
+Read the topic before reopening any of these decisions.
 
 - [DbPool service: speed against today's pool](cloyt:topic?id=b0b85d390b3b44efa7696f850df98e8d), 2026-12-03:
   reservations live only in the service's memory, one service per SQL server. The pool is an optimization, unsecured and
@@ -28,5 +28,8 @@ Read the topic before reopening any of these decisions. All are closed.
   `CommitDurability.Fastest` is the default; `Full` and `Delayed` are honoured exactly or refused.
 - [Split out more fprojs](cloyt:topic?id=5fcc183f7e254f758985e508e6e7a36a), reaffirmed 2026-12-18: Compze requires
   DbPool by minimum version, outside Compze's one version.
+- [SQL Server now holds 22 GB, and memory nearly ran out at 11:53](cloyt:topic?id=b1cbb1394a864b41bd23dbace8593fc9),
+  2026-12-23: no memory cap on SQL Server, and "NO" to turning Query Store off in DbPool's databases to save memory. He
+  gave no reason for the second.
 
 Related: [[never-change-a-developers-mysql-server-from-code]].

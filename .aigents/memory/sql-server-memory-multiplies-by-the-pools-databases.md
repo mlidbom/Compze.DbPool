@@ -14,6 +14,7 @@ It had shrunk to 5–7 GB when Windows paged about half of it out, as its error 
 process memory has been paged out").
 
 **Why:** Magnus refused a memory cap on 2026-12-23: find what we do wrong instead of hobbling SQL Server.
+He also said no to turning Query Store off in DbPool's databases: don't propose either again.
 
 **How to apply:** when SQL Server's memory grows, group `sys.dm_os_memory_clerks` by type, then the plan cache by
 `query_hash` with sizes, and the buffer pool by table over all pool databases. Kymo's samples hold `sqlservr`'s memory
