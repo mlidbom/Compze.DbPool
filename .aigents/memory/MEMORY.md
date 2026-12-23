@@ -5,3 +5,4 @@
 - [SQL Server 2025 logins cost processor time](sql-server-2025-logins-cost-processor-time.md) — ~144 ms per SQL login (PBKDF2), 2.4 ms per Windows login; count logins before blaming statements
 - [Durable commits differ by engine on Windows](durable-commits-differ-by-engine-on-windows.md) — PostgreSQL's and SQL Server's durable commits don't wait for a consumer NVMe drive, MySQL's flush twice; compare with PostgreSQL on fdatasync
 - [SQL Server keeps plans compiled on empty tables](sql-server-keeps-plans-compiled-on-empty-tables.md) — a lent database's first execution compiles on empty tables; read the cached plan before suspecting DbPool
+- [SQL Server memory multiplies by the pool's databases](sql-server-memory-multiplies-by-the-pools-databases.md) — plans and Query Store are per database, so a cost is paid up to 300 times; Magnus wants causes, not a cap
