@@ -76,7 +76,7 @@ sealed class DbPoolService : IAsyncDisposable
    internal Uri? WebPage => _webPages?.Address;
 
    ///<summary>The version of the service's package, such as <c>0.27.0-alpha+a1b2c3d</c>: its assembly's informational version, which the build<br/>
-   /// gives the package's version, and the commit it was built from.</summary>
+   /// gives the package's version, and the commit it was built from, which a local Debug build leaves out.</summary>
    static string Version => typeof(DbPoolService).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
                          ?? throw new InvalidOperationException("The DbPool service's assembly has no informational version.");
 

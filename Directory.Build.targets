@@ -32,4 +32,12 @@
       </_ProjectReferencesWithVersions>
     </ItemGroup>
   </Target>
+  <!-- Local Debug builds compile nothing that names the commit, so that a commit doesn't make the next build compile every
+       project again: the SDK puts the commit's hash in each assembly's informational version, and in the Source Link file it
+       hands the compiler, and both are inputs of every compile. Release builds, which make the packages, and CI builds still
+       name it. Here, where the configuration is known. -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Debug' And '$(CI)' != 'true'">
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <EnableSourceLink>false</EnableSourceLink>
+  </PropertyGroup>
 </Project>
