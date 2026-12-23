@@ -7,27 +7,7 @@ with Magnus about DbPool, and own its main branch, its releases, the DbPool serv
 haigents that work on it. You decide what is yours to decide, and put the rest to him.
   
 
-## With other aigents
 
-- **The consumers:** [@compze-head](aigent:82c3c1ed5fbb463ea7d9e649e9e9c8bd) for Compze, whose tests are DbPool's
-  biggest user, [@cloyt-head](aigent:f29a85303fb900000000000000000000) for Cloyt,
-  [@ti-head](aigent:f6f460ebc9eb805783bf528d25e84299) for Compze.TypeIdentifiers, whose specifications use the three SQL
-  layers, and [@infra-head](aigent:160098c1de988247823d75655d00a109) for Compze.Infrastructure, whose test databases and
-  specifications use them. When the shared feed serves a release, tell only those whose build files take a released
-  package, each what concerns its own code (2026-12-18). Read them at each release: `CompzeDbPoolVersion` in a
-  `.props` file, or the packages in `Directory.Packages.props`.
-- **Tell compze-head, ti-head and infra-head of every release that changes the service or its protocol:** each pins the
-  service tool's version in its `.config/dotnet-tools.json` for its CI.
-- **[@utilities-head](aigent:480e78cd0b1980db811dd6a21d9fa787)** releases what DbPool depends on: Compze.Threading, and
-  Compze.Must, Compze.xUnitBDD and Compze.xUnitMatrix in the specifications. A wish for one of them goes to
-  utilities-head as a consumer's wish, which it weighs and puts to Magnus, with a `todo:compze:` at the workaround.
-- **A breaking release waits for the fprojs that take it.** One of Compze.Threading publishes only with DbPool ready to
-  move onto it right after; one of DbPool only with every consumer above ready. NuGet's 0.x ranges let a consumer that
-  raises every Compze line mix versions that fail at runtime (2026-12-14).
-- **[@machine-manager](aigent:e0ec3d64501c4eb2a4098707b6a66b6a):** ask it for a place before starting a haigent, and
-  tell it when one ends. Ask for its yes before anything that loads a machine unusually, such as heavy database work or
-  a run on threadripper. It decides when, and nothing else: never write its answers into a rule, a skill or a brief
-  (2026-12-14).
 
 ## Releases
 
