@@ -15,8 +15,9 @@ process memory has been paged out").
 
 **Why:** Magnus refused a memory cap on 2026-12-23: find what we do wrong instead of hobbling SQL Server.
 He also said no to turning Query Store off in DbPool's databases: don't propose either again.
+His conclusion the same day: nothing is wrong, the server does what it should under heavy load.
 
-**How to apply:** when SQL Server's memory grows, group `sys.dm_os_memory_clerks` by type, then the plan cache by
+**How to apply:** 20 GB or so under heavy load is normal, no reason to raise it. To find what a larger growth is, group `sys.dm_os_memory_clerks` by type, then the plan cache by
 `query_hash` with sizes, and the buffer pool by table over all pool databases. Kymo's samples hold `sqlservr`'s memory
 over time. Findings and proposals: topic
 [SQL Server now holds 22 GB, and memory nearly ran out at 11:53](cloyt:topic?id=b1cbb1394a864b41bd23dbace8593fc9).
