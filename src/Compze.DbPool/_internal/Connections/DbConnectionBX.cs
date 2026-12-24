@@ -13,8 +13,8 @@ static class DbConnectionBX
       /// cancels the open, the caller gets an <see cref="OperationCanceledException"/> carrying that token. This also applies when<br/>
       /// the driver omits or replaces the token, wraps the cancellation in another exception, or Windows reports a cancelled<br/>
       /// host name lookup, or a cancelled socket call that the driver wraps, as a <see cref="SocketException"/>.</summary>
-      ///<remarks>Code that stops by cancelling its work, such as the DbPool service, takes an <see cref="OperationCanceledException"/> for the<br/>
-      /// stop, and any other exception for a failure.</remarks>
+      ///<remarks>Code that stops by cancelling its work takes an <see cref="OperationCanceledException"/> for the stop, and any other<br/>
+      /// exception for a failure.</remarks>
       internal async Task OpenReportingCancellationAsSuchAsync(CancellationToken cancellationToken)
       {
          //review-naming: an open whose every cancellation is an OperationCanceledException, unlike DbConnection.OpenAsync's in .NET's race.
