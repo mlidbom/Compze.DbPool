@@ -5,7 +5,7 @@
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
   </PropertyGroup>
   <ItemGroup Label="Compze">
-    <PackageVersion Include="Compze.Must" Version="0.21.0" />
+    <PackageVersion Include="Compze.Must" Version="0.22.0" />
     <PackageVersion Include="Compze.Threading" Version="0.32.1" />
     <PackageVersion Include="Compze.xUnitBDD" Version="0.18.1-beta" />
     <PackageVersion Include="Compze.xUnitMatrix" Version="0.18.1-beta" />
