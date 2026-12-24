@@ -250,42 +250,51 @@ A job whose tests need databases starts its own DbPool service with DbPool's Git
   with:
     dotnet-version: '11.0.x'
 
-- uses: mlidbom/Compze.DbPool/.github/actions/start-dbpool-service@v0.43.0-alpha
+- uses: mlidbom/Compze.DbPool/.github/actions/start-dbpool-service@v0.44.0-alpha
   id: dbpool-service
   with:
     servers: MsSql MySql PgSql
 ```
 
-- **The tag is the service's version:** the action at `v0.43.0-alpha` starts Compze.DbPool.Service 0.43.0-alpha, and needs no tool
-  manifest. Raise the tag when you upgrade DbPool's packages. 0.43.0-alpha is the first release with the action.
+- **The tag is the service's version:** the action at `v0.44.0-alpha` starts Compze.DbPool.Service 0.44.0-alpha, and needs no tool
+  manifest. Raise the tag when you upgrade DbPool's packages. 0.43.0-alpha is the first release with the action, and
+  0.44.0-alpha the first that starts servers on Linux.
 - **The tests find the service without a setting:** it runs until the job ends, at port 7531 of the runner, where a pool looks when
   the build names no `CompzeDbPoolService`.
 - **`servers`** names the database servers the service owns, any of `MsSql`, `MySql` and `PgSql`, separated by spaces.
+- **It starts the database servers that GitHub's image has installed:** MySQL and PostgreSQL on Linux, each unless the job provides
+  its own, and SQL Server LocalDB and PostgreSQL on Windows. It gives MySQL and PostgreSQL the settings above.
 - **It fails when a test would find no database:** when it doesn't know a server or can't offer it on the runner's operating
-  system, and when the service doesn't own each of its servers within a minute. It then prints the service's log.
+  system, when a server doesn't start, and when the service doesn't own each of its servers within a minute. It then prints the log
+  of the server or of the service.
 
-**On Linux, the job provides the servers,** such as in service containers, and has them running before the action. The action
-reaches each on localhost with the development password, by one of these master connection strings, unless the environment
-variable names another:
+**On Linux, the job provides SQL Server, and may provide the others,** such as in service containers, and has them running before the
+action. GitHub's Linux image has no SQL Server. The job provides a server when something answers at its port of localhost, or when
+the job sets the environment variable of its master connection string. The action then leaves that server as it is, and starts none.
+It reaches each server with one of these, the job's own as well as those it starts, unless the environment variable names another:
 
-| Server | Environment variable | Unless set |
-|---|---|---|
-| `MsSql` | `COMPZE_MSSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING` | `Data Source=localhost;Initial Catalog=master;User Id=sa;Password=Development!1;TrustServerCertificate=True;` |
-| `MySql` | `COMPZE_MYSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING` | `Server=localhost;Database=mysql;Uid=root;Pwd=Development!1;` |
-| `PgSql` | `COMPZE_PGSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING` | `Host=localhost;Database=postgres;Username=postgres;Password=Development!1;` |
+| Server | Port | Environment variable | Unless set |
+|---|---|---|---|
+| `MsSql` | 1433 | `COMPZE_MSSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING` | `Data Source=localhost;Initial Catalog=master;User Id=sa;Password=Development!1;TrustServerCertificate=True;` |
+| `MySql` | 3306 | `COMPZE_MYSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING` | `Server=localhost;Database=mysql;Uid=root;Pwd=Development!1;` |
+| `PgSql` | 5432 | `COMPZE_PGSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING` | `Host=localhost;Database=postgres;Username=postgres;Password=Development!1;` |
 
-Raise PostgreSQL's and MySQL's limits of connections there, as above.
-[DbPool's own CI](https://github.com/mlidbom/Compze.DbPool/blob/main/.github/workflows/build-and-test.yml) shows how, with the
-containers.
+- **The action's log says which it did for each server,** used the job's or started the image's, and the version of each it started.
+- **The versions are those of the image:** PostgreSQL 18 and MySQL 8.4 on `ubuntu-latest` in December 2026. A job that needs another
+  version provides the server itself.
+- **Raise the limits of connections of a PostgreSQL or MySQL that the job provides,** as above.
 
-**On Windows, the action starts the servers too,** as GitHub's service containers can't run there: the SQL Server LocalDB and the
-PostgreSQL that GitHub's Windows image has installed. It offers no MySQL there. PostgreSQL gets the settings above. On SQL Server,
-the service creates its databases on the runner's faster drive, and lends the tests Windows logins. The action sets these
-environment variables for the job's later steps:
+**On Windows, the action starts each server,** as GitHub's service containers can't run there. It offers no MySQL there. On SQL
+Server, the service creates its databases on the runner's faster drive, and lends the tests Windows logins.
 
+**The action sets environment variables for the job's later steps,** for the servers it starts:
+
+- **`PGPASSWORD`** is the password of PostgreSQL's superuser `postgres`. With it, and with `PGUSER` and `PGHOST` on Linux,
+  PostgreSQL's programs reach the server without arguments, such as `psql -c "SHOW max_connections"`. On Windows, they are in the
+  folder that `PGBIN` names.
+- **`POSTGRESQL_SERVICE`** is the name of PostgreSQL's service, such as for a script that restarts it: with
+  `sudo systemctl restart "$POSTGRESQL_SERVICE"` on Linux, and with `Restart-Service $env:POSTGRESQL_SERVICE` on Windows.
 - **`COMPZE_MSSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING`** names LocalDB, with a password login.
-- **`PGPASSWORD`** is the password of the superuser `postgres`, for PostgreSQL's programs in `PGBIN`.
-- **`POSTGRESQL_SERVICE`** is the name of PostgreSQL's Windows service, such as for a script that restarts it.
 
 **A later step can stop the service, start it again and read its log,** with the bash script that the action's output
 `service-script` is the path of. A test run repeated in a loop can so have a fresh service each time, where a script can't call an

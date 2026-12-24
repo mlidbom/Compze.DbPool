@@ -1,23 +1,18 @@
 # Writes the configuration of the job's DbPool service, which owns $Servers, separated by whitespace: MsSql, MySql or PgSql.
 #
-# It reaches each server by the master connection string in the environment variable that DbPool's own commands read, such as
-# COMPZE_MSSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING, or else on localhost with the development password.
+# It reaches each by the master connection string that DatabaseServers.ps1 gives it.
 param([Parameter(Mandatory)][string]$Servers)
 
 $ErrorActionPreference = 'Stop'
-
-function Get-MasterConnectionString([string]$Variable, [string]$OnLocalhost) {
-    $named = [Environment]::GetEnvironmentVariable($Variable)
-    if ($named) { $named } else { $OnLocalhost }
-}
+. "$PSScriptRoot/DatabaseServers.ps1"
 
 $folder = "$env:RUNNER_TEMP/dbpool-service"
 $configuration = [ordered]@{ ListenOn = '127.0.0.1'; Port = 7531 }
 switch (-split $Servers) {
-    'PgSql' { $configuration.PostgreSql = Get-MasterConnectionString COMPZE_PGSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING 'Host=localhost;Database=postgres;Username=postgres;Password=Development!1;' }
-    'MySql' { $configuration.MySql = Get-MasterConnectionString COMPZE_MYSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING 'Server=localhost;Database=mysql;Uid=root;Pwd=Development!1;' }
+    'PgSql' { $configuration.PostgreSql = Get-MasterConnectionString PgSql }
+    'MySql' { $configuration.MySql = Get-MasterConnectionString MySql }
     'MsSql' {
-        $configuration.MicrosoftSql = Get-MasterConnectionString COMPZE_MSSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING 'Data Source=localhost;Initial Catalog=master;User Id=sa;Password=Development!1;TrustServerCertificate=True;'
+        $configuration.MicrosoftSql = Get-MasterConnectionString MsSql
         if ($env:RUNNER_OS -eq 'Windows') {
             # The LocalDB that the job's own account owns (Start-SqlServerLocalDb.ps1), so the service lends the tests Windows logins:
             # a password login costs SQL Server 2025 about 144 ms of processor time, a Windows login about 2.4 ms (the service's README).

@@ -61,16 +61,20 @@ or the one `--service` names. It is the installed tool, and needs no module.
 ## CI
 
 `.github/workflows/ci.yml` runs `build-and-test.yml` on pushes to main and on pull requests: one Linux job per SQL layer,
-each with its database in a service container; a Windows job using the runner's installed PostgreSQL; and one that runs only
-the specifications of Windows logins and of the SQL Server databases the service creates, on the SQL Server LocalDB the
-Windows runner has. A push to another branch starts none:
+on the runner's installed PostgreSQL and MySQL, with SQL Server and the second MySQL server in service containers; a Windows
+job using the runner's installed PostgreSQL; and one that runs only the specifications of Windows logins and of the SQL Server
+databases the service creates, on the SQL Server LocalDB the Windows runner has. A push to another branch starts none:
 `gh workflow run ci.yml --ref <branch>` does.
 
 **Each of its jobs starts the DbPool service with `.github/actions/start-dbpool-service`,** the action consumers' CI uses, so every
-run tests it. Used from a checkout of DbPool, the action packs and installs the service that the job built. Used from another
-repository, at a tag, it installs that release's from the shared feed, which CI doesn't test. After changing what the action does
-there, test it with a temporary workflow on your branch that names the action at your pushed commit,
-`mlidbom/Compze.DbPool/.github/actions/start-dbpool-service@<sha>`, while `Version` is still one the shared feed serves.
+run tests it: that it starts each server the runners have, and leaves a SQL Server that the job provides as it is. Used from a
+checkout of DbPool, the action packs and installs the service that the job built. CI doesn't test these, so test them with a
+temporary workflow on your branch after changing what the action does there:
+
+- **Used from another repository, at a tag,** it installs that release's service from the shared feed. Name the action at your
+  pushed commit, `mlidbom/Compze.DbPool/.github/actions/start-dbpool-service@<sha>`, while `Version` is still one the shared feed
+  serves.
+- **On Linux, with a PostgreSQL or MySQL that the job provides,** it leaves the server as it is.
 
 ## Releasing
 
