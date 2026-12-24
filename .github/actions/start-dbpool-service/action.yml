@@ -1,0 +1,56 @@
+name: Start the DbPool service
+description: >-
+  Starts the DbPool service of this action's release on the job's runner, for the job's tests to reserve their databases from: at
+  port 7531 of the runner, where a pool looks when no CompzeDbPoolService names another. On Linux, the service owns the database
+  servers the job provides. On Windows, where GitHub's service containers can't run, the action first starts the servers that GitHub's
+  Windows image has installed. It needs the .NET 11 SDK, as actions/setup-dotnet installs it. Compze.DbPool.Service's README,
+  "In a GitHub Actions job", says how to use it.
+
+inputs:
+  servers:
+    description: "The database servers the service owns, separated by spaces: any of MsSql, MySql and PgSql on Linux, of MsSql and PgSql on Windows."
+    required: true
+
+outputs:
+  service-script:
+    description: "The path of a bash script that starts the service, stops it, or prints its log, for the job's later steps: bash <service-script> start | stop | log."
+    value: ${{ steps.configure.outputs.service-script }}
+
+# The steps run the scripts beside this file by GITHUB_ACTION_PATH: a uses: ./... here would be looked for in the checkout of the
+# repository that uses the action.
+runs:
+  using: composite
+  steps:
+    - name: Check that the action offers the servers here
+      shell: pwsh
+      env:
+        SERVERS: ${{ inputs.servers }}
+      run: '& "$env:GITHUB_ACTION_PATH/Assert-ServersAreOffered.ps1" -Servers $env:SERVERS'
+
+    - name: Start PostgreSQL
+      if: runner.os == 'Windows' && contains(inputs.servers, 'PgSql')
+      shell: pwsh
+      run: '& "$env:GITHUB_ACTION_PATH/Start-PostgreSqlOnWindows.ps1"'
+
+    - name: Start SQL Server LocalDB
+      if: runner.os == 'Windows' && contains(inputs.servers, 'MsSql')
+      shell: pwsh
+      run: '& "$env:GITHUB_ACTION_PATH/Start-SqlServerLocalDb.ps1"'
+
+    - name: Install the DbPool service
+      shell: pwsh
+      run: '& "$env:GITHUB_ACTION_PATH/Install-DbPoolService.ps1"'
+
+    # With forward slashes on Windows too, which bash takes.
+    - name: Configure the DbPool service
+      id: configure
+      shell: pwsh
+      env:
+        SERVERS: ${{ inputs.servers }}
+      run: |
+        & "$env:GITHUB_ACTION_PATH/Set-DbPoolServiceConfiguration.ps1" -Servers $env:SERVERS
+        "service-script=$("$env:GITHUB_ACTION_PATH/dbpool-service.sh".Replace('\', '/'))" >> $env:GITHUB_OUTPUT
+
+    - name: Start the DbPool service
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/dbpool-service.sh" start

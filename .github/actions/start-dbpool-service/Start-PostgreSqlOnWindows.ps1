@@ -1,0 +1,24 @@
+# Starts the PostgreSQL server that GitHub's Windows image has installed, for the job's DbPool service to own. GitHub's service
+# containers, in which a Linux job can run its database servers, can't run on a Windows runner.
+#
+# For the job's later steps, it sets PGPASSWORD, the password of the superuser postgres, for PostgreSQL's programs in PGBIN, and
+# POSTGRESQL_SERVICE, the name of the server's Windows service.
+
+$ErrorActionPreference = 'Stop'
+
+# The image installs PostgreSQL with its service disabled, and its superuser postgres with the password root, which PGUSER and
+# PGPASSWORD name for its programs, in PGBIN. The tests' and the DbPool service's connection strings have the development
+# password, as on Linux.
+# lc_messages = 'C' spares each new connection's backend a walk of every Windows locale, which took about a third of PostgreSQL's
+# processor time in Compze's specifications (Compze.DbPool.Service's README).
+# max_connections: each test process keeps its idle connections to the databases it returned last (Compze.DbPool.PostgreSql's
+# PgSqlDriverPools), which the default of 100 leaves no room for. It takes effect at a restart.
+$service = Get-Service postgresql-x64-*
+Set-Service $service.Name -StartupType Manual
+Start-Service $service.Name
+& "$env:PGBIN/psql" -c "ALTER USER postgres PASSWORD 'Development!1'" -c "ALTER SYSTEM SET lc_messages = 'C'" -c "ALTER SYSTEM SET max_connections = 2000"
+if ($LASTEXITCODE -ne 0) { throw "psql failed with exit code $LASTEXITCODE." }
+Restart-Service $service.Name
+
+"PGPASSWORD=Development!1" >> $env:GITHUB_ENV
+"POSTGRESQL_SERVICE=$($service.Name)" >> $env:GITHUB_ENV

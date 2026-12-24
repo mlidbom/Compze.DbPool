@@ -1,0 +1,52 @@
+# Starts SQL Server Express LocalDB, which GitHub's Windows image has installed with Visual Studio, for the job's DbPool service to
+# own, and gives it a password login for the service's master connection string, which it sets
+# COMPZE_MSSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING to for the job's later steps. GitHub's service containers, in which a Linux
+# job can run its database servers, can't run on a Windows runner.
+#
+# The job's Windows account owns the instance, and so is a sysadmin of it: the tests log in as that account, since the service
+# lends a process on its own Windows machine a Windows login.
+
+$ErrorActionPreference = 'Stop'
+
+# With SqlLocalDB.exe, before anything connects to it, since a connection that has to start the instance itself waits for the
+# start within its own connection timeout. On 2026-12-11 (Compze's CI run 48781205408, job "Windows Test (MsSql:Microsoft:Tcp)")
+# the first connection timed out that way, "[Pre-Login] initialization=23628" milliseconds, a moment before the instance it was
+# starting became ready; run again, the same step passed in 11 seconds.
+#
+# It prints how long the start took, and what SqlLocalDB.exe says of the instance and of the LocalDB versions installed. It fails,
+# with what SqlLocalDB.exe said, when the start takes more than two minutes.
+function Start-Instance([string]$Name) {
+    $limit = [TimeSpan]::FromMinutes(2)
+    $sqlLocalDb = (Get-Command SqlLocalDB.exe).Source
+    $startInfo = [Diagnostics.ProcessStartInfo]::new($sqlLocalDb)
+    $startInfo.ArgumentList.Add('start')
+    $startInfo.ArgumentList.Add($Name)
+    $startInfo.RedirectStandardOutput = $true
+    $startInfo.RedirectStandardError = $true
+    $stopwatch = [Diagnostics.Stopwatch]::StartNew()
+    $start = [Diagnostics.Process]::Start($startInfo)
+    $output = $start.StandardOutput.ReadToEndAsync()
+    $errors = $start.StandardError.ReadToEndAsync()
+    $startedInTime = $start.WaitForExit($limit)
+    $stopwatch.Stop()
+    if (-not $startedInTime) { $start.Kill($true) }
+    $startupOutput = ($output.Result + $errors.Result).Trim()
+    $took = "$($stopwatch.Elapsed.TotalSeconds.ToString('0.0')) seconds"
+    if (-not $startedInTime) { throw "$sqlLocalDb had not started the LocalDB instance $Name after $took, and was stopped. It said: $startupOutput" }
+    if ($start.ExitCode -ne 0) { throw "$sqlLocalDb failed to start the LocalDB instance $Name, in $took, with exit code $($start.ExitCode). It said: $startupOutput" }
+    Write-Host "$sqlLocalDb started the LocalDB instance $Name in $took. It said: $startupOutput"
+    & $sqlLocalDb versions
+    & $sqlLocalDb info $Name
+}
+
+# It prints the login, machine and version it reaches: the image's LocalDB was SQL Server 2025 (17.0) on 2026-12-08.
+function Add-PasswordLogin([string]$DataSource) {
+    Import-Module SqlServer
+    Invoke-Sqlcmd -ServerInstance $DataSource -TrustServerCertificate -Query "CREATE LOGIN dbpool WITH PASSWORD = 'Development!1'; ALTER SERVER ROLE sysadmin ADD MEMBER dbpool;"
+    $master = "Data Source=$DataSource;Initial Catalog=master;User Id=dbpool;Password=Development!1;TrustServerCertificate=True;"
+    Invoke-Sqlcmd -ConnectionString $master -Query "SELECT SUSER_SNAME() AS TheLogin, SERVERPROPERTY('MachineName') AS TheMachine, @@VERSION AS TheVersion" | Format-List
+    "COMPZE_MSSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING=$master" >> $env:GITHUB_ENV
+}
+
+Start-Instance MSSQLLocalDB
+Add-PasswordLogin '(localdb)\MSSQLLocalDB'
