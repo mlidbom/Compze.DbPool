@@ -42,6 +42,32 @@ Each entry's code carries a `hack:` comment naming it, so that one search finds 
   token, so a driver timeout that wraps a cancellation just as the caller cancels also counts as cancellation.
   If Npgsql lets the cancellation through directly, the workaround is unnecessary for that open.
 
+### `windows-cancelled-socket-call-is-a-socket-exception`: a PostgreSQL connection open cancelled as its TLS handshake reads
+
+- **Does:** takes a `SocketException` whose `SocketErrorCode` is `SocketError.OperationAborted` (WSA_OPERATION_ABORTED, 995), among
+  the inner exceptions of a failed open, for a cancellation, while the caller's token is cancelled: the caller gets an
+  `OperationCanceledException` with its token, and the driver's exception as the inner exception.
+  `DbConnectionBX.OpenReportingCancellationAsSuchAsync`, in `src/Compze.DbPool/_internal/Connections/DbConnectionBX.cs`,
+  through which every asynchronous open of DbPool's goes, the pools' and the DbPool service's.
+- **Works around:** a race in .NET's sockets on Windows. When the token is cancelled just as a socket's read starts, .NET
+  reports the read as an `IOException` around that `SocketException` instead of an `OperationCanceledException`. In the TLS
+  handshake, Npgsql 9.0.4 wraps it in an `Npgsql.NpgsqlException`, as `npgsql-wraps-a-cancelled-tls-handshake` above tells.
+- **How it was found:** Compze.Tessaging met the race in CI on its own connections, and Compze.Infrastructure then measured it
+  in Npgsql on 2026-12-24: 1 of 13,971 opens, each cancelled within 60 microseconds of a fake server's receiving the
+  handshake's first message. It hasn't been seen in DbPool, whose code let the `NpgsqlException` through.
+- **What it spares DbPool:** a caller that cancels an open, and the DbPool service, which stops by cancelling its work, would
+  take the `NpgsqlException` for a failure.
+- **The other drivers:** as Compze.Infrastructure found the same day, MySqlConnector turns any failure to connect while its
+  caller's token is cancelled into an `OperationCanceledException` itself, and SqlClient on Windows doesn't use .NET's
+  sockets: for them it never fires. Nor does it for Npgsql after the handshake, whose reads ignore the token until the
+  connection is open.
+- **Depends on:** .NET reporting the race as a `SocketException` with that code, and the driver keeping it among the inner
+  exceptions.
+- **Fails:** if .NET or Npgsql reports the race another way, a cancelled open fails with that exception again, as before the
+  workaround. If something other than the cancellation aborts the read just as the caller cancels, that counts as the
+  caller's cancellation too.
+- **Could replace it:** nothing on our side; a .NET that reports the race as a cancellation makes the workaround never fire.
+
 ### `sqlclient-loses-the-callers-token` during a SQL Server connection open
 
 - **Microsoft.Data.SqlClient 6.1.3** can report a cancelled open with `CancellationToken.None`. A caller that

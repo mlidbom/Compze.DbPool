@@ -7,6 +7,7 @@ using Compze.DbPool._internal.Connections;
 using Compze.DbPool.Tests.Infrastructure;
 using Compze.Must;
 using Compze.xUnitBDD;
+using Npgsql;
 using static Compze.Must.MustActions;
 
 namespace Compze.DbPool.Service.InternalSpecifications.Connections;
@@ -74,6 +75,32 @@ public class When_a_driver_fails_to_open_a_connection : UniversalTestBase
       var failure = new IOException("TLS handshake failed", new OperationCanceledException());
       (await OpenAsync<IOException>(failure, cancelDuringOpen: false)).Must().ReferenceEqual(failure);
    }
+
+   [XF] public async Task a_cancelled_Windows_socket_read_in_a_TLS_handshake_is_reported_with_the_callers_cancelled_token()
+   {
+      var failure = FailedTlsHandshake(SocketError.OperationAborted);
+      var cancellation = await OpenAsync<OperationCanceledException>(failure, cancelDuringOpen: true);
+
+      cancellation.CancellationToken.Must().Be(_caller.Token);
+      cancellation.InnerException.Must().ReferenceEqual(failure);
+      cancellation.Message.Must().Be(failure.Message);
+   }
+
+   [XF] public async Task an_aborted_socket_read_in_a_TLS_handshake_reaches_the_caller_unchanged_when_the_caller_did_not_cancel()
+   {
+      var failure = FailedTlsHandshake(SocketError.OperationAborted);
+      (await OpenAsync<NpgsqlException>(failure, cancelDuringOpen: false)).Must().ReferenceEqual(failure);
+   }
+
+   [XF] public async Task a_connection_reset_in_a_TLS_handshake_reaches_the_caller_unchanged_even_when_the_caller_cancelled()
+   {
+      var failure = FailedTlsHandshake(SocketError.ConnectionReset);
+      (await OpenAsync<NpgsqlException>(failure, cancelDuringOpen: true)).Must().ReferenceEqual(failure);
+   }
+
+   ///<summary>What Npgsql throws when a read from the socket fails with <paramref name="readFailure"/> during the TLS handshake.</summary>
+   static NpgsqlException FailedTlsHandshake(SocketError readFailure) =>
+      new("Exception while performing SSL handshake", new IOException("Unable to read data from the transport connection", new SocketException((int)readFailure)));
 
    async Task<TException> OpenAsync<TException>(Exception failure, bool cancelDuringOpen) where TException : Exception
    {
