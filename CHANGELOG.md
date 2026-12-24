@@ -8,6 +8,35 @@ Each package's history before it moved here, from Compze's repository, is in its
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.44.0-alpha] - 2026-12-24
+
+**The GitHub action `start-dbpool-service` now also starts PostgreSQL and MySQL on Linux,** the ones that GitHub's Linux image has
+installed, when your job provides none. So a Linux job no longer needs to download their container images, which registries at
+times refuse.
+
+- **A server that your job provides is left as it is.** It is your job's when something answers at its port of localhost, or when the
+  job sets the environment variable of its master connection string, such as `COMPZE_PGSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING`.
+  Jobs with service containers work as before.
+- **The servers it starts have what the tests need:** the development password and room for 2,000 connections. The action's log
+  gives their versions, which are those of GitHub's image: PostgreSQL 18 and MySQL 8.4 on `ubuntu-latest` today.
+- **For later steps, it sets `PGPASSWORD` and `POSTGRESQL_SERVICE`,** as on Windows, and `PGUSER` and `PGHOST`, when it has started
+  PostgreSQL. So `psql` reaches the server without arguments.
+- **SQL Server on Linux is still your job's to provide,** as GitHub's image has none. The action now fails at once, and says so, when
+  it finds none, in place of after a minute.
+- **When a server doesn't start, the action fails and prints that server's log.**
+
+**What you can delete from a Linux job once you raise the tag to `v0.44.0-alpha`:**
+
+1. **The service containers of PostgreSQL and MySQL,** with the steps that raise their limits of connections, or your own steps that
+   start the image's servers. Keep a container when your tests need a version that the image doesn't have.
+2. **`COMPZE_PGSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING` and `COMPZE_MYSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING`,** where the job sets
+   them for those containers: while one is set, the action starts no such server.
+
+A step before the action that uses one of the servers must move after it.
+
+**The packages:** nothing changed in them but their version. Pools and services of 0.43.0-alpha and 0.44.0-alpha work together either way
+round.
+
 ## [0.43.0-alpha] - 2026-12-24
 
 **New: a GitHub action that starts the DbPool service in a CI job,** in place of scripts of your own:
