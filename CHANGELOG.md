@@ -17,8 +17,9 @@ piled up, and slowed down the tests' own statements too.
 
 - **A reservation now takes over a preparation that no reservation waits for any longer,** when it gives the same schema and commit
   durability. If that preparation fails, the reservation gets another.
-- **In our measurements on MySQL, the service started 34 % fewer preparations in one load, and 60 % fewer in the other.** The median
-  wait for a database was shorter in eight of ten pairs of runs. Some waits were longer than before. The measurements are in
+- **In our measurements on MySQL, the service started 37 % fewer preparations in one load, and 66 % fewer in the other,** by the
+  medians of five runs each. The median wait for a database was shorter in eight of ten pairs of runs. Some waits were longer: in the
+  second load, the 95th percentile rose from 7.8 to 11.5 seconds. The measurements are in
   [How DbPool lends a database with its schema](src/Compze.DbPool/dev_docs/lending-databases-with-their-schemas.md#measuring-it).
 - **The log's line each minute, `compze-dbpool-service status` and the web page show it:** the databases lent once they were
   prepared, the preparations started, and those taken over. The wording of the line has changed: it said "prepared 75 first" of

@@ -76,9 +76,12 @@ the range:
 - **It helps most when the preparations are most of the server's load,** as in the second load and on the workstation. There
   the median wait was shorter in all five pairs, and the tests' own `CREATE TABLE` statements took less than half as long at
   the 95th percentile. In the first load, where the other sessions kept the server busy either way, those took no less.
-- **It doesn't shorten every wait.** In two pairs of the first load the median and the longest wait were longer than without
-  it, and in one pair of the second the 95th percentile and the longest were. The surplus preparations of 0.43.0-alpha end
-  as ready databases, which later reservations are lent at once, when the server can keep up with them.
+- **In the second load, the 95th percentile of the waits rose:** its median over the five runs went from 7.8 to 11.5
+  seconds. Within the pairs it fell in four, and rose in one, from 7.3 to 17.4 seconds, where the longest wait rose from 7.4
+  to 18.2. We don't know why: the measurement kept no single waits to look into.
+- **In two pairs of the first load, the median and the longest wait were longer than without it.** The surplus preparations
+  of 0.43.0-alpha end as ready databases, which later reservations are lent at once, when the server can keep up with them.
+  That is our likely explanation, which we didn't test.
 - **Runs of the same service differed a lot,** as the ranges show, so compare the rows, not single figures.
 - **No reservation was refused in any run,** so these runs don't show whether taking over prevents refusals.
 
