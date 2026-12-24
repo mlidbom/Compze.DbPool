@@ -16,7 +16,7 @@ $ErrorActionPreference = 'Stop'
 $service = Get-Service postgresql-x64-*
 Set-Service $service.Name -StartupType Manual
 Start-Service $service.Name
-& "$env:PGBIN/psql" -c "ALTER USER postgres PASSWORD 'Development!1'" -c "ALTER SYSTEM SET lc_messages = 'C'" -c "ALTER SYSTEM SET max_connections = 2000"
+& "$env:PGBIN/psql" -c "ALTER USER postgres PASSWORD 'Development!1'" -c "ALTER SYSTEM SET lc_messages = 'C'" -c "ALTER SYSTEM SET max_connections = 2000" -c "SELECT version()"
 if ($LASTEXITCODE -ne 0) { throw "psql failed with exit code $LASTEXITCODE." }
 Restart-Service $service.Name
 

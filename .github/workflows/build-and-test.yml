@@ -11,8 +11,9 @@ env:
   DOTNET_NOLOGO: "true"
 
 jobs:
-  # Every SQL layer on Linux, a job each, with the job's database server in a service container, and a DbPool service built
-  # from this commit that owns it.
+  # Every SQL layer on Linux, a job each, with a DbPool service built from this commit that owns the job's database server: the
+  # PostgreSQL or MySQL that GitHub's image has installed, which the action start-dbpool-service starts, or a SQL Server in a service
+  # container, as the image has none.
   linux:
     name: ${{ matrix.layer }} on Linux
     runs-on: ubuntu-latest
@@ -23,28 +24,6 @@ jobs:
         layer: [PgSql, MySql, MsSql]
 
     services:
-      postgres:
-        image: ${{ matrix.layer == 'PgSql' && 'postgres:17' || '' }}
-        env:
-          POSTGRES_PASSWORD: "Development!1"
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-      mysql:
-        image: ${{ matrix.layer == 'MySql' && 'mysql:8' || '' }}
-        env:
-          MYSQL_ROOT_PASSWORD: "Development!1"
-        ports:
-          - 3306:3306
-        options: >-
-          --health-cmd "mysqladmin ping -h localhost"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
       # A second MySQL server, whose commits don't wait for the disk, as the first's do, as production's: the service's specifications
       # of commit durability lend from both, as a MySQL server sets it for every database on it. They find it at port 3307 of the
       # first's machine.
@@ -79,21 +58,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # Each test process keeps its idle connections to the databases it returned last, as Compze.DbPool.PostgreSql's and
-      # Compze.DbPool.MySql's PgSqlDriverPools and MySqlDriverPools say: the servers' default limits, 100 and 151, leave no room
-      # for them. PostgreSQL takes a new max_connections at a restart, and a service container takes no command, so the setting
-      # goes in with ALTER SYSTEM, and the container restarts. MySQL takes it at once.
-      - name: Raise PostgreSQL's limit of connections
-        if: matrix.layer == 'PgSql'
-        run: |
-          docker exec "${{ job.services.postgres.id }}" psql -U postgres -c "ALTER SYSTEM SET max_connections = 2000"
-          docker restart "${{ job.services.postgres.id }}"
-          until docker exec "${{ job.services.postgres.id }}" pg_isready -U postgres; do sleep 1; done
-
-      - name: Raise MySQL's limit of connections
-        if: matrix.layer == 'MySql'
-        run: docker exec "${{ job.services.mysql.id }}" mysql -uroot -p'Development!1' -e "SET PERSIST max_connections = 2000"
-
       - name: Have the second MySQL's commits not wait for the disk
         if: matrix.layer == 'MySql'
         run: >-
@@ -112,8 +76,9 @@ jobs:
       - name: Build
         run: dotnet build Compze.DbPool.slnx --configuration Debug
 
-      # The pools of the specifications reserve the server's databases from it.
-      - name: Start the DbPool service
+      # The pools of the specifications reserve the server's databases from the service. The service's specifications start services
+      # of their own on the server.
+      - name: Start the database server and the DbPool service
         id: dbpool-service
         uses: ./.github/actions/start-dbpool-service
         with:

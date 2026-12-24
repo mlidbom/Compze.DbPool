@@ -1,14 +1,14 @@
 name: Start the DbPool service
 description: >-
   Starts the DbPool service of this action's release on the job's runner, for the job's tests to reserve their databases from: at
-  port 7531 of the runner, where a pool looks when no CompzeDbPoolService names another. On Linux, the service owns the database
-  servers the job provides. On Windows, where GitHub's service containers can't run, the action first starts the servers that GitHub's
-  Windows image has installed. It needs the .NET 11 SDK, as actions/setup-dotnet installs it. Compze.DbPool.Service's README,
-  "In a GitHub Actions job", says how to use it.
+  port 7531 of the runner, where a pool looks when no CompzeDbPoolService names another. The action first starts the database servers
+  that GitHub's image has installed: MySQL and PostgreSQL on Linux, each unless the job provides its own, and SQL Server LocalDB and
+  PostgreSQL on Windows. SQL Server on Linux is the job's to provide, such as in a service container. It needs the .NET 11 SDK, as
+  actions/setup-dotnet installs it. Compze.DbPool.Service's README, "In a GitHub Actions job", says how to use it.
 
 inputs:
   servers:
-    description: "The database servers the service owns, separated by spaces: any of MsSql, MySql and PgSql on Linux, of MsSql and PgSql on Windows."
+    description: "The database servers the service owns, separated by spaces: any of MsSql, MySql and PgSql on Linux, of MsSql and PgSql on Windows. On Linux, the job provides MsSql, and may provide the others: a server is the job's when something answers at its port of localhost, or when the job sets the environment variable of its master connection string, such as COMPZE_PGSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING. The action starts the others."
     required: true
 
 outputs:
@@ -21,19 +21,25 @@ outputs:
 runs:
   using: composite
   steps:
-    - name: Check that the action offers the servers here
+    - name: Find the servers that the action starts itself
+      id: find
       shell: pwsh
       env:
         SERVERS: ${{ inputs.servers }}
-      run: '& "$env:GITHUB_ACTION_PATH/Assert-ServersAreOffered.ps1" -Servers $env:SERVERS'
+      run: '& "$env:GITHUB_ACTION_PATH/Find-ServersToStart.ps1" -Servers $env:SERVERS'
 
     - name: Start PostgreSQL
-      if: runner.os == 'Windows' && contains(inputs.servers, 'PgSql')
+      if: contains(steps.find.outputs.servers-to-start, 'PgSql')
       shell: pwsh
-      run: '& "$env:GITHUB_ACTION_PATH/Start-PostgreSqlOnWindows.ps1"'
+      run: '& "$env:GITHUB_ACTION_PATH/Start-PostgreSqlOn$env:RUNNER_OS.ps1"'
+
+    - name: Start MySQL
+      if: contains(steps.find.outputs.servers-to-start, 'MySql')
+      shell: pwsh
+      run: '& "$env:GITHUB_ACTION_PATH/Start-MySqlOnLinux.ps1"'
 
     - name: Start SQL Server LocalDB
-      if: runner.os == 'Windows' && contains(inputs.servers, 'MsSql')
+      if: contains(steps.find.outputs.servers-to-start, 'MsSql')
       shell: pwsh
       run: '& "$env:GITHUB_ACTION_PATH/Start-SqlServerLocalDb.ps1"'
 
