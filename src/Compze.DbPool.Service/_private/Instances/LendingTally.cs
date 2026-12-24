@@ -13,6 +13,7 @@ sealed class LendingTally
 
    readonly HashSet<string> _schemasLent = [];
    int _lentReadyWithTheirTables, _lentReadyEmpty, _setUpOnAnEmptyDatabase, _setToTheDurabilityAskedFor, _created, _resetFromOtherTables;
+   int _preparationsTakenOver;
    int _lent, _lentToAProcessKeepingConnectionsToThem, _waitedForOneTheirProcessKept, _lentNoneTheirProcessKeptAfterTheWait;
    int _emptiedKeepingTheirTables, _refusedForChangedTables, _resetAsTheyHadNoTables, _reservationsThatEnded;
    int _mostPoolsOpen, _takenBackAsTheirConnectionsEnded;
@@ -50,6 +51,10 @@ sealed class LendingTally
    internal void SetToTheDurabilityAskedFor() => _setToTheDurabilityAskedFor++;
    internal void Created() => _created++;
    internal void ResetFromOtherTables() => _resetFromOtherTables++;
+
+   ///<summary>A reservation that found no database ready took over the preparation of one that no reservation waited for any longer.</summary>
+   internal void TookOverAPreparation() => _preparationsTakenOver++;
+
    internal void EmptiedKeepingTheirTables() => _emptiedKeepingTheirTables++;
    internal void RefusedForChangedTables() => _refusedForChangedTables++;
    internal void ResetAsItHadNoTables() => _resetAsTheyHadNoTables++;
@@ -81,6 +86,7 @@ sealed class LendingTally
       SetToTheDurabilityAskedFor = _setToTheDurabilityAskedFor,
       Created = _created,
       ResetFromOtherTables = _resetFromOtherTables,
+      PreparationsTakenOver = _preparationsTakenOver,
       DistinctSchemasLent = _schemasLent.Count,
       LentToAProcessKeepingConnectionsToThem = _lentToAProcessKeepingConnectionsToThem,
       WaitedForOneTheirProcessKept = _waitedForOneTheirProcessKept,
@@ -98,7 +104,7 @@ sealed class LendingTally
       _mostPoolsOpen = _takenBackAsTheirConnectionsEnded = 0;
       PoolsOpen(poolsOpenNow);
       _schemasLent.Clear();
-      _lentReadyWithTheirTables = _lentReadyEmpty = _setUpOnAnEmptyDatabase = _setToTheDurabilityAskedFor = _created = _resetFromOtherTables = 0;
+      _lentReadyWithTheirTables = _lentReadyEmpty = _setUpOnAnEmptyDatabase = _setToTheDurabilityAskedFor = _created = _resetFromOtherTables = _preparationsTakenOver = 0;
       _lent = _lentToAProcessKeepingConnectionsToThem = _waitedForOneTheirProcessKept = _lentNoneTheirProcessKeptAfterTheWait = 0;
       _emptiedKeepingTheirTables = _refusedForChangedTables = _resetAsTheyHadNoTables = _reservationsThatEnded = 0;
       _since = now;

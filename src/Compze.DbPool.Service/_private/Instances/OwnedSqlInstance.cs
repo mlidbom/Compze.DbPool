@@ -59,6 +59,9 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
    DateTime _nextAttemptToTakeTheLock = DateTime.MinValue;
    string _whyNotOwned = "it hasn't tried to take the lock yet";
    readonly List<Request> _waiting = [];
+
+   ///<summary>The preparations under way of the current ownership, in the order they were started.</summary>
+   readonly List<DatabasePreparation> _preparationsUnderWay = [];
    readonly HashSet<long> _dropsUnderWay = [];
    readonly LendingTally _lendingTally = new();
 
@@ -200,7 +203,7 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
          case TakingASnapshot taking:
             taking.Take(this);
             break;
-         case DatabasePreparedForARequest prepared:
+         case DatabasePrepared prepared:
             TakeIn(prepared);
             break;
          case DatabaseReset reset:
@@ -283,6 +286,7 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
          ownership = Ownership.TakenOver(ownershipConnection, _lastEpoch, _poolName, namesOfTheDatabases);
 #pragma warning restore CA2000
          _ownership = ownership;
+         _preparationsUnderWay.Clear();
          _dropsUnderWay.Clear();
          ServiceLog.Info($"The DbPool service owns {_instance.Description} under the pool name '{_poolName}'. It resets the {ownership.Databases.Count()} databases of the pool it found there, of the {_maximumNumberOfDatabases} it may have, and lends each again once empty.");
          _started.TrySetResult();
@@ -395,11 +399,25 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
          return new TheWaitForADatabaseItsProcessKeepsEnded(request);
       }, _ => new TheWaitForADatabaseItsProcessKeepsEnded(request));
 
+   bool IsPreparingADatabaseFor(ReserveRequest request) => _preparationsUnderWay.Any(it => it.WaitedForBy == request);
+
+   ///<summary>Has <paramref name="request"/> take over a preparation under way that gives what it asks for, and that no reservation waits for<br/>
+   /// any longer: the one started first, as it is most likely ready first. Without this, a preparation whose reservation was lent a returned<br/>
+   /// database went on with nobody waiting for it, while the next reservation started one more, and on MySQL they slowed each other down:<br/>
+   /// measured in src/Compze.DbPool/dev_docs/lending-databases-with-their-schemas.md.</summary>
+   bool TryTakeOverAPreparation(ReserveRequest request)
+   {
+      if(_preparationsUnderWay.Find(it => it.GivesWhatIsAskedForBy(request) && !_waiting.Contains(it.WaitedForBy)) is not {} noLongerWaitedFor) return false;
+      noLongerWaitedFor.BeTakenOverBy(request);
+      _lendingTally.TookOverAPreparation();
+      return true;
+   }
+
    ///<summary>Starts preparing a database for <paramref name="request"/>, when none set up as it asks is ready: one with its schema, which it<br/>
    /// sets to the commit durability the request asks for, else an empty one it sets up, else a new one it creates and sets up, while fewer<br/>
    /// exist than it may create, else one set up otherwise, which it empties and sets up. Of those that exist, it takes one the request's<br/>
-   /// process keeps connections to first.</summary>
-   bool TryStartPreparingDatabase(ReserveRequest request, Ownership ownership)
+   /// process keeps connections to first. It starts nothing while it has no database for it: the request tries again after each piece of work.</summary>
+   void StartPreparingADatabaseIfItCan(ReserveRequest request, Ownership ownership)
    {
       var kept = request.DatabasesItsProcessKeepsConnectionsTo;
       if((ownership.ReadyDatabaseSetUpWith(request.Schema, kept) ?? ownership.ReadyDatabaseSetUpWith(request.Schema)) is {} committingOtherwise)
@@ -418,9 +436,7 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
       {
          _lendingTally.ResetFromOtherTables();
          StartPreparing(setUpOtherwise.BeingPrepared(), request, ownership, makingItEmpty: _instance.ResetDatabaseAsync);
-      } else
-         return false;
-      return true;
+      }
    }
 
    ///<summary>Has <paramref name="database"/> made empty by <paramref name="makingItEmpty"/>, unless it needs no emptying, set up with the<br/>
@@ -429,7 +445,8 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
    void StartPreparing(PoolDatabase database, ReserveRequest request, Ownership ownership, Func<string, CancellationToken, Task>? makingItEmpty)
    {
       ownership.Update(database);
-      var epoch = ownership.Epoch;
+      var preparation = new DatabasePreparation(database, ownership.Epoch, request);
+      _preparationsUnderWay.Add(preparation);
       InTheBackground(async () =>
       {
          var setUp = database.SetUp;
@@ -439,20 +456,20 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
             setUp = DatabaseSetUp.Empty(_instance.DurabilityOfAnEmptyDatabase);
          }
 
-         if(!setUp.Schema.IsTheSameAs(request.Schema))
+         if(!setUp.Schema.IsTheSameAs(preparation.Schema))
          {
-            await _instance.SetUpAsync(database.Name, request.Schema.Statements, _stopping.Token).caf();
-            setUp = new DatabaseSetUp(request.Schema, setUp.Durability, await _instance.CatalogOfAsync(database.Name, _stopping.Token).caf());
+            await _instance.SetUpAsync(database.Name, preparation.Schema.Statements, _stopping.Token).caf();
+            setUp = new DatabaseSetUp(preparation.Schema, setUp.Durability, await _instance.CatalogOfAsync(database.Name, _stopping.Token).caf());
          }
 
-         if(setUp.Durability != request.DatabaseDurability)
+         if(setUp.Durability != preparation.Durability)
          {
-            await _instance.SetTheCommitDurabilityAsync(database.Name, request.DatabaseDurability, _stopping.Token).caf();
-            setUp = setUp.CommittingWith(request.DatabaseDurability);
+            await _instance.SetTheCommitDurabilityAsync(database.Name, preparation.Durability, _stopping.Token).caf();
+            setUp = setUp.CommittingWith(preparation.Durability);
          }
 
-         return new DatabasePreparedForARequest(database.Id, epoch, request, setUp);
-      }, failure => new DatabasePreparedForARequest(database.Id, epoch, request, DatabaseSetUp.NotYetMadeEmpty, failure));
+         return new DatabasePrepared(preparation, setUp);
+      }, failure => new DatabasePrepared(preparation, DatabaseSetUp.NotYetMadeEmpty, failure));
    }
 
    ///<summary>Starts checking the tables of <paramref name="returnedAsReserved"/>, the databases set up with tables that a pool's return took back,<br/>
@@ -546,20 +563,23 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
       }
    }
 
-   void TakeIn(DatabasePreparedForARequest prepared)
+   ///<summary>Lends the database prepared to the reservation that waits for it, or makes it ready for any when that was lent another meanwhile,<br/>
+   /// or refused. When the preparation failed, the reservation that waits for it gets another, as it is served again.</summary>
+   void TakeIn(DatabasePrepared prepared)
    {
-      var request = prepared.ForRequest;
-      request.IsPreparingADatabase = false;
-      if(_ownership is not {} ownership || ownership.Epoch != prepared.Epoch) return;
-      if(ownership.DatabaseWithId(prepared.DatabaseId) is not { State: PoolDatabaseState.Preparing } database) return;
+      var preparation = prepared.Preparation;
+      _preparationsUnderWay.Remove(preparation);
+      if(_ownership is not {} ownership || ownership.Epoch != preparation.Epoch) return;
+      if(ownership.DatabaseWithId(preparation.DatabaseId) is not { State: PoolDatabaseState.Preparing } database) return;
       if(prepared.Failure is {} failure)
       {
-         ServiceLog.Error(failure, $"Preparing {database} with {request.Schema} failed: it is retired.");
+         ServiceLog.Error(failure, $"Preparing {database} with {preparation.Schema} failed: it is retired.");
          ownership.Update(database.Retired());
          return;
       }
 
       var ready = database.MadeReady(prepared.SetUp);
+      var request = preparation.WaitedForBy;
       if(_waiting.Contains(request) && request.TryReserve(this, ready, ownership))
          _waiting.Remove(request);
       else

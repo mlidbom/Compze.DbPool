@@ -373,7 +373,8 @@ public sealed class TheSqlInstance
 
    ///<summary>A connection of its own to the database <paramref name="connectionString"/> connects to, open, whose session holds a lock it took<br/>
    /// in the database, as Compze's process locks are taken: an advisory lock on PostgreSQL, an application lock on SQL Server, and on MySQL<br/>
-   /// a named lock, which a session takes on a connection to the database.</summary>
+   /// a named lock, which a session takes on a connection to the database. MySQL's named locks are the server's, so this one is named for<br/>
+   /// the database.</summary>
    internal async Task<LeakedConnection> ConnectionHoldingALockItTookInAsync(string connectionString)
    {
       var (connection, session) = await OpenConnectionOfItsOwnAsync(connectionString);
@@ -381,13 +382,27 @@ public sealed class TheSqlInstance
       command.CommandText = _layer switch
       {
          SqlLayer.PgSql => "SELECT pg_advisory_lock(4242)",
-         SqlLayer.MySql => "SELECT GET_LOCK('a lock a test took', 0)",
+         SqlLayer.MySql => "SELECT GET_LOCK(CONCAT('a lock a test took in ', DATABASE()), 0)",
          SqlLayer.MsSql => "EXEC sp_getapplock @Resource = 'a lock a test took', @LockMode = 'Exclusive', @LockOwner = 'Session'",
          _ => throw new UnreachableException($"{_layer} is not a {nameof(SqlLayer)}.")
       };
       await command.ExecuteNonQueryAsync();
       return new LeakedConnection(connection, session);
    }
+
+   ///<summary>A statement that waits while a connection holds the lock of <see cref="ConnectionHoldingALockItTookInAsync"/> in the database it<br/>
+   /// runs in, and holds nothing once it ends: as a statement of a schema, it lets a specification keep the service preparing one database<br/>
+   /// for as long as it likes, and prepare the others meanwhile.</summary>
+   internal string StatementWaitingForTheLockOfATest => _layer switch
+   {
+      SqlLayer.PgSql => "SELECT pg_advisory_xact_lock(4242)",
+      SqlLayer.MySql => "DO GET_LOCK(CONCAT('a lock a test took in ', DATABASE()), -1), RELEASE_LOCK(CONCAT('a lock a test took in ', DATABASE()))",
+      SqlLayer.MsSql => """
+                        EXEC sp_getapplock @Resource = 'a lock a test took', @LockMode = 'Exclusive', @LockOwner = 'Session';
+                        EXEC sp_releaseapplock @Resource = 'a lock a test took', @LockOwner = 'Session';
+                        """,
+      _ => throw new UnreachableException($"{_layer} is not a {nameof(SqlLayer)}.")
+   };
 
    ///<summary><paramref name="sessions"/> connections of their own to the master database, each of whose sessions holds<br/>
    /// <paramref name="locksEach"/> application locks: on SQL Server alone, whose <c>sys.dm_tran_locks</c> lists every lock of the instance.</summary>

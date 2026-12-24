@@ -35,24 +35,20 @@ sealed partial class OwnedSqlInstance
       internal static readonly Tick Instance = new();
    }
 
-   ///<summary>The outcome of preparing a database for <see cref="ForRequest"/>, under the ownership <see cref="Epoch"/>: creating it, or emptying<br/>
-   /// it, and setting it up with the request's <see cref="ReserveRequest.Schema"/>.</summary>
-   sealed class DatabasePreparedForARequest : Work
+   ///<summary>The outcome of <see cref="Preparation"/>: of creating a database, or emptying it, and setting it up with the preparation's<br/>
+   /// <see cref="DatabasePreparation.Schema"/>.</summary>
+   sealed class DatabasePrepared : Work
    {
-      internal DatabasePreparedForARequest(long databaseId, int epoch, ReserveRequest forRequest, DatabaseSetUp setUp, Exception? failure = null)
+      internal DatabasePrepared(DatabasePreparation preparation, DatabaseSetUp setUp, Exception? failure = null)
       {
-         DatabaseId = databaseId;
-         Epoch = epoch;
-         ForRequest = forRequest;
+         Preparation = preparation;
          SetUp = setUp;
          Failure = failure;
       }
 
-      internal long DatabaseId { get; }
-      internal int Epoch { get; }
-      internal ReserveRequest ForRequest { get; }
+      internal DatabasePreparation Preparation { get; }
 
-      ///<summary>The request's schema, and the catalog the database had right after it was set up with it.</summary>
+      ///<summary>The preparation's schema, and the catalog the database had right after it was set up with it.</summary>
       internal DatabaseSetUp SetUp { get; }
 
       ///<summary>What preparing it failed with, or null when it succeeded.</summary>
@@ -233,7 +229,7 @@ sealed partial class OwnedSqlInstance
    ///<summary>A pool's request for a database for a reservation name, set up with <see cref="Schema"/>, and itself set to commit with<br/>
    /// <see cref="DatabaseDurability"/>: the database already reserved for the pool under the name, else a ready one set up so that its process<br/>
    /// keeps connections to, else, after a short wait for one of those on its way back to ready with the schema, any ready one set up so, else<br/>
-   /// one the service prepares for it, else it waits for one.</summary>
+   /// one whose <see cref="DatabasePreparation"/> it takes over, else one the service starts to prepare for it, else it waits for one.</summary>
    sealed class ReserveRequest : Request<DatabaseReserved>
    {
       readonly Guid _poolId;
@@ -262,9 +258,6 @@ sealed partial class OwnedSqlInstance
       ///<summary>The names of the databases whose idle connections the pool's process keeps: none from a client of 0.23.0-alpha and earlier.</summary>
       internal IReadOnlySet<string> DatabasesItsProcessKeepsConnectionsTo { get; }
 
-      ///<summary>Whether the service is preparing a database for this request: it prepares no other for it meanwhile.</summary>
-      internal bool IsPreparingADatabase { get; set; }
-
       internal override bool TryServe(OwnedSqlInstance instance, Ownership ownership)
       {
          if(ownership.PoolWithId(_poolId) is not {} pool) return Answered(DatabaseReserved.Refused($"No pool with the id {_poolId} is open: it was returned, the connection that held it open ended, or this service never opened it."));
@@ -273,7 +266,7 @@ sealed partial class OwnedSqlInstance
          if(ownership.ReadyDatabaseSetUpAsAskedFor(Schema, DatabaseDurability, DatabasesItsProcessKeepsConnectionsTo) is {} readyAndKept) return TryReserveReady(instance, readyAndKept, ownership);
          if(WaitsForADatabaseItsProcessKeeps(instance, ownership)) return false;
          if(ownership.ReadyDatabaseSetUpAsAskedFor(Schema, DatabaseDurability) is {} ready) return TryReserveReady(instance, ready, ownership);
-         if(!IsPreparingADatabase) IsPreparingADatabase = instance.TryStartPreparingDatabase(this, ownership);
+         if(!instance.IsPreparingADatabaseFor(this) && !instance.TryTakeOverAPreparation(this)) instance.StartPreparingADatabaseIfItCan(this, ownership);
          return false;
       }
 

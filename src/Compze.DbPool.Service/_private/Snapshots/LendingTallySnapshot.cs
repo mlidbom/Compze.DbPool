@@ -35,6 +35,10 @@ sealed class LendingTallySnapshot
    ///<summary>The databases reset from other tables to those their reservations asked for, as none was ready with them and no more could be created.</summary>
    public required int ResetFromOtherTables { get; init; }
 
+   ///<summary>The reservations that found none ready, and took over the preparation of a database that no reservation waited for any longer,<br/>
+   /// rather than have the service prepare one more. Zero from a service of 0.44.0-alpha or earlier, whose reservations took none over.</summary>
+   public int PreparationsTakenOver { get; init; }
+
    ///<summary>How many different schemas the databases lent were set up with.</summary>
    public required int DistinctSchemasLent { get; init; }
 
@@ -65,6 +69,9 @@ sealed class LendingTallySnapshot
    ///<summary>The pools taken back as the connections holding them open ended before they were returned, as their processes ended.</summary>
    public required int TakenBackAsTheirConnectionsEnded { get; init; }
 
+   ///<summary>The databases lent as their preparation ended, to the reservations that waited for them.</summary>
+   internal int LentOncePrepared => Lent - LentReadyWithTheirTables - LentReadyEmpty;
+
    ///<summary>The databases prepared for reservations that found none ready.</summary>
    internal int Prepared => SetUpOnAnEmptyDatabase + SetToTheDurabilityAskedFor + Created + ResetFromOtherTables;
 
@@ -72,13 +79,15 @@ sealed class LendingTallySnapshot
    internal int CameBack => EmptiedKeepingTheirTables + RefusedForChangedTables + ResetAsTheyHadNoTables;
 
    ///<summary>Whether the service did anything with the instance's databases meanwhile.</summary>
-   internal bool CountedAnything => Prepared + LentReadyWithTheirTables + LentReadyEmpty + CameBack + ReservationsThatEnded + TakenBackAsTheirConnectionsEnded > 0;
+   internal bool CountedAnything => Prepared + PreparationsTakenOver + Lent + CameBack + ReservationsThatEnded + TakenBackAsTheirConnectionsEnded > 0;
 
    ///<summary>What was counted, as the service's log tells it.</summary>
    public override string ToString() =>
-      $"lent {LentReadyWithTheirTables} ready with the tables their pools declared, {LentReadyEmpty} ready empty, and prepared {Prepared} first " +
+      $"lent {LentReadyWithTheirTables} ready with the tables their pools declared, {LentReadyEmpty} ready empty, and {LentOncePrepared} once prepared for their reservations; " +
+      $"started to prepare {Prepared} " +
       $"({SetUpOnAnEmptyDatabase} set up on an empty database, {SetToTheDurabilityAskedFor} set to the commit durability asked for, {Created} created, " +
-      $"{ResetFromOtherTables} reset from other tables); distinct schemas lent: {DistinctSchemasLent}. " +
+      $"{ResetFromOtherTables} reset from other tables), and {PreparationsTakenOver} reservations took over a preparation no reservation waited for any longer; " +
+      $"distinct schemas lent: {DistinctSchemasLent}. " +
       $"Of the {Lent} lent, {LentToAProcessKeepingConnectionsToThem} went to a process that kept connections to them; {WaitedForOneTheirProcessKept} waited for one their process kept, " +
       $"and {LentAnotherAfterTheWait} of those were lent another. " +
       $"Took back {CameBack}: {EmptiedKeepingTheirTables} emptied keeping their tables, {RefusedForChangedTables} refused for changed tables and reset, " +

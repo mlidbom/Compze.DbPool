@@ -1,4 +1,7 @@
+using System.Diagnostics;
 using System.Net;
+using System.Runtime.CompilerServices;
+using Compze.DbPool.Service._private.Snapshots;
 using Compze.DbPool.ServiceClient._internal.Protocol;
 using Compze.DbPool.Tests.Infrastructure;
 using Compze.DbPool.Tests.Infrastructure.Matrix;
@@ -111,6 +114,25 @@ public abstract class DbPoolServiceSpecification : UniversalTestBase
    protected Uri WebPage => TheService.WebPage ?? throw new InvalidOperationException($"The specification's service has no web page: its {nameof(WebPagePort)} is null.");
 
    DbPoolService TheService => _service ?? throw new InvalidOperationException("The specification's service isn't running.");
+
+   ///<summary>The specification's <see cref="Instance"/> as its service has it now.</summary>
+   private protected async Task<SqlInstanceSnapshot> SnapshotOfTheInstanceAsync() =>
+      (await TheService.SnapshotAsync()).Instances.Single(it => it.Server == Instance.Served().Description);
+
+   ///<summary>Returns the first snapshot of the <see cref="Instance"/> that satisfies <paramref name="condition"/>, which something under way in<br/>
+   /// the service brings about: throws when none has within a minute.</summary>
+   private protected async Task<SqlInstanceSnapshot> SnapshotOnceTheInstanceAsync(Func<SqlInstanceSnapshot, bool> condition, [CallerArgumentExpression(nameof(condition))] string whatItWaitsFor = "")
+   {
+      var patience = TimeSpan.FromMinutes(1);
+      var waiting = Stopwatch.StartNew();
+      while(true)
+      {
+         var snapshot = await SnapshotOfTheInstanceAsync();
+         if(condition(snapshot)) return snapshot;
+         if(waiting.Elapsed > patience) throw new TimeoutException($"The service's instance didn't come to satisfy {whatItWaitsFor} within {patience.TotalSeconds} seconds: {snapshot.RequestsWaiting} requests wait, and its databases are {string.Join(", ", snapshot.Databases.Select(it => $"{it.Name} {it.State}"))}.");
+         await Task.Delay(TimeSpan.FromMilliseconds(20));
+      }
+   }
 
    ///<summary>Starts a service that owns no SQL instance, and returns where it listens.</summary>
    protected async Task<IPEndPoint> StartAServiceOwningNoInstanceAsync()
