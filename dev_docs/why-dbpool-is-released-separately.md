@@ -11,6 +11,6 @@ Compze owns the adapters that register a pool in its containers and supply schem
 [DbPool API](../src/Compze.DbPool/IDbPool.cs) · [Compze.Sql.Testing package](https://www.nuget.org/packages/Compze.Sql.Testing)
 
 The six DbPool packages release together. They use internals across their package boundaries, so each dependency
-within the family requires the exact family version. Their only direct runtime dependency on another Compze family
-is the public API of Compze.Threading, with a minimum version. Changes to Compze.Sql or Compze.Tessaging can therefore
-ship independently. [Version](../Directory.Build.props) · [Package dependency ranges](../Directory.Build.targets)
+within the family requires the exact family version. Their only direct runtime dependencies on other Compze families
+are the public API of Compze.Threading and Compze.Unit, whose type `Unit` that API returns, both with minimum versions.
+Changes to Compze.Sql or Compze.Tessaging can therefore ship independently. [Version](../Directory.Build.props) · [Package dependency ranges](../Directory.Build.targets)

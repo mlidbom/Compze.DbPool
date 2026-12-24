@@ -23,9 +23,9 @@ Released with them, by the same tag: the GitHub action `.github/actions/start-db
 release in a consumer's CI job. What a consumer can use of it, its inputs, outputs and the environment variables it sets, is
 public API.
 
-The packages depend on nothing from Compze but the public APIs of Compze.Threading, from
-nuget: never on a Compze package's internals, nor on an exact version of one. Within the family they depend on each
-other at exactly their shared version, as they use each other's internals.
+The packages depend on nothing from Compze but the public APIs of Compze.Threading and Compze.Unit, whose type `Unit`
+Compze.Threading's methods return, from nuget: never on a Compze package's internals, nor on an exact version of one.
+Within the family they depend on each other at exactly their shared version, as they use each other's internals.
 
 ## The specifications
 

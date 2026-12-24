@@ -15,5 +15,8 @@
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Compze.Threading" />
+    <!-- No source names Compze.Unit, but the assembly refers to its type Unit, which methods of Compze.Threading return, such as
+         IThreadShared's Update and Locked. -->
+    <PackageReference Include="Compze.Unit" />
   </ItemGroup>
 </Project>

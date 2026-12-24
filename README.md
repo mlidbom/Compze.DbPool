@@ -16,8 +16,9 @@ pool. When the test returns it, the service empties it for the next borrower.
 [start-dbpool-service](src/Compze.DbPool.Service/README.md#in-a-github-actions-job) starts the service for a job's tests:
 `uses: mlidbom/Compze.DbPool/.github/actions/start-dbpool-service@v<version>`.
 
-DbPool depends on [Compze.Threading](https://www.nuget.org/packages/Compze.Threading), from
-[Compze](https://github.com/mlidbom/Compze), whose tests use it.
+DbPool depends on [Compze.Threading](https://www.nuget.org/packages/Compze.Threading) and
+[Compze.Unit](https://www.nuget.org/packages/Compze.Unit), two of the libraries that grew out of
+[Compze](https://github.com/mlidbom/Compze), whose own tests use DbPool.
 
 ## Building and testing
 
