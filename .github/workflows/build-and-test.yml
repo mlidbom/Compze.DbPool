@@ -267,3 +267,18 @@ jobs:
           path: TestResults/**
           if-no-files-found: ignore
           retention-days: 7
+
+  # GitHub downloads the repository for each job of another repository that uses the action start-dbpool-service, and fails that job
+  # when it can't unpack it, as .gitattributes says of dangling symlinks. The jobs above use the action from their checkout, so
+  # here GitHub downloads it, at this commit, as it sets up the job. The step itself never runs: it would install the service at
+  # this commit's version, which isn't on the shared feed before its release.
+  action-as-github-downloads-it:
+    name: The action, as GitHub downloads it
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Downloaded as the job was set up
+        if: false
+        uses: $/.github/actions/start-dbpool-service
+        with:
+          servers: PgSql
