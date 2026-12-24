@@ -1,1 +1,2 @@
 - [threading-head releases Compze.Threading](threading-head-releases-compze-threading.md) — not utilities-head; a breaking Threading release breaks older DbPool binaries through caf()
+- [Release every fix at once, as a patch](release-every-fix-at-once-as-a-patch.md) — never hold a fix for a bigger release or park it on a topic, however rare the bug
