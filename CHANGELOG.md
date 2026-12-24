@@ -8,6 +8,34 @@ Each package's history before it moved here, from Compze's repository, is in its
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.46.0-alpha] - 2026-12-24
+
+**All six packages require Compze.Threading 0.33.0 or later,** up from 0.32.1. Upgrading DbPool upgrades your Compze.Threading too,
+or fails to restore if you pin an older version of it, and that release has breaking changes. DbPool's own API and behavior are
+unchanged.
+
+**What to change in code of yours that uses Compze.Threading:**
+
+- **Its assertion exceptions are other types now,** those of Compze.Internals.Contracts in place of Compze.Contracts'. A `catch`
+  or a specification that names one of the old types no longer finds it. Name the .NET exception instead:
+  `InvalidOperationException` for `StateAssertionFailedException`, and `ArgumentException` for `ArgumentAssertionFailedException`.
+- **It no longer brings in Compze.Contracts.** Code that uses Compze.Contracts without referencing it no longer compiles: reference
+  Compze.Contracts 0.8.0, or move to Compze.Internals.Contracts.
+- **If you use Compze.Threading.Interprocess, upgrade it to 0.34.0-alpha at the same time.** The version before it, 0.33.2-alpha,
+  requires exactly Compze.Threading 0.32.1.
+
+The changelog of
+[Compze.Threading 0.33.0](https://github.com/mlidbom/Compze.Threading/blob/main/src/Compze.Threading/CHANGELOG.md) has the details.
+
+**Compze.DbPool and Compze.DbPool.ServiceClient now depend on Compze.Unit 0.8.0 directly.** They used it before too, but got it only
+through Compze.Threading's dependencies. You get the same package as before.
+
+**The service needs no upgrade.** It brings its own copy of Compze.Threading, and nothing else changed in it. Pools and services of
+0.45.0-alpha and 0.46.0-alpha work together either way round.
+
+DbPool's specifications now use Compze.Must 0.23.0 and Compze.Threading.Testing 0.31.0-alpha, whose `ExhaustedThreadPool` replaces
+their own copy of it. These are test dependencies only.
+
 ## [0.45.0-alpha] - 2026-12-24
 
 **Compze.DbPool.Service: the service starts fewer databases that nobody waits for.** When no database with a pool's schema is
