@@ -8,6 +8,20 @@ Each package's history before it moved here, from Compze's repository, is in its
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.46.1-alpha] - 2026-12-24
+
+**This release matters only if you cancel PostgreSQL connection opens over TLS on Windows.** Npgsql uses TLS by default when the
+server offers it. Everyone else can skip the release: nothing else changed.
+
+- **Fixed: on Windows, a PostgreSQL connection open that you cancelled could fail with an `NpgsqlException`** instead of an
+  `OperationCanceledException` with your token. Code that takes any other exception for a failure then took your cancellation for
+  one. It concerns the connections DbPool opens for you, with `IReservedDatabase.OpenConnectionAsync`.
+- **It was very rare:** the cancellation had to come just as the TLS handshake began to read from the socket. Of 13,971 opens cancelled
+  at about that moment on purpose, one failed so.
+
+**Upgrade the service only if it runs on Windows and serves PostgreSQL over TLS:** stopping it could, as rarely, fail with the same
+exception. Pools and services of 0.46.0-alpha and 0.46.1-alpha work together either way round.
+
 ## [0.46.0-alpha] - 2026-12-24
 
 **All six packages require Compze.Threading 0.33.0 or later,** up from 0.32.1. Upgrading DbPool upgrades your Compze.Threading too,
