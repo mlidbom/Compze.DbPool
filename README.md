@@ -12,6 +12,10 @@ pool. When the test returns it, the service empties it for the next borrower.
 | [Compze.DbPool.ServiceClient](https://www.nuget.org/packages/Compze.DbPool.ServiceClient) | How the server layers reserve their databases from a DbPool service. Not for direct use |
 | [Compze.DbPool.Service](https://www.nuget.org/packages/Compze.DbPool.Service) | The DbPool service, a .NET tool: owns the database servers and lends their databases to the pools of every machine on a trusted network |
 
+**In GitHub Actions,** the action
+[start-dbpool-service](src/Compze.DbPool.Service/README.md#in-a-github-actions-job) starts the service for a job's tests:
+`uses: mlidbom/Compze.DbPool/.github/actions/start-dbpool-service@v<version>`.
+
 DbPool depends on [Compze.Threading](https://www.nuget.org/packages/Compze.Threading), from
 [Compze](https://github.com/mlidbom/Compze), whose tests use it.
 
@@ -31,6 +35,7 @@ on separate lines. Each layer reserves its databases from a DbPool service.
 All six packages are released together, at the version in `Directory.Build.props`, by pushing the tag `v<version>` on a
 commit whose CI run passed: `.github/workflows/publish.yml` publishes them to the shared feed, nuget.compze.net, and to
 nuget.org, with that version's section of `CHANGELOG.md` as the GitHub release's notes.
+The tag also releases the GitHub action, which jobs use at it.
 
 ## License
 

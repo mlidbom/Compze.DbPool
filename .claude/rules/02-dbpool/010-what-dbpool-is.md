@@ -19,7 +19,11 @@ the Compze family, and lived in Compze's repository until 2026-12-05; Compze's t
   it is configured with and lends their databases to the pools of every machine on a trusted network. Magnus's machines
   each run one installed, and his tests use threadripper's.
 
-They depend on nothing from Compze but the public APIs of Compze.Threading, from
+Released with them, by the same tag: the GitHub action `.github/actions/start-dbpool-service`, which starts the service of its own
+release in a consumer's CI job. What a consumer can use of it, its inputs, outputs and the environment variables it sets, is
+public API.
+
+The packages depend on nothing from Compze but the public APIs of Compze.Threading, from
 nuget: never on a Compze package's internals, nor on an exact version of one. Within the family they depend on each
 other at exactly their shared version, as they use each other's internals.
 

@@ -241,6 +241,77 @@ script. The command and the pages are read-only, and show no credentials, but th
 use the service and the reservations they make: the network must be trusted with those too. Another machine reaches the
 pages only through a firewall that lets it in, as it does the port the service lends at.
 
+## In a GitHub Actions job
+
+A job whose tests need databases starts its own DbPool service with DbPool's GitHub action, `start-dbpool-service`:
+
+```yaml
+- uses: actions/setup-dotnet@v5
+  with:
+    dotnet-version: '11.0.x'
+
+- uses: mlidbom/Compze.DbPool/.github/actions/start-dbpool-service@v0.43.0-alpha
+  id: dbpool-service
+  with:
+    servers: MsSql MySql PgSql
+```
+
+- **The tag is the service's version:** the action at `v0.43.0-alpha` starts Compze.DbPool.Service 0.43.0-alpha, and needs no tool
+  manifest. Raise the tag when you upgrade DbPool's packages. 0.43.0-alpha is the first release with the action.
+- **The tests find the service without a setting:** it runs until the job ends, at port 7531 of the runner, where a pool looks when
+  the build names no `CompzeDbPoolService`.
+- **`servers`** names the database servers the service owns, any of `MsSql`, `MySql` and `PgSql`, separated by spaces.
+- **It fails when a test would find no database:** when it doesn't know a server or can't offer it on the runner's operating
+  system, and when the service doesn't own each of its servers within a minute. It then prints the service's log.
+
+**On Linux, the job provides the servers,** such as in service containers, and has them running before the action. The action
+reaches each on localhost with the development password, by one of these master connection strings, unless the environment
+variable names another:
+
+| Server | Environment variable | Unless set |
+|---|---|---|
+| `MsSql` | `COMPZE_MSSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING` | `Data Source=localhost;Initial Catalog=master;User Id=sa;Password=Development!1;TrustServerCertificate=True;` |
+| `MySql` | `COMPZE_MYSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING` | `Server=localhost;Database=mysql;Uid=root;Pwd=Development!1;` |
+| `PgSql` | `COMPZE_PGSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING` | `Host=localhost;Database=postgres;Username=postgres;Password=Development!1;` |
+
+Raise PostgreSQL's and MySQL's limits of connections there, as above.
+[DbPool's own CI](https://github.com/mlidbom/Compze.DbPool/blob/main/.github/workflows/build-and-test.yml) shows how, with the
+containers.
+
+**On Windows, the action starts the servers too,** as GitHub's service containers can't run there: the SQL Server LocalDB and the
+PostgreSQL that GitHub's Windows image has installed. It offers no MySQL there. PostgreSQL gets the settings above. On SQL Server,
+the service creates its databases on the runner's faster drive, and lends the tests Windows logins. The action sets these
+environment variables for the job's later steps:
+
+- **`COMPZE_MSSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING`** names LocalDB, with a password login.
+- **`PGPASSWORD`** is the password of the superuser `postgres`, for PostgreSQL's programs in `PGBIN`.
+- **`POSTGRESQL_SERVICE`** is the name of PostgreSQL's Windows service, such as for a script that restarts it.
+
+**A later step can stop the service, start it again and read its log,** with the bash script that the action's output
+`service-script` is the path of. A test run repeated in a loop can so have a fresh service each time, where a script can't call an
+action:
+
+```yaml
+- name: Run the tests ten times, each from a fresh service
+  shell: bash
+  env:
+    DBPOOL_SERVICE: ${{ steps.dbpool-service.outputs.service-script }}
+  run: |
+    for run in $(seq 1 10); do
+      bash "$DBPOOL_SERVICE" stop
+      bash "$DBPOOL_SERVICE" start
+      dotnet test --no-build
+    done
+
+- name: The DbPool service's log
+  if: always() && steps.dbpool-service.outputs.service-script != ''
+  shell: bash
+  run: bash "${{ steps.dbpool-service.outputs.service-script }}" log | tail -n 200
+```
+
+`stop` returns once the service has ended, and does nothing when none runs. `start` returns once the service owns each of its
+servers again, and fails when it already runs. The log is of every start in the job.
+
 ## Running it as a child process of your own
 
 A test run that starts its own SQL server can start its own DbPool service over it the same way, with nothing installed on

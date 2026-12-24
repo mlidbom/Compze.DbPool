@@ -8,6 +8,45 @@ Each package's history before it moved here, from Compze's repository, is in its
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.43.0-alpha] - 2026-12-24
+
+**New: a GitHub action that starts the DbPool service in a CI job,** in place of scripts of your own:
+
+```yaml
+- uses: mlidbom/Compze.DbPool/.github/actions/start-dbpool-service@v0.43.0-alpha
+  id: dbpool-service
+  with:
+    servers: MsSql MySql PgSql
+```
+
+- **It starts the service of the release whose tag you name.** The job needs the .NET 11 SDK and no tool manifest.
+- **On Windows, it first starts SQL Server LocalDB and PostgreSQL,** which GitHub's image has installed. On Linux, your job
+  provides the servers. Compze.DbPool.Service's README, "In a GitHub Actions job", has the details.
+- **It fails when the service can't own one of the servers within a minute.** The scripts it replaces waited only until the
+  service took connections, so a server that didn't run showed up as failed tests.
+- **A later step can stop the service, start it again and print its log,** by the script that the action's output
+  `service-script` names.
+
+**To replace your copies of Compze's or DbPool's CI scripts:**
+
+1. **Use the action where `start-dbpool-service.sh` ran,** after `actions/setup-dotnet` and, on Linux, once the servers run. Name
+   the servers that the script was given.
+2. **Delete the steps that used `sql-server-on-windows` and `postgresql-on-windows`.** The action does what they did, and sets
+   the same environment variables: `COMPZE_MSSQL_DATABASE_POOL_MASTER_CONNECTIONSTRING`, `PGPASSWORD` and `POSTGRESQL_SERVICE`.
+   They are set from the action on, so move a step that needs them after it.
+3. **Print the log with the action's script:** `bash "${{ steps.dbpool-service.outputs.service-script }}" log`. The log is no
+   longer at `$RUNNER_TEMP/dbpool-service.log`.
+4. **Replace `stop-dbpool-service.sh` and a later `start-dbpool-service.sh`** with the same script's `stop` and `start`. `start`
+   fails when the service already runs.
+5. **Delete the scripts, the two actions, and `compze.dbpool.service` from `.config/dotnet-tools.json`,** unless something else
+   runs the tool from there. From then on, raise the tag as you upgrade DbPool's packages.
+
+**The packages:** all six require Compze.Threading 0.32.1 or later, up from 0.32.0, which fixes a condition wait that could time
+out without evaluating its condition after its timeout expired. Nothing else changed in them. Pools and services of 0.42.0-alpha
+and 0.43.0-alpha work together either way round.
+
+DbPool's specifications now use Compze.xUnitBDD and Compze.xUnitMatrix 0.18.1-beta. These are test dependencies only.
+
 ## [0.42.0-alpha] - 2026-12-21
 
 **Upgrade DbPool to 0.42.0-alpha and Compze.Threading to 0.32.0 together.** Compze.Threading renamed the

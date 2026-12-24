@@ -10,7 +10,8 @@ dotnet test Compze.DbPool.slnx --no-build
 - **The SQL layers a run covers** are the ones `test/Compze.DbPool.Tests.Infrastructure/TestUsingSqlLayers` names, which
   git ignores. Edit it, build, then test. The first build selects MySQL from the example.
 - **The server layers reserve from a DbPool service:** on Magnus's machines threadripper's, as `Directory.Build.targets`
-  sets `CompzeDbPoolService` to threadripper's address, `192.168.0.11:7531`, for test projects; in CI, one the job starts from its own build.
+  sets `CompzeDbPoolService` to threadripper's address, `192.168.0.11:7531`, for test projects; in CI, one the job starts from its
+  own build with the action `start-dbpool-service`.
 - **The service's specifications** start services of their own on the selected database servers, and say which, with where
   each master connection string comes from, in the run's output: on Magnus's machines threadripper's. On MySQL, those of commit
   durability also need a second MySQL server, set up otherwise than the first, at port 3307 of the first's machine unless
@@ -65,13 +66,20 @@ the specifications of Windows logins and of the SQL Server databases the service
 Windows runner has. A push to another branch starts none:
 `gh workflow run ci.yml --ref <branch>` does.
 
+**Each of its jobs starts the DbPool service with `.github/actions/start-dbpool-service`,** the action consumers' CI uses, so every
+run tests it. Used from a checkout of DbPool, the action packs and installs the service that the job built. Used from another
+repository, at a tag, it installs that release's from the shared feed, which CI doesn't test. After changing what the action does
+there, test it with a temporary workflow on your branch that names the action at your pushed commit,
+`mlidbom/Compze.DbPool/.github/actions/start-dbpool-service@<sha>`, while `Version` is still one the shared feed serves.
+
 ## Releasing
 
-A merge to main that changes a package is released, as in Compze:
+A merge to main that changes a package or the action `start-dbpool-service` is released, as in Compze:
 
 1. **Prepare on the work branch** after its last merge of main: raise `Version` in `Directory.Build.props`, minor by
    default, and give it a section in `CHANGELOG.md`, `## [<version>] - <date>`, saying what changed for a consumer of
-   each package. All six packages are released at that version, whatever changed.
+   each package and of the action. All six packages are released at that version, whatever changed, and the action by its tag.
+   Raise the version in the examples of the action in `src/Compze.DbPool.Service/README.md` too.
 2. **Verify:** ask `dbpool-head` for the release freeze, one release at a time; under it, push, then run
    `C-Verify-ReleaseCommit`: full CI on the pushed commit, ending with one verdict, that it passed with no build
    warnings. It runs nothing on this machine or threadripper.
