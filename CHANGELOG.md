@@ -19,8 +19,8 @@ server offers it. Everyone else can skip the release: nothing else changed.
 - **It was very rare:** the cancellation had to come just as the TLS handshake began to read from the socket. Of 13,971 opens cancelled
   at about that moment on purpose, one failed so.
 
-**Upgrade the service only if it runs on Windows and serves PostgreSQL over TLS:** stopping it could, as rarely, fail with the same
-exception. Pools and services of 0.46.0-alpha and 0.46.1-alpha work together either way round.
+**The service needs no upgrade:** nothing changes for it. Pools and services of 0.46.0-alpha and 0.46.1-alpha work together either way
+round.
 
 ## [0.46.0-alpha] - 2026-12-24
 

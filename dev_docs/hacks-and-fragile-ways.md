@@ -55,8 +55,8 @@ Each entry's code carries a `hack:` comment naming it, so that one search finds 
 - **How it was found:** Compze.Tessaging met the race in CI on its own connections, and Compze.Infrastructure then measured it
   in Npgsql on 2026-12-24: 1 of 13,971 opens, each cancelled within 60 microseconds of a fake server's receiving the
   handshake's first message. It hasn't been seen in DbPool, whose code let the `NpgsqlException` through.
-- **What it spares DbPool:** a caller that cancels an open, and the DbPool service, which stops by cancelling its work, would
-  take the `NpgsqlException` for a failure.
+- **What it spares DbPool's users:** a caller that cancels an open would take the `NpgsqlException` for a failure. The DbPool service
+  wouldn't: as it stops, its loop of work, `OwnedSqlInstance.DoTheWorkUntilStoppedAsync`, takes any `DbException` for the stop.
 - **The other drivers:** as Compze.Infrastructure found the same day, MySqlConnector turns any failure to connect while its
   caller's token is cancelled into an `OperationCanceledException` itself, and SqlClient on Windows doesn't use .NET's
   sockets: for them it never fires. Nor does it for Npgsql after the handshake, whose reads ignore the token until the
