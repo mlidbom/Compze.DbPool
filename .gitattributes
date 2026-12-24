@@ -19,3 +19,10 @@
 .claude/rules/01-universal-shared symlink=dir
 # Every shared skill is linked as a folder, named shared-*: the glob covers one added later too.
 .claude/skills/shared-* symlink=dir
+
+# Left out of the archives GitHub makes of the repository. It downloads one for each CI job that uses the action
+# .github/actions/start-dbpool-service, and its Linux runner fails to unpack a symlink whose target isn't in it, "Could not find
+# file", as those above into .claude-shared: no Linux job could use the action (2026-12-24). A symlink like that anywhere else
+# breaks it again, which the CI job "The action, as GitHub downloads it" shows.
+.claude export-ignore
+.aigents export-ignore
