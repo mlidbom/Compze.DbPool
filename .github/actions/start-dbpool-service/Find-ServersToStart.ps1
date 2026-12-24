@@ -18,6 +18,7 @@ $inGitHubsImage = switch ($env:RUNNER_OS) {
 $named = @(-split $Servers | Where-Object { $_ })
 
 $problems = @()
+$findings = @()
 $toStart = @()
 if (!$inGitHubsImage) { $problems += "it runs on Linux and Windows, not on $env:RUNNER_OS." }
 elseif (!$named) { $problems += "its input servers names no database server: name any of $($databaseServers.Keys -join ', '), separated by spaces." }
@@ -27,9 +28,9 @@ else {
         if (!$known) {
             $problems += "'$server' in its input servers is no database server it knows: $($databaseServers.Keys -join ', ')."
         } elseif ($onLinux -and ($ofTheJob = Get-ServerTheJobProvides $server)) {
-            Write-Host "$($known.Title): the action uses the job's, $ofTheJob."
+            $findings += "$($known.Title): the action uses the job's, $ofTheJob."
         } elseif ($server -in $inGitHubsImage) {
-            Write-Host "$($known.Title): the action starts the one that GitHub's image has installed."
+            $findings += "$($known.Title): the action starts the one that GitHub's image has installed."
             $toStart += $server
         } elseif ($onLinux) {
             $problems += "the job must provide $($known.Title), such as in a service container, as GitHub's Linux image has none for the action to start. " +
@@ -43,4 +44,5 @@ if ($problems) {
     foreach ($problem in $problems) { Write-Host "::error::The action start-dbpool-service can't start: $problem" }
     exit 1
 }
+$findings | Write-Host
 "servers-to-start=$toStart" >> $env:GITHUB_OUTPUT
