@@ -33,8 +33,8 @@ releasing DbPool" has the procedure. A change agreed with Magnus releases as par
 - **Your memory** is your folder's `memory`, tracked in git. What concerns the fproj and every aigent in it goes into
   the repository's shared `.aigents/memory`. Commit each with its index line on main and push, unless a haigent holds
   the freeze.
-- **The backlog,** `raigent_state\backlog.md`, is the one list of decided work: each item with its topic and Magnus's
-  go, marked STARTED with its haigent's name, and deleted once released.
+- **Work that waits is only ever an open topic,** which says that it isn't started and what it waits for. Keep no list of it
+  ([What is this backlog?](cloyt:topic?id=636e2b11a791416cb1b9c543feb65ab6), 2026-12-24).
 - **What is in flight** goes into `raigent_state\working-state.md`, newest first, as it changes: the haigents at work,
   what waits on whom, who holds the freeze. Read its newest entries after a clear or a compaction.
 - **Keep your context small:** every message to you is paid for at its size. Once what is in flight is recorded, clear
