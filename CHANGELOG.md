@@ -8,6 +8,26 @@ Each package's history before it moved here, from Compze's repository, is in its
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.45.0-alpha] - 2026-12-24
+
+**Compze.DbPool.Service: the service starts fewer databases that nobody waits for.** When no database with a pool's schema is
+ready, the service prepares one for the reservation. Often another pool returns one first, and the reservation is lent that.
+The preparation went on with nobody waiting for it, while the next reservation started one more. On a busy MySQL server they
+piled up, and slowed down the tests' own statements too.
+
+- **A reservation now takes over a preparation that no reservation waits for any longer,** when it gives the same schema and commit
+  durability. If that preparation fails, the reservation gets another.
+- **In our measurements on MySQL, the service started 34 % fewer preparations in one load, and 60 % fewer in the other.** The median
+  wait for a database was shorter in eight of ten pairs of runs. Some waits were longer than before. The measurements are in
+  [How DbPool lends a database with its schema](src/Compze.DbPool/dev_docs/lending-databases-with-their-schemas.md#measuring-it).
+- **The log's line each minute, `compze-dbpool-service status` and the web page show it:** the databases lent once they were
+  prepared, the preparations started, and those taken over. The wording of the line has changed: it said "prepared 75 first" of
+  preparations that it had only started.
+- **`status --json` has one more count in `LastMinute`: `PreparationsTakenOver`.**
+
+**To have it, upgrade the service.** Nothing changed in the other packages but their version. Pools and services of 0.44.0-alpha and
+0.45.0-alpha work together either way round.
+
 ## [0.44.0-alpha] - 2026-12-24
 
 **The GitHub action `start-dbpool-service` now also starts PostgreSQL and MySQL on Linux,** the ones that GitHub's Linux image has

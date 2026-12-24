@@ -20,8 +20,10 @@ those drives and InnoDB settings.
 
 A trial limited the number of simultaneous preparations while two MySQL suites rebuilt every schema. At four
 preparations, the 456 broken-connection failures seen with unlimited preparations disappeared, but 50 cases timed out
-waiting for a ready database. The service keeps preparations concurrent. It limits drops of retired databases to two
-at once. [Service scheduling](../../Compze.DbPool.Service/_private/Instances/OwnedSqlInstance.cs)
+waiting for a ready database. The service keeps preparations concurrent, and since 0.45.0-alpha a reservation
+[takes over one that nobody waits for](../../Compze.DbPool/dev_docs/lending-databases-with-their-schemas.md#why-a-reservation-takes-over-a-preparation)
+rather than start another. The service limits drops of retired databases to two at once.
+[Service scheduling](../../Compze.DbPool.Service/_private/Instances/OwnedSqlInstance.cs)
 
 Changing the work per reservation had the larger effect. Two MySQL suites sharing threadripper took 950–970 seconds
 when rebuilding schemas and 273–318 seconds when lending them ready. Disk syncs fell from 508 thousand in the

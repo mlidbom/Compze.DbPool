@@ -19,8 +19,10 @@ without declaring a schema and create their own tables.
 
 1. The service hashes the ordered statements with SHA-256. It lends a ready database with that hash, preferring one
    the borrowing process keeps connections to. It can wait up to a second for such a database to become ready.
-2. On a miss, the service sets up a ready empty database, creates one if the pool has room, or resets a ready database
-   with another schema. If none is available, the request waits. Setup happens for a reservation that needs it.
+2. On a miss, the service prepares a database for the reservation: it sets up a ready empty database, creates one if the
+   pool has room, or resets a ready database with another schema. If none is available, the request waits. Before it
+   starts a preparation, it looks for one already under way that the reservation can
+   [take over](#why-a-reservation-takes-over-a-preparation).
 3. After setup the service reads that database's catalog. Even databases built from identical statements can have
    different catalog entries, such as SQL Server's generated constraint names. On return the service compares each
    database with its own catalog. A difference fails the pool's disposal with the reservation and the changes. The
@@ -30,6 +32,55 @@ without declaring a schema and create their own tables.
    hashes and catalogs in memory. When it takes ownership again, it resets the pool databases it finds.
 
 [Reservation selection](../../Compze.DbPool.Service/_private/Instances/OwnedSqlInstance.Work.cs) · [Setup and return](../../Compze.DbPool.Service/_private/Instances/OwnedSqlInstance.cs) · [Ownership](../../Compze.DbPool.Service/_private/Instances/Ownership.cs)
+
+## Why a reservation takes over a preparation
+
+While the service prepares a database for a reservation, another pool often returns one with the same schema, and the
+reservation is lent that one. The preparation goes on. Through 0.44.0-alpha nobody waited for it any longer, and the next
+reservation that found none ready started one more.
+
+On December 24, 2026, that slowed a workstation's MySQL to a crawl. In one minute the service started 75 preparations and
+lent 106 databases, all of them ready already. When it refused a reservation after 30 seconds, 54 preparations were under
+way, with at most 19 pools open. Single `CREATE TABLE` statements took up to 6.5 seconds, also those of the tests.
+
+Now a reservation that finds none ready takes over a preparation that no reservation waits for, when it gives the same
+schema and commit durability: the one started first. It is lent that database once it is prepared, unless a ready one comes
+first. If the preparation fails, the reservation gets another. So the service never prepares more databases of a schema at
+once than reservations have waited for at once. There is no fixed limit on preparations: a trial with four at once
+[made 50 cases time out](../../Compze.DbPool.MySql/dev_docs/why-resets-take-seconds-on-mysql.md#why-the-service-keeps-the-tables).
+
+The service's log tells each minute how many databases it lent once they were prepared, how many preparations it started,
+and how many were taken over. [OwnedSqlInstance.TryTakeOverAPreparation](../../Compze.DbPool.Service/_private/Instances/OwnedSqlInstance.cs)
+
+### Measuring it
+
+On December 24, 2026, we ran the service of 0.43.0-alpha and the changed one in turn against MySQL 9.7 on threadripper,
+whose commits don't wait for the disk. Two processes with ten pools each reserved databases for 35 seconds, held each for
+0.3 seconds on average, and returned it. Nine in ten declared one of three schemas, each of which one database had at the
+start. The rest created three tables of their own. Other sessions created and dropped tables all the time, to keep the
+server busy. Each load ran as five pairs, with the order alternating. The table gives the median of the five runs, and
+the range:
+
+| | 20 tables a schema, 120 other sessions | | 60 tables a schema, 20 other sessions | |
+|---|---|---|---|---|
+| | **0.43.0-alpha** | **Taking over** | **0.43.0-alpha** | **Taking over** |
+| Preparations started for the schemas | 62 (41–69) | 39 (38–41) | 90 (56–109) | 31 (30–40) |
+| Most under way at once | 34 (19–43) | 13 (13–16) | 70 (38–90) | 13 (10–18) |
+| Median wait for a database, s | 2.4 (0.1–4.7) | 0.7 (0.5–1.0) | 1.1 (0.7–3.6) | 0.5 (0.1–1.0) |
+| 95th percentile of the waits, s | 10.7 (2.5–12.0) | 3.9 (3.1–4.5) | 7.8 (7.3–21.9) | 11.5 (3.5–17.8) |
+| Longest wait, s | 11.2 (4.6–29.3) | 6.8 (5.4–9.2) | 13.3 (7.4–22.5) | 11.7 (7.4–18.3) |
+| Reservations lent a database with a schema | 116 (49–193) | 132 (115–178) | 166 (90–191) | 174 (143–407) |
+| A test's own `CREATE TABLE`, 95th percentile, s | 1.9 (1.6–3.0) | 2.4 (1.1–2.7) | 1.4 (1.1–1.7) | 0.6 (0.3–0.7) |
+
+- **Taking over started fewer preparations in all ten pairs,** and the server had fewer to work on at once.
+- **It helps most when the preparations are most of the server's load,** as in the second load and on the workstation. There
+  the median wait was shorter in all five pairs, and the tests' own `CREATE TABLE` statements took less than half as long at
+  the 95th percentile. In the first load, where the other sessions kept the server busy either way, those took no less.
+- **It doesn't shorten every wait.** In two pairs of the first load the median and the longest wait were longer than without
+  it, and in one pair of the second the 95th percentile and the longest were. The surplus preparations of 0.43.0-alpha end
+  as ready databases, which later reservations are lent at once, when the server can keep up with them.
+- **Runs of the same service differed a lot,** as the ranges show, so compare the rows, not single figures.
+- **No reservation was refused in any run,** so these runs don't show whether taking over prevents refusals.
 
 ## Why emptying differs by engine
 
