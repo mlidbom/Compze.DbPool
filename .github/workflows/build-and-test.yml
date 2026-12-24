@@ -96,9 +96,9 @@ jobs:
             dotnet test Compze.DbPool.slnx --configuration Debug --no-build --results-directory TestResults --logger trx \
               --blame-hang --blame-hang-timeout 10min --blame-hang-dump-type full "$@"
           }
-          namespace=.WithEveryThreadPoolThreadHeld.
+          namespace=.WithAnExhaustedThreadPool.
           # A synchronous server call on Linux can need a thread-pool thread to complete its socket I/O. The specifications that
-          # hold every thread-pool thread run in test processes of their own, with inline socket completions.
+          # exhaust the thread pool run in test processes of their own, with inline socket completions.
           test_exit=0
           run_tests --filter "FullyQualifiedName!~$namespace" || test_exit=$?
           run_tests --filter "FullyQualifiedName~$namespace" --environment DOTNET_SYSTEM_NET_SOCKETS_INLINE_COMPLETIONS=1 || test_exit=$?

@@ -2,11 +2,12 @@ using System.Data.Common;
 using Compze.Must;
 using Compze.DbPool.Tests.Infrastructure.Threading;
 using Compze.DbPool.Tests.Infrastructure.XUnit;
+using Compze.Threading.Testing;
 using Xunit;
 
 #pragma warning disable IDE1006 //Reviewed OK: Test Naming Styles
 
-namespace Compze.DbPool.Tests.WithEveryThreadPoolThreadHeld;
+namespace Compze.DbPool.Tests.WithAnExhaustedThreadPool;
 
 ///<summary>A connection of the database provider's own, to a database of the pool, which has opened and run a command asynchronously:<br/>
 /// what Compze's asynchronous paths do with a connection that its synchronous paths may get from the provider's pool next. It is a<br/>
@@ -33,16 +34,12 @@ public class A_provider_connection_that_has_run_a_command_asynchronously : DbPoo
       base.DisposeInternal();
    }
 
-   [PCT] public Task it_runs_two_hundred_synchronous_commands_one_after_the_other()
+   ///<remarks>On a thread-pool thread, since the test may have resumed on the thread that handles the sockets' events, which must be free to<br/>
+   /// receive the commands' replies.</remarks>
+   [PCT] public async Task it_runs_two_hundred_synchronous_commands_one_after_the_other()
    {
-      var commands = EveryThreadPoolThreadHeld.RunAsync(() => ResultsOfSynchronousCommandsOneAfterTheOther(_connection!, SynchronousCommands),
-                                                        TestContext.Current.CancellationToken);
-      return AssertEveryCommandReturnedItsResult(commands);
-
-      static async Task AssertEveryCommandReturnedItsResult(Task<IReadOnlyList<object?>> commands)
-      {
-         var results = await commands;
-         results.Must().Satisfy(it => it.Count == SynchronousCommands && it.All(result => "synchronously".Equals(result)));
-      }
+      var results = await Task.Run(() => ExhaustedThreadPool.RunDumpingTheProcessOnTimeout(() => ResultsOfSynchronousCommandsOneAfterTheOther(_connection!, SynchronousCommands)),
+                                   TestContext.Current.CancellationToken);
+      results.Must().Satisfy(it => it.Count == SynchronousCommands && it.All(result => "synchronously".Equals(result)));
    }
 }

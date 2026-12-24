@@ -3,15 +3,16 @@ using System.Net.Sockets;
 using Compze.Must;
 using Compze.DbPool.Tests.Infrastructure.Threading;
 using Compze.DbPool.Tests.Infrastructure.XUnit;
+using Compze.Threading.Testing;
 
 #pragma warning disable IDE1006 //Reviewed OK: Test Naming Styles
 
-namespace Compze.DbPool.Service.InternalSpecifications.WithEveryThreadPoolThreadHeld;
+namespace Compze.DbPool.Service.InternalSpecifications.WithAnExhaustedThreadPool;
 
-///<summary>A client resets connections to the service while the service, in this process, accepts none: every thread-pool thread is held,<br/>
+///<summary>A client resets connections to the service while the service, in this process, accepts none: the thread pool is exhausted,<br/>
 /// so its loop that accepts connections can't go on, and the connections wait in its listening socket's queue, where a client that gives up<br/>
 /// on its request resets them. On Windows, accepting such a connection fails. The service goes on accepting the connections after it: a<br/>
-/// reservation made once the pool is free again is answered. The service owns no SQL instance, so the answer is a refusal, which it gives<br/>
+/// reservation made once the thread pool is free again is answered. The service owns no SQL instance, so the answer is a refusal, which it gives<br/>
 /// only to a connection it accepted.</summary>
 public class A_service_whose_client_resets_connections_before_it_accepts_them : DbPoolServiceSpecification
 {
@@ -30,7 +31,7 @@ public class A_service_whose_client_resets_connections_before_it_accepts_them : 
 
    string HowAReservationEndsAfterTheResets()
    {
-      EveryThreadPoolThreadHeld.Run(() =>
+      ExhaustedThreadPool.RunDumpingTheProcessOnTimeout(() =>
       {
          for(var connection = 0; connection < 3; connection++) ResetAConnectionTo(_service);
       });

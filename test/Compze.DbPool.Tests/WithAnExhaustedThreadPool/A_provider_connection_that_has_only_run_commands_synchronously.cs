@@ -2,11 +2,12 @@ using System.Data.Common;
 using Compze.Must;
 using Compze.DbPool.Tests.Infrastructure.Threading;
 using Compze.DbPool.Tests.Infrastructure.XUnit;
+using Compze.Threading.Testing;
 using Xunit;
 
 #pragma warning disable IDE1006 //Reviewed OK: Test Naming Styles
 
-namespace Compze.DbPool.Tests.WithEveryThreadPoolThreadHeld;
+namespace Compze.DbPool.Tests.WithAnExhaustedThreadPool;
 
 ///<summary>A connection of the database provider's own, to a database of the pool, which has opened and run a command synchronously only:<br/>
 /// what a synchronous path would get from a pool of synchronous callers' own. A physical connection of its own, outside the provider's<br/>
@@ -32,7 +33,7 @@ public class A_provider_connection_that_has_only_run_commands_synchronously : Db
 
    [PCT] public void it_runs_two_hundred_synchronous_commands_one_after_the_other()
    {
-      EveryThreadPoolThreadHeld.Run(() => ResultsOfSynchronousCommandsOneAfterTheOther(_connection, SynchronousCommands))
-                               .Must().Satisfy(results => results.Count == SynchronousCommands && results.All(it => "synchronously".Equals(it)));
+      ExhaustedThreadPool.RunDumpingTheProcessOnTimeout(() => ResultsOfSynchronousCommandsOneAfterTheOther(_connection, SynchronousCommands))
+                         .Must().Satisfy(results => results.Count == SynchronousCommands && results.All(it => "synchronously".Equals(it)));
    }
 }
