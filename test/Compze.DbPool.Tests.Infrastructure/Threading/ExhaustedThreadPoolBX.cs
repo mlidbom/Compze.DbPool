@@ -1,4 +1,5 @@
 using Compze.DbPool.Tests.Infrastructure.Diagnostics;
+using Compze.DbPool.Tests.Infrastructure.Processes;
 using Compze.Threading;
 using Compze.Threading.Testing;
 
@@ -8,33 +9,23 @@ namespace Compze.DbPool.Tests.Infrastructure.Threading;
 /// thread waited meanwhile, and on Linux only where synchronous socket I/O needs no thread-pool thread.</summary>
 public static class ExhaustedThreadPoolBX
 {
-   const string InlineSocketCompletionsVariable = "DOTNET_SYSTEM_NET_SOCKETS_INLINE_COMPLETIONS";
-
    extension(ExhaustedThreadPool)
    {
       ///<summary>Like <see cref="ExhaustedThreadPool.Run{TResult}"/>, except that when <paramref name="call"/> is late it writes a<br/>
       /// <see cref="TestProcessDump"/> while the thread pool is still exhausted, and the <see cref="TimeoutException"/>'s message says where the<br/>
-      /// call's thread waited then. On Linux, it throws an <see cref="InvalidOperationException"/> unless the test process was started with<br/>
-      /// inline socket completions.</summary>
+      /// call's thread waited then. On Linux, it requires <see cref="InlineSocketCompletions"/>.</summary>
       public static TResult RunDumpingTheProcessOnTimeout<TResult>(Func<TResult> call, WaitTimeout? timeout = null)
       {
-         RequireInlineSocketCompletionsOnLinux();
+         InlineSocketCompletions.RequireOnLinux();
          return ExhaustedThreadPool.Run(call, timeout, DumpTheProcess);
       }
 
       ///<summary>Like <see cref="RunDumpingTheProcessOnTimeout{TResult}"/>, for a call that returns nothing.</summary>
       public static void RunDumpingTheProcessOnTimeout(Action call, WaitTimeout? timeout = null)
       {
-         RequireInlineSocketCompletionsOnLinux();
+         InlineSocketCompletions.RequireOnLinux();
          ExhaustedThreadPool.Run(call, timeout, DumpTheProcess);
       }
-   }
-
-   static void RequireInlineSocketCompletionsOnLinux()
-   {
-      if(OperatingSystem.IsLinux() && Environment.GetEnvironmentVariable(InlineSocketCompletionsVariable) != "1")
-         throw new InvalidOperationException($"Run the WithAnExhaustedThreadPool specifications in a separate test process started with {InlineSocketCompletionsVariable}=1. "
-                                           + $"On Linux, the synchronous I/O of a database server's driver can otherwise wait for one of the thread-pool threads that {nameof(ExhaustedThreadPool)} occupies.");
    }
 
    ///<summary>Writes the dump, and returns what reads the stack of <paramref name="callThread"/> from it. The stack can be read only once the<br/>
