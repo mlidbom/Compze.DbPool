@@ -8,8 +8,6 @@ namespace Compze.DbPool.Service._private.Engines;
 /// wait for the disk.</summary>
 sealed class ServerCommitDurability
 {
-   //review-naming: ServerCommitDurability, its AsTheServerIs and APoolMayChoose, chosen by Claude, 2026-12-14.
-
    [JsonConstructor]
    internal ServerCommitDurability(CommitDurability asTheServerIs, bool aPoolMayChoose, string settings)
    {

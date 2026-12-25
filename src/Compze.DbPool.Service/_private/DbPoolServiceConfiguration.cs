@@ -129,12 +129,9 @@ sealed partial class DbPoolServiceConfiguration
                 HowLongAReservationWaitsForADatabaseItsProcessKeeps = builtInSettings.HowLongAReservationWaitsForADatabaseItsProcessKeeps,
                 HowLongTheServiceKeepsAnIdleSessionInADatabase = builtInSettings.HowLongTheServiceKeepsAnIdleSessionInADatabase,
                 PostgreSql = read.PostgreSql,
-                //review-naming: MySql as a list of connection strings, in the configuration file, chosen by Claude, 2026-12-14.
                 MySql = ConnectionStringsIn(read.MySql, nameof(MySql), file),
                 MicrosoftSql = read.MicrosoftSql,
-                //review-naming: MicrosoftSqlWindowsAuthenticationOnThisMachine, the configuration file's property, chosen by Claude, 2026-12-08.
                 MicrosoftSqlWindowsAuthenticationOnThisMachine = read.MicrosoftSqlWindowsAuthenticationOnThisMachine ?? false,
-                //review-naming: MicrosoftSqlDatabaseFolder, the configuration file's property, chosen by Claude, 2026-12-10.
                 MicrosoftSqlDatabaseFolder = read.MicrosoftSqlDatabaseFolder,
                 MaximumNumberOfDatabases = read.MaximumNumberOfDatabases ?? 100,
                 HowLongAPoolWaits = read.HowLongAPoolWaits ?? DefaultWait,

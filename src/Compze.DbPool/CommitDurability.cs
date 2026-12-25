@@ -8,8 +8,6 @@ namespace Compze.DbPool;
 /// never gets the other.</remarks>
 public enum CommitDurability
 {
-   //review-naming: Fastest, chosen by Claude on compze-owner-rep's proposal, 2026-12-14. It replaces AsTheServerIs.
-
    ///<summary>The fastest the DbPool service can give: <see cref="Delayed"/>, unless on MySQL the service owns no MySQL server whose commits<br/>
    /// don't wait for the disk: the databases then commit as the first MySQL server of its configuration is set up. The default.</summary>
    Fastest,

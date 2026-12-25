@@ -17,7 +17,6 @@ static class DbConnectionBX
       /// exception for a failure.</remarks>
       internal async Task OpenReportingCancellationAsSuchAsync(CancellationToken cancellationToken)
       {
-         //review-naming: an open whose every cancellation is an OperationCanceledException, unlike DbConnection.OpenAsync's in .NET's race.
          try
          {
             await @this.OpenAsync(cancellationToken).caf();

@@ -10,6 +10,5 @@ namespace Compze.DbPool.ServiceClient;
 /// service restarts, fails a reservation only after the service has stayed away for 30 seconds, and with another exception.</remarks>
 public sealed class DbPoolServiceNotFoundException : Exception
 {
-   //review-naming: DbPoolServiceNotFoundException, for the failure to find the service at first, apart from the wait for a database.
    internal DbPoolServiceNotFoundException(string message, Exception? cause = null) : base(message, cause) {}
 }
