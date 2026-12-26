@@ -703,7 +703,7 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
       var releasingTheLock = _ownership?.DisposeAsync().AsTask() ?? Task.CompletedTask; //The work has ended, which alone reads and changes the ownership.
       await Task.WhenAll([cancelling, releasingTheLock, .._backgroundWork]).WaitAsync(PatienceWithTheServerAtTheStop).caf(ConfigureAwaitOptions.SuppressThrowing);
       if(releasingTheLock.IsCompleted) await releasingTheLock.caf(); //Throws what ending the connection failed with, if it did.
-      _stopping.Dispose();
+      if(cancelling.IsCompleted) _stopping.Dispose();
    }
 
    ///<summary>The <see cref="ServerCommitDurability"/> the service last read, which the requests of the pools are routed by on other threads.</summary>
