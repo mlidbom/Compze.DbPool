@@ -81,6 +81,11 @@ sealed class OwnedSqlInstances : IAsyncDisposable
          if(await instance.KnowsAsync(request.PoolId).caf())
             return instance;
 
+      //bug: A pool that joins a shared reservation may open on another instance than the pool that shares it, and its JoinReservation is then
+      //   refused. It takes two pools that ask for CommitDurability.Fastest, two MySQL servers, the one that commits Delayed configured second,
+      //   and the service first owning that one between the openings of the two pools. The service can't route the pool that joins to the
+      //   other's instance, as OpenPool doesn't say that it will join. To fix it, OpenPool would name the pool whose reservation it will join,
+      //   a change of the protocol, and the pool would open on the instance that knows that one.
       if(request.Durability == CommitDurability.Fastest) return ofTheEngine.FirstOrDefault(it => it.LendsTheFastestDelayed) ?? ofTheEngine.FirstOrDefault();
 
       await _commitDurabilities.TryAwaitAsync(() => FirstHonoringIt() is not null || FirstNeverOwned() is null, _stopped, TimeLeft()).caf();
