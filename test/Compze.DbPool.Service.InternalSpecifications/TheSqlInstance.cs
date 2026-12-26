@@ -769,7 +769,16 @@ public sealed class TheSqlInstance
          {
             SqlLayer.PgSql => $"DROP DATABASE IF EXISTS {database} WITH (FORCE)",
             SqlLayer.MySql => $"DROP DATABASE IF EXISTS {database}",
-            SqlLayer.MsSql => $"IF DB_ID(N'{database}') IS NOT NULL BEGIN ALTER DATABASE [{database}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{database}] END",
+            SqlLayer.MsSql => $"""
+                               IF DB_ID(N'{database}') IS NOT NULL
+                               BEGIN TRY
+                                  ALTER DATABASE [{database}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE;
+                                  DROP DATABASE [{database}];
+                               END TRY
+                               BEGIN CATCH
+                                  IF DB_ID(N'{database}') IS NOT NULL THROW;
+                               END CATCH
+                               """,
             _ => throw new UnreachableException($"{_layer} is not a {nameof(SqlLayer)}.")
          }, PatienceWithADrop);
    }
