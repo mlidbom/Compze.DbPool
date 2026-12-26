@@ -16,8 +16,8 @@ namespace Compze.DbPool.Service._private.Instances;
 /// the lock again, and the requests waiting meanwhile wait for that. Each time it takes the lock, it knows nothing of the reservations made<br/>
 /// before: it resets each database of the pool it finds, and lends it again once empty.</summary>
 ///<remarks>Everything it does with what it keeps of the pools and databases, it does one piece of work at a time, on one task: what the<br/>
-/// pools ask, the outcome of each creation, check, reset and drop, the end of a reservation's wait for a database its process keeps<br/>
-/// connections to, a tick each second, and each snapshot of the instance. Creating, checking, emptying and dropping databases runs on tasks<br/>
+/// pools ask, the outcome of each creation, check, reset and drop, the end of a request's limited wait, a tick each second, and each<br/>
+/// snapshot of the instance. Creating, checking, emptying and dropping databases runs on tasks<br/>
 /// of its own, beside it, so that no pool waits for a reset to reserve a database that is ready.</remarks>
 sealed partial class OwnedSqlInstance : IAsyncDisposable
 {
@@ -31,6 +31,10 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
    /// service killed a moment ago holds it until its server has noticed that its connection ended.</summary>
    static readonly TimeSpan PatienceWithAnotherOwnerAtTheStart = TimeSpan.FromSeconds(10);
 
+   ///<summary>The longest a pool's return waits for the pools that joined its databases to end: five seconds, long after the service has learned<br/>
+   /// of the end of a process that ended before the return was made, but on a machine, or across a network, that stalls.</summary>
+   static readonly TimeSpan LongestPatienceWithThePoolsThatJoined = TimeSpan.FromSeconds(5);
+
    readonly ServedSqlInstance _instance;
    readonly string _poolName;
    readonly int _maximumNumberOfDatabases;
@@ -42,6 +46,11 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
    ///<summary>How long a reservation waits for a database its process keeps connections to:<br/>
    /// <see cref="DbPoolServiceConfiguration.HowLongAReservationWaitsForADatabaseItsProcessKeeps"/>.</summary>
    readonly TimeSpan _patienceForADatabaseItsProcessKeeps;
+
+   ///<summary>How long a pool's return waits for the pools that joined its databases to end, before the service refuses it:<br/>
+   /// <see cref="LongestPatienceWithThePoolsThatJoined"/>, or half of <see cref="_patienceOfARequest"/> where that is shorter, so that the return<br/>
+   /// is still answered, and the databases it returns checked, in time.</summary>
+   readonly TimeSpan _patienceWithThePoolsThatJoined;
    readonly Channel<Work> _work = Channel.CreateUnbounded<Work>(new UnboundedChannelOptions { SingleReader = true });
    readonly CancellationTokenSource _stopping = new();
    readonly Task _doingTheWork;
@@ -72,6 +81,7 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
       _maximumNumberOfDatabases = configuration.MaximumNumberOfDatabases;
       _patienceOfARequest = configuration.HowLongAPoolWaits;
       _patienceForADatabaseItsProcessKeeps = configuration.HowLongAReservationWaitsForADatabaseItsProcessKeeps;
+      _patienceWithThePoolsThatJoined = TimeSpan.FromTicks(Math.Min(LongestPatienceWithThePoolsThatJoined.Ticks, _patienceOfARequest.Ticks / 2));
       _work.Writer.TryWrite(Tick.Instance);
       _doingTheWork = Task.Run(DoTheWorkUntilStoppedAsync);
       _ticking = Task.Run(TickUntilStoppedAsync);
@@ -221,8 +231,8 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
          case TheConnectionHoldingAPoolOpenEnded ended:
             TakeIn(ended);
             break;
-         case TheWaitForADatabaseItsProcessKeepsEnded waitEnded:
-            waitEnded.Request.EndTheWaitForADatabaseItsProcessKeeps();
+         case WaitEnded waitEnded:
+            waitEnded.Wait.End();
             break;
       }
 
@@ -362,23 +372,40 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
    void TakeIn(TheConnectionHoldingAPoolOpenEnded ended)
    {
       if(_ownership is not {} ownership || ownership.PoolWithId(ended.PoolId) is not {} pool || !pool.IsHeldOpenBy(ended.Connection)) return;
-      if(ownership.DatabasesReservedFor(pool) is { Count: > 0 } held)
-         ServiceLog.Warning($"The connection holding the pool {pool.Id} open ended before the pool was returned. {pool.OpenedBy?.ToString() ?? "The process that held the pool"} ended or lost the service. The service takes back the {held.Count} database(s) it held: {string.Join(", ", held)}.");
+      LogTheEndOfTheConnectionHoldingOpen(pool, ownership);
       _lendingTally.TakenBackAsItsConnectionEnded();
       var setUpWithTables = TakeBack(pool, ownership, itsSessionsMayHoldLocks: true);
-      if(setUpWithTables.Count != 0) StartChecking(forRequest: null, setUpWithTables, ownership, theirSessionsMayHoldLocks: true);
+      if(setUpWithTables.Count != 0) StartChecking(forRequest: null, setUpWithTables, ownership);
+   }
+
+   ///<summary>Logs that the connection holding <paramref name="pool"/> open ended before the pool was returned, when that concerns any database.</summary>
+   static void LogTheEndOfTheConnectionHoldingOpen(Pool pool, Ownership ownership)
+   {
+      var held = ownership.DatabasesReservedFor(pool);
+      var joined = ownership.DatabasesJoinedBy(pool);
+      if(held.Count == 0 && joined.Count == 0) return;
+      var ofThoseHeld = held.Count == 0 ? "" : $" The service takes back the {held.Count} database(s) it held: {string.Join(", ", held)}.";
+      var ofThoseJoined = joined.Count == 0 ? "" : $" It had joined {joined.Count} database(s) of other pools, which stay theirs: {string.Join(", ", joined)}.";
+      ServiceLog.Warning($"The connection holding the pool {pool.Id} open ended before the pool was returned. {pool.OpenedBy?.ToString() ?? "The process that held the pool"} ended or lost the service.{ofThoseHeld}{ofThoseJoined}");
    }
 
    ///<summary>Takes back each database reserved for <paramref name="pool"/>, and forgets the pool: returns those set up with tables, as they were<br/>
-   /// while reserved, whose tables are to be checked. One whose reservation ended is retired; one with no tables needs a reset. Unless<br/>
-   /// <paramref name="itsSessionsMayHoldLocks"/>, the service doesn't look for sessions holding locks in them.</summary>
+   /// while reserved, whose tables are to be checked. One whose reservation ended is retired; one with no tables needs a reset.</summary>
+   ///<remarks>The service looks for sessions holding locks in a database it takes back when a pool that used it may have left one: when<br/>
+   /// <paramref name="itsSessionsMayHoldLocks"/>, when a pool that joined it is still open, and when one that did ended so before. So it<br/>
+   /// notes, too, in each database that <paramref name="pool"/> joined, which stays the other pool's, that a session of its may hold locks there.</remarks>
    IReadOnlyList<PoolDatabase> TakeBack(Pool pool, Ownership ownership, bool itsSessionsMayHoldLocks)
    {
+      if(itsSessionsMayHoldLocks)
+         foreach(var joined in ownership.DatabasesJoinedBy(pool))
+            ownership.Update(joined.LeftWithSessionsThatMayHoldLocks());
+
       var now = DateTime.UtcNow;
       var setUpWithTables = new List<PoolDatabase>();
-      foreach(var reserved in ownership.DatabasesReservedFor(pool))
+      foreach(var held in ownership.DatabasesReservedFor(pool))
       {
-         var takenBack = reserved.ReservationHasEndedAt(now) ? reserved.Retired() : reserved.Returned(itsSessionsMayHoldLocks);
+         var reserved = itsSessionsMayHoldLocks || ownership.IsJoinedByAnOpenPool(held) ? held.LeftWithSessionsThatMayHoldLocks() : held;
+         var takenBack = reserved.ReservationHasEndedAt(now) ? reserved.Retired() : reserved.Returned();
          ownership.Update(takenBack);
          if(takenBack.State == PoolDatabaseState.Retired) _lendingTally.ReservationEnded();
          if(takenBack.State == PoolDatabaseState.NeedsReset) _lendingTally.ResetAsItHadNoTables();
@@ -390,14 +417,14 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
       return setUpWithTables;
    }
 
-   ///<summary>Has <paramref name="request"/>'s wait for a database its process keeps end after <see cref="_patienceForADatabaseItsProcessKeeps"/>:<br/>
-   /// unless it was lent one by then, it is lent another.</summary>
-   void EndTheWaitForADatabaseItsProcessKeepsInAWhile(ReserveRequest request) =>
+   ///<summary>Has <paramref name="wait"/> end after <paramref name="patience"/>: its request, unless it was answered by then, is answered as<br/>
+   /// things are.</summary>
+   void EndInAWhile(LimitedWait wait, TimeSpan patience) =>
       InTheBackground(async () =>
       {
-         await Task.Delay(_patienceForADatabaseItsProcessKeeps, _stopping.Token).caf();
-         return new TheWaitForADatabaseItsProcessKeepsEnded(request);
-      }, _ => new TheWaitForADatabaseItsProcessKeepsEnded(request));
+         await Task.Delay(patience, _stopping.Token).caf();
+         return new WaitEnded(wait);
+      }, _ => new WaitEnded(wait));
 
    bool IsPreparingADatabaseFor(ReserveRequest request) => _preparationsUnderWay.Any(it => it.WaitedForBy == request);
 
@@ -474,16 +501,16 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
 
    ///<summary>Starts checking the tables of <paramref name="returnedAsReserved"/>, the databases set up with tables that a pool's return took back,<br/>
    /// as they were while reserved: comparing each one's catalog with the one it had right after its set-up. <paramref name="forRequest"/> is the<br/>
-   /// return whose answer waits for the check, or null when the pool was taken back as the connection holding it open ended. Unless<br/>
-   /// <paramref name="theirSessionsMayHoldLocks"/>, the service doesn't look for sessions holding locks in them first.</summary>
-   void StartChecking(ReturnRequest? forRequest, IReadOnlyList<PoolDatabase> returnedAsReserved, Ownership ownership, bool theirSessionsMayHoldLocks)
+   /// return whose answer waits for the check, or null when the pool was taken back as the connection holding it open ended. The service looks<br/>
+   /// for sessions holding locks first in those that <see cref="PoolDatabase.MayHaveSessionsHoldingLocks"/>.</summary>
+   void StartChecking(ReturnRequest? forRequest, IReadOnlyList<PoolDatabase> returnedAsReserved, Ownership ownership)
    {
       var epoch = ownership.Epoch;
       InTheBackground(async () =>
       {
          var databases = await Task.WhenAll(returnedAsReserved.Select(async database =>
          {
-            if(theirSessionsMayHoldLocks) await EndTheSessionsStillHoldingLocksInAsync(database.Name, returnedBy: database.ReservationName).caf();
+            if(database.MayHaveSessionsHoldingLocks) await EndTheSessionsStillHoldingLocksInAsync(database.Name, returnedBy: database.ReservationName).caf();
             var catalog = await _instance.CatalogOfAsync(database.Name, _stopping.Token).caf();
             return new TablesOfAReturnedDatabase(database, catalog.ChangesSince(database.SetUp.CatalogAfterwards ?? throw new InvalidOperationException($"{database} is checked for changes to its tables, but was set up with none.")));
          })).caf();
@@ -530,7 +557,7 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
    /// <paramref name="returnedBy"/> returned, or an earlier ownership left when it is null, and logs it as a warning, naming them and the<br/>
    /// reservation: so that the service can empty the database and lend it again. The sessions' locks would keep that waiting, and their<br/>
    /// connections would go on using a database lent to another pool. A connection that sits idle in a client's pool holds none, and stays.<br/>
-   /// Only for a database whose pool doesn't return it free of such sessions: <see cref="PoolDatabase.MayHaveSessionsHoldingLocks"/>. The look<br/>
+   /// Only for a database that a pool may have left with such sessions: <see cref="PoolDatabase.MayHaveSessionsHoldingLocks"/>. The look<br/>
    /// lists every lock of the instance, which costs SQL Server about 26 ms of processor time once the client keeps idle sessions in the database.</summary>
    ///<remarks>A failure to end them is logged, and the database's check or reset goes on, as it did before the service ended any: it may then<br/>
    /// wait for the locks, but a database is no worse for a session that couldn't be ended.</remarks>
@@ -549,7 +576,7 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
 
       if(ended.Count == 0) return;
       var cameBackFrom = returnedBy is null ? "came back from an earlier ownership of the instance" : $"was returned by the reservation '{returnedBy}'";
-      ServiceLog.Warning($"{databaseName} {cameBackFrom} while {ended.Count} session(s) still held locks in it. The service ended them, to empty the database and lend it again: {string.Join("; ", ended)}. Whoever returned a database it still uses has a bug.");
+      ServiceLog.Warning($"{databaseName} {cameBackFrom} while {ended.Count} session(s) still held locks in it. The service ended them, to empty the database and lend it again: {string.Join("; ", ended)}. They are of a process that ended without returning its pool, or of one that still uses a database it returned, which is a bug.");
    }
 
    void StartDrops(Ownership ownership)

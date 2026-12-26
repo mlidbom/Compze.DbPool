@@ -158,13 +158,12 @@ sealed partial class OwnedSqlInstance
       internal ConnectionOfARequest Connection { get; }
    }
 
-   ///<summary><see cref="Request"/> has waited <see cref="_patienceForADatabaseItsProcessKeeps"/> for a database its process keeps<br/>
-   /// connections to: unless it was lent one meanwhile, it is lent another.</summary>
-   sealed class TheWaitForADatabaseItsProcessKeepsEnded : Work
+   ///<summary><see cref="Wait"/> has lasted as long as it may: unless its request was answered meanwhile, it is answered as things are.</summary>
+   sealed class WaitEnded : Work
    {
-      internal TheWaitForADatabaseItsProcessKeepsEnded(ReserveRequest request) => Request = request;
+      internal WaitEnded(LimitedWait wait) => Wait = wait;
 
-      internal ReserveRequest Request { get; }
+      internal LimitedWait Wait { get; }
    }
 
    ///<summary>A request of a pool, which waits until the service has served it or refused it, or until its <see cref="Deadline"/>.</summary>
@@ -235,7 +234,7 @@ sealed partial class OwnedSqlInstance
       readonly Guid _poolId;
       readonly CommitDurability _poolsDurability;
       readonly string _reservationName;
-      WaitForADatabaseItsProcessKeeps _waitForADatabaseItsProcessKeeps = WaitForADatabaseItsProcessKeeps.NotBegun;
+      readonly LimitedWait _waitForADatabaseItsProcessKeeps = new();
 
       internal ReserveRequest(Guid poolId, CommitDurability poolsDurability, CommitDurability? databaseDurability, string reservationName, Schema schema,
                               IReadOnlySet<string> databasesItsProcessKeepsConnectionsTo, DateTime deadline) : base(deadline)
@@ -260,7 +259,7 @@ sealed partial class OwnedSqlInstance
 
       internal override bool TryServe(OwnedSqlInstance instance, Ownership ownership)
       {
-         if(ownership.PoolWithId(_poolId) is not {} pool) return Answered(DatabaseReserved.Refused($"No pool with the id {_poolId} is open: it was returned, the connection that held it open ended, or this service never opened it."));
+         if(ownership.PoolNotBeingReturnedWithId(_poolId) is not {} pool) return Answered(DatabaseReserved.Refused($"No pool with the id {_poolId} is open: it was returned, the connection that held it open ended, or this service never opened it."));
          if(pool.Durability != _poolsDurability) return Answered(DatabaseReserved.Refused($"The pool {_poolId} was opened committing {pool.Durability}, and its reservation '{_reservationName}' asks for {_poolsDurability}: a pool's requests name the durability it was opened with."));
          if(ownership.DatabaseReservedFor(_poolId, _reservationName) is {} reserved) return Answered(instance.Lent(reserved, pool));
          if(ownership.ReadyDatabaseSetUpAsAskedFor(Schema, DatabaseDurability, DatabasesItsProcessKeepsConnectionsTo) is {} readyAndKept) return TryReserveReady(instance, readyAndKept, ownership);
@@ -273,23 +272,10 @@ sealed partial class OwnedSqlInstance
       ///<summary>Whether the request waits for a database its process keeps connections to, as one is on its way back to ready with its<br/>
       /// <see cref="Schema"/>: it begins to as it first finds one, and waits no longer than<br/>
       /// <see cref="_patienceForADatabaseItsProcessKeeps"/>, after which it is lent another.</summary>
-      bool WaitsForADatabaseItsProcessKeeps(OwnedSqlInstance instance, Ownership ownership)
-      {
-         if(!MayWaitForADatabaseItsProcessKeeps(instance) || !ownership.AnyWillBeReadyWith(Schema, DatabasesItsProcessKeepsConnectionsTo)) return false;
-         if(_waitForADatabaseItsProcessKeeps == WaitForADatabaseItsProcessKeeps.NotBegun)
-         {
-            _waitForADatabaseItsProcessKeeps = WaitForADatabaseItsProcessKeeps.UnderWay;
-            instance.EndTheWaitForADatabaseItsProcessKeepsInAWhile(this);
-         }
-         return true;
-      }
-
-      ///<summary>Unless its wait has ended, or the service waits for no database a process keeps.</summary>
-      bool MayWaitForADatabaseItsProcessKeeps(OwnedSqlInstance instance) =>
-         _waitForADatabaseItsProcessKeeps != WaitForADatabaseItsProcessKeeps.Ended && instance._patienceForADatabaseItsProcessKeeps != TimeSpan.Zero;
-
-      ///<summary>Its wait for a database its process keeps connections to has lasted as long as it may: unless it was lent one, it is lent another.</summary>
-      internal void EndTheWaitForADatabaseItsProcessKeeps() => _waitForADatabaseItsProcessKeeps = WaitForADatabaseItsProcessKeeps.Ended;
+      bool WaitsForADatabaseItsProcessKeeps(OwnedSqlInstance instance, Ownership ownership) =>
+         !_waitForADatabaseItsProcessKeeps.HasEnded
+      && ownership.AnyWillBeReadyWith(Schema, DatabasesItsProcessKeepsConnectionsTo)
+      && _waitForADatabaseItsProcessKeeps.GoesOn(instance, instance._patienceForADatabaseItsProcessKeeps);
 
       bool TryReserveReady(OwnedSqlInstance instance, PoolDatabase ready, Ownership ownership)
       {
@@ -304,22 +290,14 @@ sealed partial class OwnedSqlInstance
       {
          if(!database.SetUp.IsAsAskedFor(Schema, DatabaseDurability))
             throw new InvalidOperationException($"{database} is set up with {database.SetUp}, not the {new DatabaseSetUp(Schema, DatabaseDurability, catalogAfterwards: null)} it is reserved with.");
-         if(ownership.PoolWithId(_poolId) is not {} pool) return false;
+         if(ownership.PoolNotBeingReturnedWithId(_poolId) is not {} pool) return false;
          var reserved = database.ReservedFor(pool, _reservationName, DateTime.UtcNow);
          ownership.Update(reserved);
          instance._lendingTally.Lent(Schema);
          var itsProcessKeepsConnectionsToIt = DatabasesItsProcessKeepsConnectionsTo.Contains(reserved.Name);
          if(itsProcessKeepsConnectionsToIt) instance._lendingTally.LentADatabaseItsProcessKeeps();
-         if(_waitForADatabaseItsProcessKeeps != WaitForADatabaseItsProcessKeeps.NotBegun) instance._lendingTally.WaitedForADatabaseItsProcessKeeps(andWasLentOne: itsProcessKeepsConnectionsToIt);
+         if(_waitForADatabaseItsProcessKeeps.HasBegun) instance._lendingTally.WaitedForADatabaseItsProcessKeeps(andWasLentOne: itsProcessKeepsConnectionsToIt);
          return Answered(instance.Lent(reserved, pool));
-      }
-
-      ///<summary>Where a reservation is in its one wait for a database its process keeps connections to.</summary>
-      enum WaitForADatabaseItsProcessKeeps
-      {
-         NotBegun,
-         UnderWay,
-         Ended
       }
 
       protected override DatabaseReserved RefusalSaying(string why) => DatabaseReserved.Refused(why);
@@ -328,7 +306,8 @@ sealed partial class OwnedSqlInstance
    }
 
    ///<summary>A pool's request to join the database another pool, which shares it, holds for a reservation name: the database stays the other<br/>
-   /// pool's, whose return is refused while this one is open.</summary>
+   /// pool's, whose return waits a while for this one to end, by its own return or with its process, and is refused when it stays open. Once<br/>
+   /// that return has come, nothing joins the database any longer.</summary>
    sealed class JoinRequest : Request<DatabaseReserved>
    {
       readonly Guid _poolId;
@@ -344,11 +323,11 @@ sealed partial class OwnedSqlInstance
 
       internal override bool TryServe(OwnedSqlInstance instance, Ownership ownership)
       {
-         if(ownership.PoolWithId(_poolId) is not {} pool) return Answered(DatabaseReserved.Refused($"No pool with the id {_poolId} is open: it was returned, the connection that held it open ended, or this service never opened it."));
-         if(ownership.DatabaseReservedFor(_sharingPoolId, _reservationName) is not {} shared)
+         if(ownership.PoolNotBeingReturnedWithId(_poolId) is not {} pool) return Answered(DatabaseReserved.Refused($"No pool with the id {_poolId} is open: it was returned, the connection that held it open ended, or this service never opened it."));
+         if(ownership.PoolNotBeingReturnedWithId(_sharingPoolId) is not {} sharingPool || ownership.DatabaseReservedFor(_sharingPoolId, _reservationName) is not {} shared)
             return Answered(DatabaseReserved.Refused($"The pool {_sharingPoolId} holds no database reserved for '{_reservationName}' that it shares on {instance.Description}: it returned it, its process ended, it reserved it at another DbPool service, or on another instance of this one, as when the pool that joins asks for another commit durability."));
-         if(ownership.ThePoolWithId(_sharingPoolId).Durability is var sharersDurability && sharersDurability != pool.Durability)
-            return Answered(DatabaseReserved.Refused($"The pool {_sharingPoolId} shares the reservation '{_reservationName}', whose database commits {sharersDurability}, and the pool {_poolId} that joins it asks for {pool.Durability}: a pool that joins a reservation asks for the commit durability of the pool that shares it."));
+         if(sharingPool.Durability != pool.Durability)
+            return Answered(DatabaseReserved.Refused($"The pool {_sharingPoolId} shares the reservation '{_reservationName}', whose database commits {sharingPool.Durability}, and the pool {_poolId} that joins it asks for {pool.Durability}: a pool that joins a reservation asks for the commit durability of the pool that shares it."));
          pool.Join(shared);
          return Answered(instance.Lent(shared, pool));
       }
@@ -364,11 +343,15 @@ sealed partial class OwnedSqlInstance
    ///<remarks>A database set up with tables must come back with them, as they were set up: the answer waits for the check of each such database,<br/>
    /// and refuses the return, naming the changes, when a test changed them. That test broke the contract of the schema its pool declared, and<br/>
    /// a reset would leave its test project slower than it could be with no one knowing why. The service resets such a database to no tables.</remarks>
-   ///<remarks>The return of a database that another pool joined, and that pool is still open, is refused too, once the database is taken back:<br/>
-   /// that pool's process may still use it, so its sessions may hold locks in it, and the service looks for them.</remarks>
+   ///<remarks>The return of a database that another pool joined waits for that pool to end, for at most <see cref="_patienceWithThePoolsThatJoined"/>.<br/>
+   /// The pool's process may have ended before the return was made, and the service not know yet: it learns of the end as the connection<br/>
+   /// holding the pool open ends, and nothing orders that before the return, which comes over another connection. The databases stay reserved<br/>
+   /// meanwhile. When the pool that joined stays open, the service takes the databases back, and refuses the return: that pool's process may<br/>
+   /// still use the database, so its sessions may hold locks in it, and the service looks for them.</remarks>
    sealed class ReturnRequest : Request<PoolReturned>
    {
       readonly Guid _poolId;
+      readonly LimitedWait _waitForThePoolsThatJoined = new();
 
       internal ReturnRequest(Guid poolId, DateTime deadline) : base(deadline) => _poolId = poolId;
 
@@ -383,15 +366,25 @@ sealed partial class OwnedSqlInstance
       {
          if(WaitsForTheCheck) return false;
          if(ownership.PoolWithId(_poolId) is not {} pool) return Answered(PoolReturned.Accepted());
+         if(WasMadeAgain(instance)) return Answered(PoolReturned.Refused("The pool's client made the return again, which the service answers instead."));
+         pool.BeginItsReturn();
          var stillJoined = ownership.JoinedDatabasesReservedFor(pool);
-         if(stillJoined.Count != 0) _whyRefusedForThePoolsThatJoined = WhyStillJoinedDatabasesAreRefused(stillJoined);
-         var sessionsMayHoldLocksInThem = !pool.ReturnsNoSessionHoldingLocks || stillJoined.Count != 0;
-         var setUpWithTables = instance.TakeBack(pool, ownership, itsSessionsMayHoldLocks: sessionsMayHoldLocksInThem);
+         if(stillJoined.Count != 0)
+         {
+            if(_waitForThePoolsThatJoined.GoesOn(instance, instance._patienceWithThePoolsThatJoined)) return false;
+            _whyRefusedForThePoolsThatJoined = WhyStillJoinedDatabasesAreRefused(stillJoined);
+         }
+
+         var setUpWithTables = instance.TakeBack(pool, ownership, itsSessionsMayHoldLocks: !pool.ReturnsNoSessionHoldingLocks);
          if(setUpWithTables.Count == 0) return Answered(AcceptedUnlessJoined());
          WaitsForTheCheck = true;
-         instance.StartChecking(this, setUpWithTables, ownership, theirSessionsMayHoldLocks: sessionsMayHoldLocksInThem);
+         instance.StartChecking(this, setUpWithTables, ownership);
          return false;
       }
+
+      ///<summary>Whether the pool's client made the return again while this one waits, as it does once the connection this one came over has<br/>
+      /// ended: it reads the answer to the later one, so that is the one to tell why the return is refused.</summary>
+      bool WasMadeAgain(OwnedSqlInstance instance) => instance._waiting.OfType<ReturnRequest>().Last(it => it._poolId == _poolId) != this;
 
       ///<summary>Answers with what the check of the databases it returned found: refused when a test changed the tables of any.</summary>
       internal void AnswerWith(IReadOnlyList<TablesOfAReturnedDatabase> databases)

@@ -3,8 +3,10 @@ namespace Compze.DbPool;
 ///<summary>A reservation of a database that the pool holding it shares with the pool of another process, which joins it: so that processes<br/>
 /// that a test starts use the database the test reserved, as when one process takes over from another what it left in the database.<br/>
 /// Its text, <see cref="ToString"/>, passes it to the other process, which reads it with <see cref="Parse"/>.</summary>
-///<remarks>The pool that joins it must be of the same database and DbPool service, and disposed before the pool that shared it: that one's<br/>
-/// <see cref="IDisposable.Dispose"/> throws while a pool that joined is still open.</remarks>
+///<remarks>The pool that joins it must be of the same database and DbPool service, and disposed before the pool that shared it. A process<br/>
+/// that joined may also end without disposing its pool, as when a test kills it: wait until it has exited, then dispose the pool that shared<br/>
+/// the reservation. That one's <see cref="IDisposable.Dispose"/> waits a few seconds for a pool that joined and is still open, and then<br/>
+/// throws.</remarks>
 ///<remarks>For a pool of another process. Pools of one process share the driver's pools, and so its sessions: a pool of the process that<br/>
 /// joins, disposed while the sharing pool's connections are open, would leave the sessions of those to the sharing pool unreset.</remarks>
 public sealed class SharedReservation : IEquatable<SharedReservation>

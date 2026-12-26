@@ -47,6 +47,9 @@ sealed class Ownership : IAsyncDisposable
 
    internal Pool? PoolWithId(Guid poolId) => _pools.GetValueOrDefault(poolId);
 
+   ///<summary>The pool with the id <paramref name="poolId"/>, unless its return has come: see <see cref="Pool.IsBeingReturned"/>.</summary>
+   internal Pool? PoolNotBeingReturnedWithId(Guid poolId) => PoolWithId(poolId) is { IsBeingReturned: false } pool ? pool : null;
+
    ///<summary>The open pool with the id <paramref name="poolId"/>, as a database reserved for it has: one that isn't open is a bug.</summary>
    internal Pool ThePoolWithId(Guid poolId) => PoolWithId(poolId) ?? throw new InvalidOperationException($"The service has no pool open with the id {poolId}.");
 
@@ -119,7 +122,13 @@ sealed class Ownership : IAsyncDisposable
    internal IReadOnlyList<PoolSnapshot> SnapshotOfThePools() => [..Pools.OrderBy(it => it.OpenedAt).Select(pool => pool.Snapshot(databasesHeld: DatabasesReservedFor(pool).Count))];
 
    ///<summary>The databases reserved for <paramref name="pool"/> that a pool still open joined: see <see cref="Pool.Join"/>.</summary>
-   internal IReadOnlyList<PoolDatabase> JoinedDatabasesReservedFor(Pool pool) => [..DatabasesReservedFor(pool).Where(database => Pools.Any(it => it.HasJoined(database)))];
+   internal IReadOnlyList<PoolDatabase> JoinedDatabasesReservedFor(Pool pool) => [..DatabasesReservedFor(pool).Where(IsJoinedByAnOpenPool)];
+
+   ///<summary>Whether a pool still open joined the reservation <paramref name="reserved"/> is held for.</summary>
+   internal bool IsJoinedByAnOpenPool(PoolDatabase reserved) => Pools.Any(it => it.HasJoined(reserved));
+
+   ///<summary>The databases of other pools that <paramref name="pool"/> joined, and that are still reserved for the pools that shared them.</summary>
+   internal IReadOnlyList<PoolDatabase> DatabasesJoinedBy(Pool pool) => [..Databases.Where(it => it.State == PoolDatabaseState.Reserved && pool.HasJoined(it))];
 
    ///<summary>A ready database set up with <paramref name="schema"/>, itself set to commit with <paramref name="durability"/>, the one reserved<br/>
    /// last, whose files and the server's caches are most likely warm.</summary>

@@ -52,9 +52,10 @@ sealed class PoolDatabase
    /// locks in it.</summary>
    internal string? ReturnedBy { get; }
 
-   ///<summary>Whether a session may still hold locks in it, from its return until it is ready again: the service looks for such sessions, and<br/>
-   /// ends them, unless the pool that returned it reset or closed each of its sessions first. So may one taken back as the connection holding<br/>
-   /// its pool open ended, as its process may still use it, and one an earlier ownership left.</summary>
+   ///<summary>Whether a session of a pool that is done with it may hold locks in it, from its reservation until it is ready again: the service<br/>
+   /// looks for such sessions once it takes the database back, and ends them. None may while each pool that is done with it reset or closed its<br/>
+   /// sessions first. One may once it is taken back as the connection holding its pool open ended, as its process may still use it, once a pool<br/>
+   /// that joined its reservation ended so, and when an earlier ownership left it.</summary>
    internal bool MayHaveSessionsHoldingLocks { get; }
 
    internal bool IsReservedFor(Guid poolId, string reservationName) => State == PoolDatabaseState.Reserved && PoolId == poolId && ReservationName == reservationName;
@@ -64,16 +65,23 @@ sealed class PoolDatabase
    internal PoolDatabase ReservedFor(Pool pool, string reservationName, DateTime now)
    {
       AssertIsIn(PoolDatabaseState.Ready, PoolDatabaseState.Preparing);
-      return new PoolDatabase(Id, Name, PoolDatabaseState.Reserved, SetUp, pool.Id, reservationName, now, now + pool.ReservationLength);
+      return new PoolDatabase(Id, Name, PoolDatabaseState.Reserved, SetUp, pool.Id, reservationName, now, now + pool.ReservationLength, mayHaveSessionsHoldingLocks: false);
    }
 
-   ///<summary>Returned by its pool, before its reservation ended: one set up with tables has its tables checked, an empty one needs a reset.<br/>
-   /// <paramref name="mayHaveSessionsHoldingLocks"/> unless its pool reset or closed each of its sessions before returning it.</summary>
-   internal PoolDatabase Returned(bool mayHaveSessionsHoldingLocks)
+   ///<summary>Reserved still, or about to be taken back, with a pool done with it, the one it is reserved for or one that joined, that may have<br/>
+   /// left sessions holding locks in it: see <see cref="MayHaveSessionsHoldingLocks"/>.</summary>
+   internal PoolDatabase LeftWithSessionsThatMayHoldLocks()
+   {
+      AssertIsIn(PoolDatabaseState.Reserved);
+      return new PoolDatabase(Id, Name, State, SetUp, PoolId, ReservationName, ReservedAt, ReservedUntil, mayHaveSessionsHoldingLocks: true);
+   }
+
+   ///<summary>Returned by its pool, before its reservation ended: one set up with tables has its tables checked, an empty one needs a reset.</summary>
+   internal PoolDatabase Returned()
    {
       AssertIsIn(PoolDatabaseState.Reserved);
       var state = SetUp.Schema.IsNone ? PoolDatabaseState.NeedsReset : PoolDatabaseState.BeingChecked;
-      return new PoolDatabase(Id, Name, state, SetUp, poolId: null, reservationName: null, ReservedAt, reservedUntil: null, returnedBy: ReservationName, mayHaveSessionsHoldingLocks);
+      return new PoolDatabase(Id, Name, state, SetUp, poolId: null, reservationName: null, ReservedAt, reservedUntil: null, returnedBy: ReservationName, MayHaveSessionsHoldingLocks);
    }
 
    ///<summary>Checked as its pool returned it, and found with the tables it was set up with: emptying it of its rows makes it ready again.</summary>

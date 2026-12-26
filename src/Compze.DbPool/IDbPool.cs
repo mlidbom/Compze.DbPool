@@ -32,7 +32,7 @@ public interface IDbPool : IDisposable
 
    ///<summary>Returns a handle to the database another process shares through <paramref name="sharedReservation"/>.<br/>
    /// This pool joins the reservation when it opens its first connection to the database.<br/>
-   /// Dispose this pool before the pool that shared the reservation.</summary>
+   /// Dispose this pool before the pool that shared the reservation, unless this process ends first: see <see cref="SharedReservation"/>.</summary>
    IReservedDatabase GetDatabase(SharedReservation sharedReservation);
 }
 

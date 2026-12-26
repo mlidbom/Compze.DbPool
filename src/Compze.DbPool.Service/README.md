@@ -250,13 +250,13 @@ A job whose tests need databases starts its own DbPool service with DbPool's Git
   with:
     dotnet-version: '11.0.x'
 
-- uses: mlidbom/Compze.DbPool/.github/actions/start-dbpool-service@v0.46.1-alpha
+- uses: mlidbom/Compze.DbPool/.github/actions/start-dbpool-service@v0.46.2-alpha
   id: dbpool-service
   with:
     servers: MsSql MySql PgSql
 ```
 
-- **The tag is the service's version:** the action at `v0.46.1-alpha` starts Compze.DbPool.Service 0.46.1-alpha, and needs no tool
+- **The tag is the service's version:** the action at `v0.46.2-alpha` starts Compze.DbPool.Service 0.46.2-alpha, and needs no tool
   manifest. Raise the tag when you upgrade DbPool's packages. 0.43.0-alpha is the first release with the action, and
   0.44.0-alpha the first that starts servers on Linux.
 - **The tests find the service without a setting:** it runs until the job ends, at port 7531 of the runner, where a pool looks when

@@ -8,6 +8,28 @@ Each package's history before it moved here, from Compze's repository, is in its
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.46.2-alpha] - 2026-12-26
+
+**This release matters only if you share a reservation with another process,** with `IReservedDatabase.ShareReservation` or
+`IReservedDatabase.ShareReservationAsync`, and that process can end without disposing its pool, as when a test kills it. Everyone
+else can skip the release.
+
+**The fixes are in the DbPool service, so upgrade that:** in CI, raise the tag of the action `start-dbpool-service` to
+`v0.46.2-alpha`. In the other packages, only documentation changed.
+
+- **Fixed: disposing the pool that shared the reservation could throw although the other process had already exited,** saying that
+  "a pool of another process that joined it was still open". The service hadn't noticed yet that the process had ended. It now
+  waits for that, for at most five seconds.
+- **Disposing the pool while the other process's pool really is open still throws,** with the same message, but only after those five
+  seconds. In a service whose `HowLongAPoolWaits` is shorter than ten seconds, the wait is half of that.
+- **Fixed: a killed process could leave locks behind in the shared database.** The database server may end the sessions of a killed
+  process late. The service now ends those that still hold locks before it empties the database and lends it again. It already did so
+  for the databases a killed process had reserved itself, but not for those it had joined.
+- **Fixed: a pool that had shared nothing could be refused in the same way.** It happened to a pool that was lent the database next,
+  while a process that had joined the earlier reservation still had its pool open.
+
+Pools and services of 0.46.0-alpha, 0.46.1-alpha and 0.46.2-alpha work together either way round.
+
 ## [0.46.1-alpha] - 2026-12-24
 
 **This release matters only if you cancel PostgreSQL connection opens over TLS on Windows.** Npgsql uses TLS by default when the

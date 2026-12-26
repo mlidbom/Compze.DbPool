@@ -32,7 +32,9 @@ own reset.
 
 To share the reservation with another process, pass it the result of `orders.ShareReservation().ToString()`.
 That process calls `pool.GetDatabase(SharedReservation.Parse(text))` on its own pool and joins the reservation
-when it opens its first connection. Dispose that pool before the one that shared the reservation.
+when it opens its first connection. Dispose that pool before the one that shared the reservation. A process that ends
+without disposing its pool, as when a test kills it, is fine too: wait until it has exited before you dispose the pool
+that shared the reservation.
 
 A process keeps its idle connections to the 64 databases it returned last, for its next borrower of one, and its pools'
 reservations name them, so that the DbPool service lends it one of those first: the server's limit of connections must

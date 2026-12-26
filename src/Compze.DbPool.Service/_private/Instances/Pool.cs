@@ -44,13 +44,21 @@ sealed class Pool
    /// <see cref="ServiceClient._internal.Protocol.OpenPool.ReturnsNoSessionHoldingLocks"/>.</summary>
    internal bool ReturnsNoSessionHoldingLocks { get; }
 
-   ///<summary>The ids of the databases of other pools that it joined, which it uses until it is returned.</summary>
-   readonly HashSet<long> _joined = [];
+   ///<summary>The databases of other pools that it joined, which it uses until it is returned: each by its id, and the pool that holds it, as<br/>
+   /// what it joined is that pool's reservation, and the service lends the database to others afterwards.</summary>
+   readonly HashSet<(long DatabaseId, Guid? HeldBy)> _joined = [];
 
-   ///<summary>Has it use <paramref name="database"/>, another pool's, too.</summary>
-   internal void Join(PoolDatabase database) => _joined.Add(database.Id);
+   ///<summary>Has it use <paramref name="reserved"/>, another pool's, too.</summary>
+   internal void Join(PoolDatabase reserved) => _joined.Add((reserved.Id, reserved.PoolId));
 
-   internal bool HasJoined(PoolDatabase database) => _joined.Contains(database.Id);
+   ///<summary>Whether it joined the reservation <paramref name="reserved"/> is held for.</summary>
+   internal bool HasJoined(PoolDatabase reserved) => _joined.Contains((reserved.Id, reserved.PoolId));
+
+   ///<summary>Whether its return has come, and waits for the pools that joined its databases to end: it reserves and joins nothing more, and<br/>
+   /// nothing joins its databases.</summary>
+   internal bool IsBeingReturned { get; private set; }
+
+   internal void BeginItsReturn() => IsBeingReturned = true;
 
    ///<summary>The connection that holds it open: the one it was opened over last.</summary>
    internal ConnectionOfARequest HeldOpenBy { get; private set; }
