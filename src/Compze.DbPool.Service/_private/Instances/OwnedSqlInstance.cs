@@ -5,7 +5,7 @@ using Compze.DbPool.Service._private.Listening;
 using Compze.DbPool.Service._private.Snapshots;
 using Compze.DbPool.ServiceClient._internal;
 using Compze.DbPool.ServiceClient._internal.Protocol;
-using Compze.DbPool._internal.Connections;
+using Compze.Threading;
 using Compze.Threading.ResourceAccess;
 using Compze.Threading.Tasks;
 
@@ -16,20 +16,16 @@ namespace Compze.DbPool.Service._private.Instances;
 /// the lock again, and the requests waiting meanwhile wait for that. Each time it takes the lock, it knows nothing of the reservations made<br/>
 /// before: it resets each database of the pool it finds, and lends it again once empty.</summary>
 ///<remarks>Everything it does with what it keeps of the pools and databases, it does one piece of work at a time, on one task: what the<br/>
-/// pools ask, the outcome of each creation, check, reset and drop, the end of a request's limited wait, a tick each second, and each<br/>
-/// snapshot of the instance. Creating, checking, emptying and dropping databases runs on tasks<br/>
-/// of its own, beside it, so that no pool waits for a reset to reserve a database that is ready.</remarks>
+/// pools ask, the outcome of all that it asks the server, the end of a request's limited wait, a tick each second, and each snapshot of<br/>
+/// the instance. That task never waits: whatever asks the server anything, from taking the lock to dropping a database, runs on tasks of<br/>
+/// its own, beside it (<see cref="InTheBackground"/>). So a server that takes long to answer, or doesn't, keeps no pool from a database<br/>
+/// that is ready, from its refusal, nor anyone from a snapshot.</remarks>
 sealed partial class OwnedSqlInstance : IAsyncDisposable
 {
    ///<summary>How many retired databases the service drops at once. Nothing waits for a drop, and a drop can cost every test on the server:<br/>
    /// PostgreSQL's <c>DROP DATABASE</c> waits for a checkpoint of the whole cluster, which took a minute in a full test run.</summary>
    const int MostDropsAtOnce = 2;
    static readonly TimeSpan BetweenTicks = TimeSpan.FromSeconds(1);
-   static readonly TimeSpan BetweenAttemptsToTakeTheLock = TimeSpan.FromSeconds(2);
-
-   ///<summary>How long a service that starts tries to take the lock of an instance that another service holds, before it refuses to start: a<br/>
-   /// service killed a moment ago holds it until its server has noticed that its connection ended.</summary>
-   static readonly TimeSpan PatienceWithAnotherOwnerAtTheStart = TimeSpan.FromSeconds(10);
 
    ///<summary>The longest a pool's return waits for the pools that joined its databases to end: five seconds, long after the service has learned<br/>
    /// of the end of a process that ended before the return was made, but on a machine, or across a network, that stalls.</summary>
@@ -53,20 +49,21 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
    readonly TimeSpan _patienceWithThePoolsThatJoined;
    readonly Channel<Work> _work = Channel.CreateUnbounded<Work>(new UnboundedChannelOptions { SingleReader = true });
    readonly CancellationTokenSource _stopping = new();
+
+   ///<summary>The token of <see cref="_stopping"/>, for what may still run once that is disposed: see <see cref="PatienceWithTheServerAtTheStop"/>.</summary>
+   readonly CancellationToken _stopped;
    readonly Task _doingTheWork;
    readonly Task _ticking;
    readonly List<Task> _backgroundWork = [];
    readonly DateTime _createdAt = DateTime.UtcNow;
    readonly TaskCompletionSource _started = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-   ///<summary>How the instance's commits wait for the disk, as the work last read it, which the service routes the pools' requests by.</summary>
-   readonly IThreadShared<ServerCommitDurabilityAsLastRead> _commitDurability = IThreadShared.New(new ServerCommitDurabilityAsLastRead());
+   ///<summary>How the instance's commits wait for the disk, as the service last read it, which it routes the pools' requests by.</summary>
+   readonly IAwaitableThreadShared<ServerCommitDurabilityAsLastRead> _commitDurability;
 
    //What follows is read and changed by the task that does the work alone.
    Ownership? _ownership;
    int _lastEpoch;
-   DateTime _nextAttemptToTakeTheLock = DateTime.MinValue;
-   string _whyNotOwned = "it hasn't tried to take the lock yet";
    readonly List<Request> _waiting = [];
    readonly FirstReturns _firstReturns = new();
 
@@ -75,8 +72,12 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
    readonly HashSet<long> _dropsUnderWay = [];
    readonly LendingTally _lendingTally = new();
 
-   internal OwnedSqlInstance(ServedSqlInstance instance, DbPoolServiceConfiguration configuration)
+   ///<summary>The instance <paramref name="instance"/>, owned as <paramref name="configuration"/> says. Each time the service has read how the<br/>
+   /// instance's commits wait, <paramref name="commitDurabilities"/> wakes what waits on it for that: see <see cref="ServerCommitDurability"/>.</summary>
+   internal OwnedSqlInstance(ServedSqlInstance instance, DbPoolServiceConfiguration configuration, IAwaitableMonitor commitDurabilities)
    {
+      _commitDurability = IAwaitableThreadShared.New(new ServerCommitDurabilityAsLastRead(), commitDurabilities);
+      _stopped = _stopping.Token;
       _instance = instance;
       _poolName = configuration.PoolName;
       _maximumNumberOfDatabases = configuration.MaximumNumberOfDatabases;
@@ -95,7 +96,7 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
 
    ///<summary>How the instance's commits wait for the disk, as the service last read it from the server, as it took the instance's lock and<br/>
    /// each second since: null until the service has first owned the instance.</summary>
-   internal ServerCommitDurability? ServerCommitDurability => _commitDurability.Locked(it => it.Value);
+   internal ServerCommitDurability? ServerCommitDurability => _commitDurability.Read(it => it.Value);
 
    ///<summary>Whether the databases of a pool that asks for <paramref name="durability"/> commit so here, as the service last read the server:<br/>
    /// see <see cref="ServerCommitDurability.Honors"/>. Not before the service has first owned the instance, unless the pool asks for<br/>
@@ -106,36 +107,44 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
    /// here, as the service last read the server: not before the service has first owned the instance.</summary>
    internal bool LendsTheFastestDelayed => ServerCommitDurability?.GivenTo(CommitDurability.Fastest) == CommitDurability.Delayed;
 
-   ///<summary>The instance and how its commits wait for the disk, for a refusal to name.</summary>
-   internal string DescribedWithItsCommitDurability() =>
-      ServerCommitDurability is {} durability ? $"{Description} {durability}" : $"{Description} hasn't been owned by the service since it started, which reads how its commits wait as it owns it";
+   ///<summary>Why the instance lends nothing to a pool that asks for <paramref name="durability"/>, which it doesn't honor.</summary>
+   string WhyItDoesNotHonor(CommitDurability durability) => $"{DescribedWithItsCommitDurability()}: its commits can't be {durability}, as the pool asks.";
 
-   ///<summary>The name of the lock on the instance that makes one service the owner of the pool's databases there.</summary>
-   string LockName => LockNameOf(_poolName);
+   ///<summary>The instance and how its commits wait for the disk, for a refusal to name, once the service has read it.</summary>
+   internal string DescribedWithItsCommitDurability() => $"{Description} {ServerCommitDurability}";
 
-   ///<summary>The name of the lock on an instance that makes one service the owner of the databases of the pool <paramref name="poolName"/> there.</summary>
-   internal static string LockNameOf(string poolName) => $"Compze.DbPool:{poolName}";
-
-   ///<summary>Completes once the service owns the instance, or once it has failed to reach it, as when its server hasn't started yet: then it<br/>
-   /// goes on trying in the background. Fails with <see cref="AnotherServiceOwnsTheInstanceException"/> when another service holds the<br/>
-   /// instance's lock throughout <see cref="PatienceWithAnotherOwnerAtTheStart"/>.</summary>
+   ///<summary>Completes once the service owns the instance, or once it has failed to reach it, as when its server hasn't started yet, or has<br/>
+   /// waited <see cref="PatienceWithTheServerAtTheStart"/> for a server that doesn't answer: then it goes on trying in the background. Fails<br/>
+   /// with <see cref="AnotherServiceOwnsTheInstanceException"/> when another service holds the instance's lock throughout<br/>
+   /// <see cref="PatienceWithAnotherOwnerAtTheStart"/>. An owner that it finds only later, once this has completed, it logs, and goes on trying.</summary>
    internal Task Started => _started.Task;
 
-   ///<summary>Opens the pool described by <paramref name="request"/>, held open by the connection it came over.</summary>
-   internal Task<PoolOpened> OpenPoolAsync(OpenPool request, ConnectionOfARequest heldOpenBy) =>
-      AskAsync(new OpenPoolRequest(new Pool(request, heldOpenBy), DeadlineOfARequest()));
+   ///<summary>Whether the pool <paramref name="poolId"/> is open here, or its first return is kept: then its requests are answered here. A stopping<br/>
+   /// service knows none.</summary>
+   internal Task<bool> KnowsAsync(Guid poolId)
+   {
+      var looking = new LookingForAPool(poolId);
+      if(!_work.Writer.TryWrite(looking)) looking.Found(false);
+      return looking.IsKnown;
+   }
+
+   bool Knows(Guid poolId) => _ownership?.PoolWithId(poolId) is not null || _firstReturns.Of(poolId) is not null;
+
+   ///<summary>Opens the pool described by <paramref name="request"/>, held open by the connection it came over. Refused, as is each request of a<br/>
+   /// pool, when it still waits at its <paramref name="deadline"/>.</summary>
+   internal Task<PoolOpened> OpenPoolAsync(OpenPool request, ConnectionOfARequest heldOpenBy, DateTime deadline) =>
+      AskAsync(new OpenPoolRequest(new Pool(request, heldOpenBy), deadline));
 
    ///<summary>Reserves a database for the pool <paramref name="poolId"/>, whose databases commit with <paramref name="durability"/>, under<br/>
    /// <paramref name="reservationName"/>, set up with <paramref name="schema"/>: one of <paramref name="databasesItsProcessKeepsConnectionsTo"/> first.</summary>
-   internal Task<DatabaseReserved> ReserveAsync(Guid poolId, CommitDurability durability, string reservationName, Schema schema, IReadOnlySet<string> databasesItsProcessKeepsConnectionsTo) =>
-      AskAsync(new ReserveRequest(poolId, durability, _instance.GetRequiredDatabaseDurability(durability), reservationName, schema, databasesItsProcessKeepsConnectionsTo, DeadlineOfARequest()));
+   internal Task<DatabaseReserved> ReserveAsync(Guid poolId, CommitDurability durability, string reservationName, Schema schema, IReadOnlySet<string> databasesItsProcessKeepsConnectionsTo,
+                                                 DateTime deadline) =>
+      AskAsync(new ReserveRequest(poolId, durability, _instance.GetRequiredDatabaseDurability(durability), reservationName, schema, databasesItsProcessKeepsConnectionsTo, deadline));
 
    ///<summary>Has the pool <paramref name="poolId"/> join the database the pool <paramref name="sharingPoolId"/> holds for <paramref name="reservationName"/>.</summary>
-   internal Task<DatabaseReserved> JoinAsync(Guid poolId, Guid sharingPoolId, string reservationName) => AskAsync(new JoinRequest(poolId, sharingPoolId, reservationName, DeadlineOfARequest()));
+   internal Task<DatabaseReserved> JoinAsync(Guid poolId, Guid sharingPoolId, string reservationName, DateTime deadline) => AskAsync(new JoinRequest(poolId, sharingPoolId, reservationName, deadline));
 
-   internal Task<PoolReturned> ReturnAsync(Guid poolId) => AskAsync(new ReturnRequest(poolId, DeadlineOfARequest()));
-
-   DateTime DeadlineOfARequest() => DateTime.UtcNow + _patienceOfARequest;
+   internal Task<PoolReturned> ReturnAsync(Guid poolId, DateTime deadline) => AskAsync(new ReturnRequest(poolId, deadline));
 
    Task<TAnswer> AskAsync<TAnswer>(Request<TAnswer> request) where TAnswer : AnswerOfTheDbPoolService
    {
@@ -145,11 +154,11 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
 
    ///<summary>A snapshot of the instance, taken between two pieces of its work: see <see cref="TakingASnapshot"/>. Fails once the service is<br/>
    /// stopping.</summary>
-   internal Task<SqlInstanceSnapshot> SnapshotAsync()
+   internal async Task<SqlInstanceSnapshot> SnapshotAsync()
    {
       var taking = new TakingASnapshot();
-      if(!_work.Writer.TryWrite(taking)) taking.Abandon("The DbPool service is stopping.");
-      return taking.Snapshot;
+      if(!_work.Writer.TryWrite(taking)) await taking.AbandonAsync("The DbPool service is stopping.").caf();
+      return await taking.Snapshot.caf();
    }
 
    SqlInstanceSnapshot Snapshot() => new()
@@ -158,7 +167,7 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
       Server = _instance.Description,
       Address = _instance.Address,
       ServerCommitDurability = ServerCommitDurability,
-      WhyNotOwned = _ownership is null ? _whyNotOwned : null,
+      WhyNotOwned = _ownership is null ? WhyNotOwned() : null,
       Databases = _ownership?.SnapshotOfTheDatabases() ?? [],
       Pools = _ownership?.SnapshotOfThePools() ?? [],
       RequestsWaiting = _waiting.Count,
@@ -169,39 +178,37 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
    {
       try
       {
-         while(await _work.Reader.WaitToReadAsync(_stopping.Token).caf())
+         while(await _work.Reader.WaitToReadAsync(_stopped).caf())
             while(_work.Reader.TryRead(out var work))
-               await DoGuardedAsync(work).caf();
+               DoGuarded(work);
       }
       catch(OperationCanceledException) when(_stopping.IsCancellationRequested) //How the loop is told that the service stops.
-      {
-      }
-      catch(DbException) when(_stopping.IsCancellationRequested) //How SqlClient tells it, when the stop cancels a statement of the work under way: "Operation cancelled by user."
       {
       }
       finally
       {
          _waiting.ForEach(request => request.Refuse("The DbPool service stopped."));
-         while(_work.Reader.TryRead(out var unread)) unread.Abandon("The DbPool service stopped.");
+         while(_work.Reader.TryRead(out var unread)) await unread.AbandonAsync("The DbPool service stopped.").caf();
          _started.TrySetCanceled();
       }
    }
 
-   async Task DoGuardedAsync(Work work)
+   void DoGuarded(Work work)
    {
       try
       {
-         await DoAsync(work).caf();
+         Do(work);
       }
-#pragma warning disable CA1031 // The guard around one piece of the work, which the rest must outlive: the failure is logged, and since it may have come from the ownership connection, the ownership is given up and taken anew.
-      catch(Exception failure) when(!_stopping.IsCancellationRequested)
+#pragma warning disable CA1031 // The guard around one piece of the work, which the rest must outlive: the failure, a bug, is logged, and since it may have left wrong what the service keeps of the pools and databases, the ownership is given up and taken anew.
+      catch(Exception failure)
 #pragma warning restore CA1031
       {
-         await LoseTheOwnershipAsync(failure).caf();
+         GiveUpTheOwnership(failure);
       }
    }
 
-   async Task DoAsync(Work work)
+   ///<summary>Does <paramref name="work"/>, without waiting for anything: what takes asking the server, it starts beside the work of the instance.</summary>
+   void Do(Work work)
    {
       switch(work)
       {
@@ -209,10 +216,31 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
             _waiting.Add(request);
             break;
          case Tick:
-            await TickAsync().caf();
+            DoWhatIsDoneEachSecond();
             break;
          case TakingASnapshot taking:
             taking.Take(this);
+            break;
+         case LookingForAPool looking:
+            looking.Found(Knows(looking.PoolId));
+            break;
+         case LockTaken taken:
+            TakeIn(taken);
+            break;
+         case LockHeldByAnotherService held:
+            TakeIn(held);
+            break;
+         case AttemptToTakeTheLockFailed failed:
+            TakeIn(failed);
+            break;
+         case LockChecked check:
+            TakeIn(check);
+            break;
+         case LockReleased released:
+            TakeIn(released);
+            break;
+         case CommitDurabilityRead read:
+            TakeIn(read);
             break;
          case DatabasePrepared prepared:
             TakeIn(prepared);
@@ -220,8 +248,8 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
          case DatabaseReset reset:
             TakeIn(reset);
             break;
-         case ReturnedDatabasesChecked check:
-            TakeIn(check);
+         case ReturnedDatabasesChecked returned:
+            TakeIn(returned);
             break;
          case DatabaseEmptied emptied:
             TakeIn(emptied);
@@ -242,20 +270,27 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
       StartEmptyings();
    }
 
-   async Task TickAsync()
+   void DoWhatIsDoneEachSecond()
    {
-      if(_ownership == null) await TryToTakeTheLockAsync().caf();
       if(_ownership is {} ownership)
       {
-         await ownership.AssertTheLockIsHeldAsync(_stopping.Token).caf();
-         await ReadTheCommitDurabilityAsync().caf();
-         var now = DateTime.UtcNow;
+         StartCheckingTheLock(ownership);
+         StartReadingTheCommitDurability(ownership);
          RetireTheDatabasesWhoseReservationsEnded(ownership);
          StartDrops(ownership);
-         _lendingTally.TellEachMinute(_instance.Description, now, ownership.Pools);
+         _lendingTally.TellEachMinute(_instance.Description, DateTime.UtcNow, ownership.Pools);
+      } else
+      {
+         StartTakingTheLockIfDue();
+         StartWithoutTheInstanceIfItsServerDoesNotAnswer();
       }
 
       _firstReturns.ForgetThoseDoneWith();
+      RefuseTheRequestsThatHaveWaitedTooLong();
+   }
+
+   void RefuseTheRequestsThatHaveWaitedTooLong()
+   {
       foreach(var expired in _waiting.Where(it => it.Deadline < DateTime.UtcNow).ToList())
       {
          _waiting.Remove(expired);
@@ -267,81 +302,10 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
 
    string WhyNotServed(Request request)
    {
-      if(_ownership is not {} ownership) return $"The DbPool service doesn't own {_instance.Description} under the pool name '{_poolName}': {_whyNotOwned}.";
+      if(_ownership is not {} ownership) return $"The DbPool service doesn't own {_instance.Description} under the pool name '{_poolName}': {WhyNotOwned()}.";
       if(request is ReturnRequest { WaitsForTheCheck: true }) return $"The DbPool service took the pool's databases back, but its check of their tables hadn't ended within {_patienceOfARequest.TotalSeconds} seconds.";
       if(request is not ReserveRequest) return $"The DbPool service didn't get to it within {_patienceOfARequest.TotalSeconds} seconds.";
       return $"No database of {_instance.Description} was ready within {_patienceOfARequest.TotalSeconds} seconds. {ownership.DescribeDatabaseAvailability(_maximumNumberOfDatabases)} A pool that waits for a database keeps the ones it holds. When more tests hold databases at once than there are databases, run fewer at once.";
-   }
-
-   async Task TryToTakeTheLockAsync()
-   {
-      if(DateTime.UtcNow < _nextAttemptToTakeTheLock) return;
-      _nextAttemptToTakeTheLock = DateTime.UtcNow + BetweenAttemptsToTakeTheLock;
-      var ownershipConnection = _instance.NewOwnershipConnection(LockName);
-      Ownership? ownership = null;
-      try
-      {
-         await ownershipConnection.OpenReportingCancellationAsSuchAsync(_stopping.Token).caf();
-         if(!await _instance.TryTakeTheLockAsync(ownershipConnection, LockName, _stopping.Token).caf())
-         {
-            var sessionHoldingTheLock = await _instance.DescriptionOfTheSessionHoldingTheLockAsync(ownershipConnection, LockName, _stopping.Token).caf();
-            NotOwned($"another DbPool service holds the lock '{LockName}' on it: {sessionHoldingTheLock}");
-            if(DateTime.UtcNow - _createdAt >= PatienceWithAnotherOwnerAtTheStart)
-               _started.TrySetException(new AnotherServiceOwnsTheInstanceException(_instance.Description, LockName, sessionHoldingTheLock, PatienceWithAnotherOwnerAtTheStart));
-            return;
-         }
-
-         var namesOfTheDatabases = await _instance.NamesOfDatabasesStartingWithAsync($"{_poolName}_", _stopping.Token).caf();
-         await ReadTheCommitDurabilityAsync().caf();
-         _lastEpoch++;
-#pragma warning disable CA2000 // Kept as _ownership, which the work disposes when it loses the ownership and when the service stops.
-         ownership = Ownership.TakenOver(ownershipConnection, _lastEpoch, _poolName, namesOfTheDatabases);
-#pragma warning restore CA2000
-         _ownership = ownership;
-         _preparationsUnderWay.Clear();
-         _dropsUnderWay.Clear();
-         ServiceLog.Info($"The DbPool service owns {_instance.Description} under the pool name '{_poolName}'. It resets the {ownership.Databases.Count()} databases of the pool it found there, of the {_maximumNumberOfDatabases} it may have, and lends each again once empty.");
-         _started.TrySetResult();
-      }
-#pragma warning disable CA1031 // The guard around one attempt to take the lock: whatever it failed with is why the service doesn't own the instance, which a refusal tells, and it tries again.
-      catch(Exception failure) when(!_stopping.IsCancellationRequested)
-#pragma warning restore CA1031
-      {
-         NotOwned($"{failure.GetType().Name}: {failure.Message}");
-         _started.TrySetResult(); //The instance is unreachable for now, as when its server hasn't started: the service starts, and goes on trying.
-      }
-      finally
-      {
-         //Another service holds the lock, or the attempt failed, or the service's stop cut it short, perhaps with the lock taken.
-         if(ownership == null) await ownershipConnection.DisposeAsync().caf();
-      }
-   }
-
-   ///<summary>Reads how the instance's commits wait for the disk now, for the service to route the pools' requests by, and logs it when it<br/>
-   /// changed: so that a server set up otherwise while the service runs, as MySQL's settings can be, lends no pool the durability it had.</summary>
-   async Task ReadTheCommitDurabilityAsync()
-   {
-      var read = await _instance.CommitDurabilityAsync(_stopping.Token).caf();
-      var before = _commitDurability.Locked(it => it.Replaced(read));
-      if(before?.ToString() != read.ToString()) ServiceLog.Info($"{_instance.Description} {read}.");
-   }
-
-   ///<summary>Logs why the service doesn't own the instance, when the reason changes: it tries again every few seconds.</summary>
-   void NotOwned(string why)
-   {
-      if(why != _whyNotOwned) ServiceLog.Warning($"The DbPool service doesn't own {_instance.Description} under the pool name '{_poolName}': {why}. It tries again every {BetweenAttemptsToTakeTheLock.TotalSeconds} seconds.");
-      _whyNotOwned = why;
-   }
-
-   async Task LoseTheOwnershipAsync(Exception failure)
-   {
-      ServiceLog.Error(failure, $"The DbPool service gives up its ownership of {_instance.Description}, and takes it again, resetting the databases it lent.");
-      NotOwned($"it gave the lock up after {failure.GetType().Name}: {failure.Message}");
-      if(_ownership is {} ownership)
-      {
-         _ownership = null;
-         await ownership.DisposeAsync().caf();
-      }
    }
 
    void ServeTheWaiting()
@@ -424,7 +388,7 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
    void EndInAWhile(LimitedWait wait, TimeSpan patience) =>
       InTheBackground(async () =>
       {
-         await Task.Delay(patience, _stopping.Token).caf();
+         await Task.Delay(patience, _stopped).caf();
          return new WaitEnded(wait);
       }, _ => new WaitEnded(wait));
 
@@ -481,19 +445,19 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
          var setUp = database.SetUp;
          if(makingItEmpty != null)
          {
-            await makingItEmpty(database.Name, _stopping.Token).caf();
+            await makingItEmpty(database.Name, _stopped).caf();
             setUp = DatabaseSetUp.Empty(_instance.DurabilityOfAnEmptyDatabase);
          }
 
          if(!setUp.Schema.IsTheSameAs(preparation.Schema))
          {
-            await _instance.SetUpAsync(database.Name, preparation.Schema.Statements, _stopping.Token).caf();
-            setUp = new DatabaseSetUp(preparation.Schema, setUp.Durability, await _instance.CatalogOfAsync(database.Name, _stopping.Token).caf());
+            await _instance.SetUpAsync(database.Name, preparation.Schema.Statements, _stopped).caf();
+            setUp = new DatabaseSetUp(preparation.Schema, setUp.Durability, await _instance.CatalogOfAsync(database.Name, _stopped).caf());
          }
 
          if(setUp.Durability != preparation.Durability)
          {
-            await _instance.SetTheCommitDurabilityAsync(database.Name, preparation.Durability, _stopping.Token).caf();
+            await _instance.SetTheCommitDurabilityAsync(database.Name, preparation.Durability, _stopped).caf();
             setUp = setUp.CommittingWith(preparation.Durability);
          }
 
@@ -513,7 +477,7 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
          var databases = await Task.WhenAll(returnedAsReserved.Select(async database =>
          {
             if(database.MayHaveSessionsHoldingLocks) await EndTheSessionsStillHoldingLocksInAsync(database.Name, returnedBy: database.ReservationName).caf();
-            var catalog = await _instance.CatalogOfAsync(database.Name, _stopping.Token).caf();
+            var catalog = await _instance.CatalogOfAsync(database.Name, _stopped).caf();
             return new TablesOfAReturnedDatabase(database, catalog.ChangesSince(database.SetUp.CatalogAfterwards ?? throw new InvalidOperationException($"{database} is checked for changes to its tables, but was set up with none.")));
          })).caf();
          return new ReturnedDatabasesChecked(forRequest, epoch, returnedAsReserved, databases);
@@ -532,7 +496,7 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
          var epoch = ownership.Epoch;
          InTheBackground(async () =>
          {
-            await _instance.EmptyAsync(beingEmptied.Name, beingEmptied.SetUp.Durability, _stopping.Token).caf();
+            await _instance.EmptyAsync(beingEmptied.Name, beingEmptied.SetUp.Durability, _stopped).caf();
             return new DatabaseEmptied(beingEmptied.Id, epoch);
          }, failure => new DatabaseEmptied(beingEmptied.Id, epoch, failure));
       }
@@ -549,7 +513,7 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
          InTheBackground(async () =>
          {
             if(beingReset.MayHaveSessionsHoldingLocks) await EndTheSessionsStillHoldingLocksInAsync(beingReset.Name, beingReset.ReturnedBy).caf();
-            await _instance.ResetDatabaseAsync(beingReset.Name, _stopping.Token).caf();
+            await _instance.ResetDatabaseAsync(beingReset.Name, _stopped).caf();
             return new DatabaseReset(beingReset.Id, epoch);
          }, failure => new DatabaseReset(beingReset.Id, epoch, failure));
       }
@@ -568,7 +532,7 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
       IReadOnlyList<string> ended;
       try
       {
-         ended = await _instance.EndTheSessionsHoldingLocksInAsync(databaseName, _stopping.Token).caf();
+         ended = await _instance.EndTheSessionsHoldingLocksInAsync(databaseName, _stopped).caf();
       }
       catch(DbException failed) when(!_stopping.IsCancellationRequested) //The guard around a step its database's check or reset goes on without: the failure is logged.
       {
@@ -587,7 +551,7 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
       {
          _dropsUnderWay.Add(retired.Id);
          var epoch = ownership.Epoch;
-         InTheBackground(async () => new DatabaseDropped(retired.Id, epoch, dropped: await _instance.TryDropUnusedDatabaseAsync(retired.Name, _stopping.Token).caf()),
+         InTheBackground(async () => new DatabaseDropped(retired.Id, epoch, dropped: await _instance.TryDropUnusedDatabaseAsync(retired.Name, _stopped).caf()),
                          failure => new DatabaseDropped(retired.Id, epoch, dropped: false, failure));
       }
    }
@@ -695,14 +659,14 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
          {
             outcome = await work().caf();
          }
-#pragma warning disable CA1031 // The guard around one creation, reset, drop or wait: its failure is its outcome, which the work of the instance logs and acts on.
+#pragma warning disable CA1031 // The guard around one creation, reset, drop, wait or other work of its kind: its failure is its outcome, which the work of the instance logs and acts on.
          catch(Exception failure)
 #pragma warning restore CA1031
          {
             outcome = outcomeOfAFailure(failure);
          }
 
-         _work.Writer.TryWrite(outcome);
+         if(!_work.Writer.TryWrite(outcome)) await outcome.AbandonAsync("The DbPool service stopped.").caf();
       });
       _backgroundWork.RemoveAll(it => it.IsCompleted);
       _backgroundWork.Add(running);
@@ -713,28 +677,36 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
       using var timer = new PeriodicTimer(BetweenTicks);
       try
       {
-         while(await timer.WaitForNextTickAsync(_stopping.Token).caf()) _work.Writer.TryWrite(Tick.Instance);
+         while(await timer.WaitForNextTickAsync(_stopped).caf() && _work.Writer.TryWrite(Tick.Instance)) {}
       }
       catch(OperationCanceledException) when(_stopping.IsCancellationRequested) //How the loop is told that the service stops.
       {
       }
    }
 
-   ///<summary>Stops lending, refuses the requests still waiting, waits for the creations, resets and drops under way, which it cancels,<br/>
-   /// and ends the ownership connection, which releases the lock.</summary>
+   ///<summary>How long a service that stops waits for its connections to the server to end, and for what it asks the server beside its work, which<br/>
+   /// it cancels: longer than a server that answers takes for either.</summary>
+   ///<remarks>One that doesn't answer keeps the drivers waiting, whatever is cancelled: a connection being opened ends only as it times out, on<br/>
+   /// Npgsql and MySqlConnector, as does a statement, and on SqlClient a cancelled statement never ends. What goes on after this asks the<br/>
+   /// server nothing more, and takes no lock: it ends its connection once the driver lets it, or with the process.</remarks>
+   static readonly TimeSpan PatienceWithTheServerAtTheStop = TimeSpan.FromSeconds(10);
+
+   ///<summary>Stops lending, refuses the requests still waiting, ends the ownership connection, which releases the lock, and cancels all that it<br/>
+   /// asks the server beside its work. Waits at most <see cref="PatienceWithTheServerAtTheStop"/> for the server.</summary>
    public async ValueTask DisposeAsync()
    {
       if(_stopping.IsCancellationRequested) return;
       _work.Writer.TryComplete();
-      await _stopping.CancelAsync().caf();
+      var cancelling = _stopping.CancelAsync(); //Npgsql asks the server to cancel a statement before this completes.
       await _ticking.caf();
       await _doingTheWork.caf();
-      if(_ownership != null) await _ownership.DisposeAsync().caf(); //The work has ended, which alone reads and changes it.
-      await Task.WhenAll(_backgroundWork).caf(ConfigureAwaitOptions.SuppressThrowing);
+      var releasingTheLock = _ownership?.DisposeAsync().AsTask() ?? Task.CompletedTask; //The work has ended, which alone reads and changes the ownership.
+      await Task.WhenAll([cancelling, releasingTheLock, .._backgroundWork]).WaitAsync(PatienceWithTheServerAtTheStop).caf(ConfigureAwaitOptions.SuppressThrowing);
+      if(releasingTheLock.IsCompleted) await releasingTheLock.caf(); //Throws what ending the connection failed with, if it did.
       _stopping.Dispose();
    }
 
-   ///<summary>The <see cref="ServerCommitDurability"/> the work last read, which the requests of the pools are routed by on other threads.</summary>
+   ///<summary>The <see cref="ServerCommitDurability"/> the service last read, which the requests of the pools are routed by on other threads.</summary>
    sealed class ServerCommitDurabilityAsLastRead
    {
       internal ServerCommitDurability? Value { get; private set; }

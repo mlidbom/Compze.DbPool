@@ -82,28 +82,31 @@ public sealed class TheSqlInstance
       internal static MasterConnectionStringAndItsSource OfThisMachine(string connectionString) => new(connectionString, "this machine's, as the environment names none");
    }
 
-   ///<summary>A configuration of a service whose only instance is this one, with <paramref name="builtInSettings"/>, a web page at<br/>
+   ///<summary>A configuration of a service whose only instance is this one, but for <paramref name="andAnother"/>, if given, with <paramref name="builtInSettings"/>, a web page at<br/>
    /// <paramref name="webPagePort"/>, or none, and on SQL Server <paramref name="windowsAuthenticationOnThisMachine"/> and<br/>
    /// <paramref name="databaseFolder"/>: see <see cref="DbPoolServiceConfiguration.MicrosoftSqlWindowsAuthenticationOnThisMachine"/> and<br/>
-   /// <see cref="DbPoolServiceConfiguration.MicrosoftSqlDatabaseFolder"/>. On MySQL, <paramref name="andOnMySql"/> after it, if given.</summary>
-   internal DbPoolServiceConfiguration ConfigurationOwningOnlyThis(DbPoolServiceBuiltInSettings builtInSettings, int port, int maximumNumberOfDatabases, TimeSpan howLongAPoolWaits,
+   /// <see cref="DbPoolServiceConfiguration.MicrosoftSqlDatabaseFolder"/>. The other is of another engine, or on MySQL a second server, after this.</summary>
+   internal DbPoolServiceConfiguration ConfigurationOwningThis(DbPoolServiceBuiltInSettings builtInSettings, int port, int maximumNumberOfDatabases, TimeSpan howLongAPoolWaits,
                                                                    int? webPagePort = null, bool windowsAuthenticationOnThisMachine = false, string? databaseFolder = null,
-                                                                   TheSqlInstance? andOnMySql = null) => new()
+                                                                   TheSqlInstance? andAnother = null) => new()
    {
       ListenOn = IPAddress.Loopback,
       Port = port,
       PoolName = builtInSettings.PoolName,
       HowLongAReservationWaitsForADatabaseItsProcessKeeps = builtInSettings.HowLongAReservationWaitsForADatabaseItsProcessKeeps,
       HowLongTheServiceKeepsAnIdleSessionInADatabase = builtInSettings.HowLongTheServiceKeepsAnIdleSessionInADatabase,
-      PostgreSql = _layer == SqlLayer.PgSql ? MasterConnectionString : null,
-      MySql = _layer == SqlLayer.MySql ? [MasterConnectionString, ..andOnMySql is null ? [] : new[] { andOnMySql.MasterConnectionString }] : [],
-      MicrosoftSql = _layer == SqlLayer.MsSql ? MasterConnectionString : null,
+      PostgreSql = MasterConnectionStringsOn(SqlLayer.PgSql, andAnother).SingleOrDefault(),
+      MySql = MasterConnectionStringsOn(SqlLayer.MySql, andAnother),
+      MicrosoftSql = MasterConnectionStringsOn(SqlLayer.MsSql, andAnother).SingleOrDefault(),
       MicrosoftSqlWindowsAuthenticationOnThisMachine = _layer == SqlLayer.MsSql && windowsAuthenticationOnThisMachine,
       MicrosoftSqlDatabaseFolder = _layer == SqlLayer.MsSql ? databaseFolder : null,
       MaximumNumberOfDatabases = maximumNumberOfDatabases,
       HowLongAPoolWaits = howLongAPoolWaits,
       WebPagePort = webPagePort
    };
+
+   ///<summary>The master connection strings of this instance and <paramref name="another"/>, those of them that are of the engine of <paramref name="layer"/>.</summary>
+   IReadOnlyList<string> MasterConnectionStringsOn(SqlLayer layer, TheSqlInstance? another) => [..new[] { this, another }.OfType<TheSqlInstance>().Where(it => it._layer == layer).Select(it => it.MasterConnectionString)];
 
    ///<summary>The text of a configuration file of a service whose only instance is this one: listening on the loopback address, at<br/>
    /// <paramref name="port"/>, or at a port the operating system picks.</summary>
@@ -119,6 +122,45 @@ public sealed class TheSqlInstance
          _ => throw new UnreachableException($"{_layer} is not a {nameof(SqlLayer)}.")
       }] = MasterConnectionString
    });
+
+   ///<summary>Where the instance's server listens, as its master connection string names it: SQL Server's data source as <c>host</c> or<br/>
+   /// <c>host,port</c>, with <c>tcp:</c> or without. An instance that only a name or shared memory reaches listens nowhere.</summary>
+   internal DnsEndPoint WhereItListens
+   {
+      get
+      {
+         switch(_layer)
+         {
+            case SqlLayer.PgSql:
+               var pgSql = new NpgsqlConnectionStringBuilder(MasterConnectionString);
+               return new DnsEndPoint(pgSql.Host!, pgSql.Port);
+            case SqlLayer.MySql:
+               var mySql = new MySqlConnectionStringBuilder(MasterConnectionString);
+               return new DnsEndPoint(mySql.Server, (int)mySql.Port);
+            case SqlLayer.MsSql:
+               var dataSource = new SqlConnectionStringBuilder(MasterConnectionString).DataSource;
+               if(dataSource.Contains('\\', StringComparison.Ordinal) || dataSource.StartsWith("lpc:", StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException($"{dataSource} names no port that its SQL Server listens at.");
+               var hostAndPort = dataSource.Replace("tcp:", "", StringComparison.OrdinalIgnoreCase).Split(',');
+               return new DnsEndPoint(hostAndPort[0], hostAndPort.Length == 2 ? int.Parse(hostAndPort[1], CultureInfo.InvariantCulture) : 1433);
+            default:
+               throw new UnreachableException($"{_layer} is not a {nameof(SqlLayer)}.");
+         }
+      }
+   }
+
+   ///<summary>This instance as a service reaches it at <paramref name="address"/>, where a proxy forwards to it, on a connection that it waits<br/>
+   /// <paramref name="connectTimeout"/> to be let in on.</summary>
+   internal TheSqlInstance ReachedAt(IPEndPoint address, TimeSpan connectTimeout)
+   {
+      var seconds = (int)connectTimeout.TotalSeconds;
+      return new TheSqlInstance(_layer, new MasterConnectionStringAndItsSource(_layer switch
+      {
+         SqlLayer.PgSql => new NpgsqlConnectionStringBuilder(MasterConnectionString) { Host = address.Address.ToString(), Port = address.Port, Timeout = seconds }.ConnectionString,
+         SqlLayer.MySql => new MySqlConnectionStringBuilder(MasterConnectionString) { Server = address.Address.ToString(), Port = (uint)address.Port, ConnectionTimeout = (uint)seconds }.ConnectionString,
+         SqlLayer.MsSql => new SqlConnectionStringBuilder(MasterConnectionString) { DataSource = $"tcp:{address.Address},{address.Port}", ConnectTimeout = seconds }.ConnectionString,
+         _ => throw new UnreachableException($"{_layer} is not a {nameof(SqlLayer)}.")
+      }, $"through a proxy, {TheMasterConnectionStringAndItsSource.Source}"));
+   }
 
    ///<summary>The instance as the service serves it, through its master connection string.</summary>
    internal ServedSqlInstance Served() => _layer switch

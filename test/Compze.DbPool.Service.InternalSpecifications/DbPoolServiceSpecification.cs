@@ -32,12 +32,19 @@ public abstract class DbPoolServiceSpecification : UniversalTestBase
 
    protected TheSqlInstance Instance { get; } = TheSqlInstance.OfTheEngineTheSpecificationRunsOn();
 
+   ///<summary>The <see cref="Instance"/> as the specification's service reaches it: directly, unless the specification puts a proxy between.</summary>
+   protected virtual TheSqlInstance InstanceAsTheServiceReachesIt => Instance;
+
    ///<summary>On MySQL, whether the specification's service owns <see cref="TheSqlInstance.TheSecondMySqlServer"/> too, after the first: not<br/>
    /// unless the specification needs it, for a pool that asks for the commit durability the first lacks.</summary>
    protected virtual bool OwnsTheSecondMySqlServer => false;
 
    ///<summary>The second MySQL server, when the specification's service owns it: see <see cref="OwnsTheSecondMySqlServer"/>. Else null.</summary>
    protected TheSqlInstance? SecondMySqlServer => field ??= OwnsTheSecondMySqlServer && Instance.Layer == SqlLayer.MySql ? TheSqlInstance.TheSecondMySqlServer() : null;
+
+   ///<summary>An instance the specification's service owns besides, as it reaches it: the <see cref="SecondMySqlServer"/>, if any, directly, unless<br/>
+   /// the specification puts a proxy between, or names an instance of another engine.</summary>
+   protected virtual TheSqlInstance? AnotherInstanceAsTheServiceReachesIt => SecondMySqlServer;
 
    ///<summary>A pool name of the specification's own, short enough that PostgreSQL keeps the whole name of the service's ownership connection,<br/>
    /// which it cuts at 63 characters: the lock's name, the machine's and the process id.</summary>
@@ -88,11 +95,15 @@ public abstract class DbPoolServiceSpecification : UniversalTestBase
    ///<summary>Starts the specification's service, at the port it had before when it is restarted, and points the pools of this process at it.</summary>
    protected async Task StartTheServiceAsync()
    {
-      _service = await DbPoolService.StartAsync(Instance.ConfigurationOwningOnlyThis(BuiltInSettings, _port, MaximumNumberOfDatabases, HowLongAPoolWaits, WebPagePort,
-                                                                                    MicrosoftSqlWindowsAuthenticationOnThisMachine, MicrosoftSqlDatabaseFolder, SecondMySqlServer));
+      _service = await DbPoolService.StartAsync(ConfigurationOfTheService());
       _port = _service.Address.Port;
       PointThePoolsAt(_service.Address);
    }
+
+   ///<summary>The configuration the specification's service starts with, at the port it had before, if any.</summary>
+   private protected DbPoolServiceConfiguration ConfigurationOfTheService() =>
+      InstanceAsTheServiceReachesIt.ConfigurationOwningThis(BuiltInSettings, _port, MaximumNumberOfDatabases, HowLongAPoolWaits, WebPagePort,
+                                                                MicrosoftSqlWindowsAuthenticationOnThisMachine, MicrosoftSqlDatabaseFolder, AnotherInstanceAsTheServiceReachesIt);
 
    protected async Task RestartTheServiceAsync()
    {
@@ -117,7 +128,7 @@ public abstract class DbPoolServiceSpecification : UniversalTestBase
 
    ///<summary>The specification's <see cref="Instance"/> as its service has it now.</summary>
    private protected async Task<SqlInstanceSnapshot> SnapshotOfTheInstanceAsync() =>
-      (await TheService.SnapshotAsync()).Instances.Single(it => it.Server == Instance.Served().Description);
+      (await TheService.SnapshotAsync()).Instances.Single(it => it.Server == InstanceAsTheServiceReachesIt.Served().Description);
 
    ///<summary>Returns the first snapshot of the <see cref="Instance"/> that satisfies <paramref name="condition"/>, which something under way in<br/>
    /// the service brings about: throws when none has within a minute.</summary>
@@ -144,7 +155,7 @@ public abstract class DbPoolServiceSpecification : UniversalTestBase
 
    ///<summary>Starts another service with the same pool name on the same instance.</summary>
    protected async Task StartAnotherServiceOfThePoolAsync() =>
-      _otherServices.Add(await DbPoolService.StartAsync(Instance.ConfigurationOwningOnlyThis(BuiltInSettings, port: 0, MaximumNumberOfDatabases, HowLongAPoolWaits)));
+      _otherServices.Add(await DbPoolService.StartAsync(Instance.ConfigurationOwningThis(BuiltInSettings, port: 0, MaximumNumberOfDatabases, HowLongAPoolWaits)));
 
    ///<summary>Points the pools of this process at the service at <paramref name="serviceAddress"/>.</summary>
    protected static void PointThePoolsAt(IPEndPoint serviceAddress) => TheProjectsDbPoolServiceSetting.PointThePoolsAt(serviceAddress.ToString());

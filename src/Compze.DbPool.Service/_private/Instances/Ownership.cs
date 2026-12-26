@@ -12,6 +12,10 @@ namespace Compze.DbPool.Service._private.Instances;
 sealed class Ownership : IAsyncDisposable
 {
    readonly DbConnection _ownershipConnection;
+
+   ///<summary>The last check that the lock is held, under way or ended: the ownership connection runs one statement at a time, and ends only once<br/>
+   /// none runs.</summary>
+   Task _checkOfTheLock = Task.CompletedTask;
    readonly string _poolName;
    readonly Dictionary<Guid, Pool> _pools = [];
    readonly Dictionary<long, PoolDatabase> _databases = [];
@@ -37,8 +41,8 @@ sealed class Ownership : IAsyncDisposable
       return ownership;
    }
 
-   ///<summary>Which ownership of the instance by this service this is: it grows each time the service takes the lock, so that the outcome of<br/>
-   /// work begun under an ownership that has ended is told apart, and ignored.</summary>
+   ///<summary>Which ownership of the instance by this service this is: it grows with each attempt to take the lock, so that the outcome of work<br/>
+   /// begun under an ownership that has ended is told apart, and ignored.</summary>
    internal int Epoch { get; }
 
    internal IEnumerable<PoolDatabase> Databases => _databases.Values;
@@ -194,14 +198,32 @@ sealed class Ownership : IAsyncDisposable
 
    internal void Forget(Pool pool) => _pools.Remove(pool.Id);
 
-   ///<summary>Throws if the ownership connection, and with it the lock, has ended.</summary>
-   internal async Task AssertTheLockIsHeldAsync(CancellationToken cancellationToken)
+   ///<summary>Whether <see cref="AssertTheLockIsHeldAsync"/> is under way.</summary>
+   internal bool LockIsBeingChecked => !_checkOfTheLock.IsCompleted;
+
+   ///<summary>Asks the server over the ownership connection: throws if that has ended, and with it the lock. One at a time.</summary>
+   internal Task AssertTheLockIsHeldAsync()
    {
-      using var command = _ownershipConnection.CreateCommand();
-      command.CommandText = "SELECT 1";
-      await command.ExecuteScalarAsync(cancellationToken).caf();
+      if(LockIsBeingChecked) throw new InvalidOperationException("The server is being asked already whether the service holds the lock.");
+      return _checkOfTheLock = Task.Run(AskTheServerAsync);
+
+      async Task AskTheServerAsync()
+      {
+         using var command = _ownershipConnection.CreateCommand();
+         command.CommandText = "SELECT 1";
+         await command.ExecuteScalarAsync().caf();
+      }
    }
 
-   ///<summary>Ends the ownership connection, and with it the lock.</summary>
-   public async ValueTask DisposeAsync() => await _ownershipConnection.DisposeAsync().caf();
+   ///<summary>Ends the ownership connection, and with it the lock, once the check of the lock under way has ended: at once, but while the server<br/>
+   /// doesn't answer, when the check first times out.</summary>
+   ///<remarks>The check isn't cancelled, as that would keep a connection to a server that doesn't answer open for longer: SqlClient then never ends<br/>
+   /// a cancelled statement, and MySqlConnector and Npgsql only as the connection that they cancel it over times out. Nor is the connection<br/>
+   /// ended under the check, which MySqlConnector fails at, and leaves it open (measured 2026-12-26 with Microsoft.Data.SqlClient 6.1.3,<br/>
+   /// MySqlConnector 2.6.1 and Npgsql 9.0.4).</remarks>
+   public async ValueTask DisposeAsync()
+   {
+      await _checkOfTheLock.caf(ConfigureAwaitOptions.SuppressThrowing);
+      await _ownershipConnection.DisposeAsync().caf();
+   }
 }

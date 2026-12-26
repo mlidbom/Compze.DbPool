@@ -2,6 +2,7 @@ using Compze.DbPool.Service._private.Engines;
 using Compze.DbPool.Service._private.Listening;
 using Compze.DbPool.Service._private.Snapshots;
 using Compze.DbPool.ServiceClient._internal.Protocol;
+using Compze.Threading.Tasks;
 
 namespace Compze.DbPool.Service._private.Instances;
 
@@ -10,9 +11,9 @@ sealed partial class OwnedSqlInstance
    ///<summary>A piece of the work of an <see cref="OwnedSqlInstance"/>, which it does one at a time.</summary>
    abstract class Work
    {
-      ///<summary>Tells whatever waits for this piece of work, saying <paramref name="why"/>, that it won't be done: the service stopped before<br/>
-      /// it got to it. Nothing waits for most pieces.</summary>
-      internal virtual void Abandon(string why) {}
+      ///<summary>Tells whatever waits for this piece of work, saying <paramref name="why"/>, that it won't be done, and ends what it would have<br/>
+      /// handed on: the service stopped before it got to it. For most pieces there is neither.</summary>
+      internal virtual Task AbandonAsync(string why) => Task.CompletedTask;
    }
 
    ///<summary>Takes a <see cref="SqlInstanceSnapshot"/> between two pieces of the instance's work, which alone reads and changes what it shows:<br/>
@@ -25,14 +26,121 @@ sealed partial class OwnedSqlInstance
 
       internal void Take(OwnedSqlInstance instance) => _snapshot.TrySetResult(instance.Snapshot());
 
-      internal override void Abandon(string why) => _snapshot.TrySetException(new InvalidOperationException(why));
+      internal override Task AbandonAsync(string why)
+      {
+         _snapshot.TrySetException(new InvalidOperationException(why));
+         return Task.CompletedTask;
+      }
    }
 
-   ///<summary>Each second: take the lock if the service doesn't hold it, retire the databases whose reservations ended, drop the retired<br/>
-   /// ones nobody is connected to, and refuse the requests that have waited too long.</summary>
+   ///<summary>Tells, between two pieces of the instance's work, whether it knows the pool <see cref="PoolId"/>: see <see cref="KnowsAsync"/>.</summary>
+   sealed class LookingForAPool : Work
+   {
+      readonly TaskCompletionSource<bool> _isKnown = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+      internal LookingForAPool(Guid poolId) => PoolId = poolId;
+
+      internal Guid PoolId { get; }
+
+      internal Task<bool> IsKnown => _isKnown.Task;
+
+      internal void Found(bool isKnown) => _isKnown.TrySetResult(isKnown);
+
+      internal override Task AbandonAsync(string why)
+      {
+         Found(false);
+         return Task.CompletedTask;
+      }
+   }
+
+   ///<summary>Each second: take the lock if the service doesn't hold it, else check that it does, retire the databases whose reservations ended,<br/>
+   /// and drop the retired ones nobody is connected to; and refuse the requests that have waited too long.</summary>
    sealed class Tick : Work
    {
       internal static readonly Tick Instance = new();
+   }
+
+   ///<summary>The outcome of an attempt to take the instance's lock that took it, on the connection that <see cref="Ownership"/> keeps. When the<br/>
+   /// service stopped before its work took it in, that connection ends, and with it the lock.</summary>
+   sealed class LockTaken : Work
+   {
+      internal LockTaken(Ownership ownership, ServerCommitDurability commitDurability)
+      {
+         Ownership = ownership;
+         CommitDurability = commitDurability;
+      }
+
+      internal Ownership Ownership { get; }
+
+      ///<summary>How the instance's commits wait for the disk, read once the lock was taken.</summary>
+      internal ServerCommitDurability CommitDurability { get; }
+
+      internal override async Task AbandonAsync(string why) => await Ownership.DisposeAsync().caf();
+   }
+
+   ///<summary>The outcome of an attempt to take the instance's lock that found it held by <see cref="Session"/>, another service's.</summary>
+   sealed class LockHeldByAnotherService : Work
+   {
+      internal LockHeldByAnotherService(string session) => Session = session;
+
+      ///<summary>See <see cref="ServedSqlInstance.DescriptionOfTheSessionHoldingTheLockAsync"/>.</summary>
+      internal string Session { get; }
+   }
+
+   ///<summary>The outcome of an attempt to take the instance's lock that failed, as when its server refused the connection, or didn't answer.</summary>
+   sealed class AttemptToTakeTheLockFailed : Work
+   {
+      internal AttemptToTakeTheLockFailed(Exception failure) => Failure = failure;
+
+      internal Exception Failure { get; }
+   }
+
+   ///<summary>The outcome of asking the server whether the service still holds the lock, under the ownership <see cref="Epoch"/>.</summary>
+   sealed class LockChecked : Work
+   {
+      internal LockChecked(int epoch, Exception? failure = null)
+      {
+         Epoch = epoch;
+         Failure = failure;
+      }
+
+      internal int Epoch { get; }
+
+      ///<summary>What asking failed with, as the ownership connection had ended, and the lock with it; or null when the service holds it.</summary>
+      internal Exception? Failure { get; }
+   }
+
+   ///<summary>The connection that held the lock of an ownership given up has ended, and with it the lock.</summary>
+   sealed class LockReleased : Work
+   {
+      internal LockReleased(Exception? failure = null) => Failure = failure;
+
+      ///<summary>What ending it failed with, or null when it succeeded.</summary>
+      internal Exception? Failure { get; }
+   }
+
+   ///<summary>The outcome of reading how the instance's commits wait for the disk, under the ownership <see cref="Epoch"/>.</summary>
+   sealed class CommitDurabilityRead : Work
+   {
+      internal CommitDurabilityRead(int epoch, ServerCommitDurability commitDurability)
+      {
+         Epoch = epoch;
+         CommitDurability = commitDurability;
+      }
+
+      internal CommitDurabilityRead(int epoch, Exception failure)
+      {
+         Epoch = epoch;
+         Failure = failure;
+      }
+
+      internal int Epoch { get; }
+
+      ///<summary>What was read, or null when reading it failed.</summary>
+      internal ServerCommitDurability? CommitDurability { get; }
+
+      ///<summary>What reading it failed with, or null when it succeeded.</summary>
+      internal Exception? Failure { get; }
    }
 
    ///<summary>The outcome of <see cref="Preparation"/>: of creating a database, or emptying it, and setting it up with the preparation's<br/>
@@ -178,7 +286,11 @@ sealed partial class OwnedSqlInstance
 
       internal abstract void Refuse(string why);
 
-      internal override void Abandon(string why) => Refuse(why);
+      internal override Task AbandonAsync(string why)
+      {
+         Refuse(why);
+         return Task.CompletedTask;
+      }
 
       ///<summary>The request as the service's log names it, such as the return of the pool with a given id.</summary>
       public abstract override string ToString();
@@ -218,6 +330,7 @@ sealed partial class OwnedSqlInstance
 
       internal override bool TryServe(OwnedSqlInstance instance, Ownership ownership)
       {
+         if(!instance.Honors(_pool.Durability)) return Answered(PoolOpened.Refused(instance.WhyItDoesNotHonor(_pool.Durability)));
          if(ownership.PoolWithId(_pool.Id) is {} openAlready) openAlready.HoldOpenBy(_pool.HeldOpenBy);
          else ownership.Add(_pool);
          instance.TakeThePoolBackOnceItsConnectionEnds(_pool.Id, _pool.HeldOpenBy);
@@ -266,6 +379,7 @@ sealed partial class OwnedSqlInstance
       {
          if(ownership.PoolNotBeingReturnedWithId(_poolId) is not {} pool) return Answered(DatabaseReserved.Refused($"No pool with the id {_poolId} is open: it was returned, the connection that held it open ended, or this service never opened it."));
          if(pool.Durability != _poolsDurability) return Answered(DatabaseReserved.Refused($"The pool {_poolId} was opened committing {pool.Durability}, and its reservation '{_reservationName}' asks for {_poolsDurability}: a pool's requests name the durability it was opened with."));
+         if(!instance.Honors(_poolsDurability)) return Answered(DatabaseReserved.Refused(instance.WhyItDoesNotHonor(_poolsDurability)));
          if(ownership.DatabaseReservedFor(_poolId, _reservationName) is {} reserved) return Answered(instance.Lent(reserved, pool));
          if(ownership.ReadyDatabaseSetUpAsAskedFor(Schema, DatabaseDurability, DatabasesItsProcessKeepsConnectionsTo) is {} readyAndKept) return TryReserveReady(instance, readyAndKept, ownership);
          if(WaitsForADatabaseItsProcessKeeps(instance, ownership)) return false;

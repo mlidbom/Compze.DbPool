@@ -3,6 +3,7 @@ using Compze.DbPool.Service._private.Listening;
 using Compze.DbPool.Service._private.Snapshots;
 using Compze.DbPool.ServiceClient._internal;
 using Compze.DbPool.ServiceClient._internal.Protocol;
+using Compze.Threading;
 using Compze.Threading.Tasks;
 
 namespace Compze.DbPool.Service._private.Instances;
@@ -17,10 +18,25 @@ sealed class OwnedSqlInstances : IAsyncDisposable
    ///<summary>The instances in the order of <see cref="SqlEngine"/>, and of the configuration within an engine.</summary>
    readonly IReadOnlyList<OwnedSqlInstance> _instances;
 
-   internal OwnedSqlInstances(DbPoolServiceConfiguration configuration) =>
-      _instances = [..ServedSqlInstance.EachConfiguredIn(configuration).Select(it => new OwnedSqlInstance(it, configuration))];
+   ///<summary><see cref="DbPoolServiceConfiguration.HowLongAPoolWaits"/>.</summary>
+   readonly TimeSpan _patienceOfARequest;
 
-   ///<summary>Completes once the service owns each instance, or has found it unreachable for now: see <see cref="OwnedSqlInstance.Started"/>.</summary>
+   ///<summary>What a request waits on for the service to read how the commits of the instances wait for the disk.</summary>
+   readonly IAwaitableMonitor _commitDurabilities = IAwaitableMonitor.New();
+
+   readonly CancellationTokenSource _stopping = new();
+
+   ///<summary>The token of <see cref="_stopping"/>, which a request that comes as the service stops may ask for once that is disposed.</summary>
+   readonly CancellationToken _stopped;
+
+   internal OwnedSqlInstances(DbPoolServiceConfiguration configuration)
+   {
+      _patienceOfARequest = configuration.HowLongAPoolWaits;
+      _stopped = _stopping.Token;
+      _instances = [..ServedSqlInstance.EachConfiguredIn(configuration).Select(it => new OwnedSqlInstance(it, configuration, _commitDurabilities))];
+   }
+
+   ///<summary>Completes once the service owns each instance, or has given up waiting for it for now: see <see cref="OwnedSqlInstance.Started"/>.</summary>
    ///<exception cref="AnotherServiceOwnsTheInstanceException">Another service owns one of the instances.</exception>
    internal Task StartedAsync() => Task.WhenAll(_instances.Select(it => it.Started));
 
@@ -28,24 +44,52 @@ sealed class OwnedSqlInstances : IAsyncDisposable
    /// served it, or refused it: or the service's refusal, when none of its instances can.</summary>
    internal async Task<AnswerOfTheDbPoolService> AnswerAsync(RequestOfAPool request, ConnectionOfARequest connection)
    {
-      if(InstanceAnswering(request) is not {} instance) return RefusalOf(request, WhyNoInstanceAnswers(request));
+      var deadline = DateTime.UtcNow + _patienceOfARequest;
+      OwnedSqlInstance? answering;
+      try
+      {
+         answering = await InstanceAnsweringAsync(request, deadline).caf();
+      }
+      catch(OperationCanceledException) when(_stopped.IsCancellationRequested)
+      {
+         return RefusalOf(request, "The DbPool service is stopping.");
+      }
+
+      if(answering is not {} instance) return RefusalOf(request, WhyNoInstanceAnswers(request));
       return request switch
       {
-         OpenPool open           => await instance.OpenPoolAsync(open, connection).caf(),
+         OpenPool open           => await instance.OpenPoolAsync(open, connection, deadline).caf(),
          ReserveDatabase reserve => await instance.ReserveAsync(reserve.PoolId, reserve.Durability, reserve.ReservationName, Schema.Of(reserve.SchemaStatements),
-                                                                reserve.DatabasesItsProcessKeepsConnectionsTo.ToHashSet()).caf(),
-         ReturnPool @return      => await instance.ReturnAsync(@return.PoolId).caf(),
-         JoinReservation join    => await instance.JoinAsync(join.PoolId, join.SharingPoolId, join.ReservationName).caf(),
+                                                                reserve.DatabasesItsProcessKeepsConnectionsTo.ToHashSet(), deadline).caf(),
+         ReturnPool @return      => await instance.ReturnAsync(@return.PoolId, deadline).caf(),
+         JoinReservation join    => await instance.JoinAsync(join.PoolId, join.SharingPoolId, join.ReservationName, deadline).caf(),
          _                       => throw new ArgumentOutOfRangeException(nameof(request), request, "The DbPool service's protocol has four requests.")
       };
    }
 
-   ///<summary>The instance that answers <paramref name="request"/>: of the engine it names, the first whose commits can be as the pool asks.<br/>
-   /// For a pool that asks for <see cref="CommitDurability.Fastest"/>, the first that lends it <see cref="CommitDurability.Delayed"/>, else the<br/>
-   /// first configured. Null when there is none.</summary>
-   OwnedSqlInstance? InstanceAnswering(RequestOfAPool request) => request.Durability == CommitDurability.Fastest
-                                                                     ? InstancesOf(request.Engine).FirstOrDefault(it => it.LendsTheFastestDelayed) ?? InstancesOf(request.Engine).FirstOrDefault()
-                                                                     : InstancesOf(request.Engine).FirstOrDefault(it => it.Honors(request.Durability));
+   ///<summary>The instance that answers <paramref name="request"/>, of the engine it names: the one its pool is open on, and otherwise the first<br/>
+   /// whose commits can be as the pool asks. For a pool that asks for <see cref="CommitDurability.Fastest"/>, the first that lends it<br/>
+   /// <see cref="CommitDurability.Delayed"/>, else the first configured. Null when there is none.</summary>
+   ///<remarks>The service knows how an instance's commits wait only once it has owned it. While it hasn't owned each instance, a request that none<br/>
+   /// of the others can answer waits, until its <paramref name="deadline"/>: then the first that the service hasn't owned refuses it, and says<br/>
+   /// why it isn't. One that asks for <see cref="CommitDurability.Fastest"/> doesn't wait: any instance will do. The pool may then have opened<br/>
+   /// on another instance than one that asks a moment later would, so the requests of an open pool go to the instance it is open on.</remarks>
+   async Task<OwnedSqlInstance?> InstanceAnsweringAsync(RequestOfAPool request, DateTime deadline)
+   {
+      var ofTheEngine = InstancesOf(request.Engine).ToList();
+      foreach(var instance in ofTheEngine)
+         if(await instance.KnowsAsync(request.PoolId).caf())
+            return instance;
+
+      if(request.Durability == CommitDurability.Fastest) return ofTheEngine.FirstOrDefault(it => it.LendsTheFastestDelayed) ?? ofTheEngine.FirstOrDefault();
+
+      await _commitDurabilities.TryAwaitAsync(() => FirstHonoringIt() is not null || FirstNeverOwned() is null, _stopped, TimeLeft()).caf();
+      return FirstHonoringIt() ?? FirstNeverOwned();
+
+      OwnedSqlInstance? FirstHonoringIt() => ofTheEngine.Find(it => it.Honors(request.Durability));
+      OwnedSqlInstance? FirstNeverOwned() => ofTheEngine.Find(it => it.ServerCommitDurability is null);
+      WaitTimeout TimeLeft() => new(TimeSpan.FromTicks(Math.Max(0, (deadline - DateTime.UtcNow).Ticks)));
+   }
 
    IEnumerable<OwnedSqlInstance> InstancesOf(SqlEngine engine) => _instances.Where(it => it.Engine == engine);
 
@@ -76,5 +120,10 @@ sealed class OwnedSqlInstances : IAsyncDisposable
    /// two pieces of its work: see <see cref="OwnedSqlInstance.SnapshotAsync"/>.</summary>
    internal async Task<IReadOnlyList<SqlInstanceSnapshot>> SnapshotAsync() => await Task.WhenAll(_instances.Select(it => it.SnapshotAsync())).caf();
 
-   public async ValueTask DisposeAsync() => await Task.WhenAll(_instances.Select(it => it.DisposeAsync().AsTask())).caf();
+   public async ValueTask DisposeAsync()
+   {
+      await _stopping.CancelAsync().caf();
+      await Task.WhenAll(_instances.Select(it => it.DisposeAsync().AsTask())).caf();
+      _stopping.Dispose();
+   }
 }
