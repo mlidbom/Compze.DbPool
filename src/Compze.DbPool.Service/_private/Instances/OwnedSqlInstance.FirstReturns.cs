@@ -10,9 +10,10 @@ sealed partial class OwnedSqlInstance
    ///<remarks>An accepted return is soon forgotten: the return of a pool the service doesn't know is accepted too.</remarks>
    sealed class FirstReturns
    {
-      ///<summary>How long the service keeps a refused return, from when it came: one minute, twice as long as a client goes on making a<br/>
-      /// request again.</summary>
-      static readonly TimeSpan HowLongARefusedOneIsKept = TimeSpan.FromMinutes(1);
+      ///<summary>How long the service keeps a refused return, from when it came: two minutes, longer than any return made again takes to be<br/>
+      /// answered. A client makes a request again for at most 30 seconds, and the last may then wait for at most 35 seconds, as for the service<br/>
+      /// to own the instance: <see cref="DbPoolServiceConfiguration.HowLongAPoolWaits"/>.</summary>
+      static readonly TimeSpan HowLongARefusedOneIsKept = TimeSpan.FromMinutes(2);
 
       readonly Dictionary<Guid, ReturnRequest> _byPoolId = [];
 
