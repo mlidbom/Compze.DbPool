@@ -249,7 +249,7 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
          await ownership.AssertTheLockIsHeldAsync(_stopping.Token).caf();
          await ReadTheCommitDurabilityAsync().caf();
          var now = DateTime.UtcNow;
-         RetireTheDatabasesWhoseReservationsEnded(ownership, now);
+         RetireTheDatabasesWhoseReservationsEnded(ownership);
          StartDrops(ownership);
          _lendingTally.TellEachMinute(_instance.Description, now, ownership.Pools);
       }
@@ -352,9 +352,9 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
 
    ///<summary>Retires each database whose reservation ended: its name is never lent again, so the pool that held it, if it still runs, can't<br/>
    /// write into the next borrower's database.</summary>
-   void RetireTheDatabasesWhoseReservationsEnded(Ownership ownership, DateTime now)
+   void RetireTheDatabasesWhoseReservationsEnded(Ownership ownership)
    {
-      foreach(var ended in ownership.Databases.Where(it => it.ReservationHasEndedAt(now)).ToList())
+      foreach(var ended in ownership.DatabasesHeldPastTheirReservations())
       {
          ServiceLog.Warning($"The reservation of {ended} ended at {ended.ReservedUntil:O}, before its pool returned it: the database is retired.");
          _lendingTally.ReservationEnded();
@@ -382,7 +382,7 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
    static void LogTheEndOfTheConnectionHoldingOpen(Pool pool, Ownership ownership)
    {
       var held = ownership.DatabasesReservedFor(pool);
-      var joined = ownership.DatabasesJoinedBy(pool);
+      var joined = ownership.DatabasesOfOthersUsedBy(pool);
       if(held.Count == 0 && joined.Count == 0) return;
       var ofThoseHeld = held.Count == 0 ? "" : $" The service takes back the {held.Count} database(s) it held: {string.Join(", ", held)}.";
       var ofThoseJoined = joined.Count == 0 ? "" : $" It had joined {joined.Count} database(s) of other pools, which stay theirs: {string.Join(", ", joined)}.";
@@ -390,22 +390,22 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
    }
 
    ///<summary>Takes back each database reserved for <paramref name="pool"/>, and forgets the pool: returns those set up with tables, as they were<br/>
-   /// while reserved, whose tables are to be checked. One whose reservation ended is retired; one with no tables needs a reset.</summary>
+   /// while reserved, whose tables are to be checked. One held past the end of its reservation is retired; one with no tables needs a reset.</summary>
    ///<remarks>The service looks for sessions holding locks in a database it takes back when a pool that used it may have left one: when<br/>
-   /// <paramref name="itsSessionsMayHoldLocks"/>, when a pool that joined it is still open, and when one that did ended so before. So it<br/>
-   /// notes, too, in each database that <paramref name="pool"/> joined, which stays the other pool's, that a session of its may hold locks there.</remarks>
+   /// <paramref name="itsSessionsMayHoldLocks"/>, when a pool that joined a reservation of it is still open, and when one that did ended so<br/>
+   /// before. So it notes, too, in each database of another pool that the process of <paramref name="pool"/> used, that a session of its may<br/>
+   /// hold locks there.</remarks>
    IReadOnlyList<PoolDatabase> TakeBack(Pool pool, Ownership ownership, bool itsSessionsMayHoldLocks)
    {
       if(itsSessionsMayHoldLocks)
-         foreach(var joined in ownership.DatabasesJoinedBy(pool))
+         foreach(var joined in ownership.DatabasesOfOthersUsedBy(pool))
             ownership.Update(joined.LeftWithSessionsThatMayHoldLocks());
 
-      var now = DateTime.UtcNow;
       var setUpWithTables = new List<PoolDatabase>();
       foreach(var held in ownership.DatabasesReservedFor(pool))
       {
-         var reserved = itsSessionsMayHoldLocks || ownership.IsJoinedByAnOpenPool(held) ? held.LeftWithSessionsThatMayHoldLocks() : held;
-         var takenBack = reserved.ReservationHasEndedAt(now) ? reserved.Retired() : reserved.Returned();
+         var reserved = itsSessionsMayHoldLocks || ownership.MayBeUsedByAnOpenPoolThatJoined(held) ? held.LeftWithSessionsThatMayHoldLocks() : held;
+         var takenBack = pool.HeldPastItsReservation(reserved) ? reserved.Retired() : reserved.Returned();
          ownership.Update(takenBack);
          if(takenBack.State == PoolDatabaseState.Retired) _lendingTally.ReservationEnded();
          if(takenBack.State == PoolDatabaseState.NeedsReset) _lendingTally.ResetAsItHadNoTables();

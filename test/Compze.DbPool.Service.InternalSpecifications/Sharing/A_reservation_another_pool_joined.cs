@@ -167,6 +167,16 @@ public abstract class A_reservation_another_pool_joined : DbPoolServiceSpecifica
          Instance.DatabaseNamed(await ConnectionStringOfTheDatabaseLentAsync(next, "lent next")).Must().Be(Instance.DatabaseNamed(_database));
          (await WhyRefusedAsync(() => Task.Run(next.Dispose))).Must().BeNull();
       }
+
+      ///<summary>The process of the pool that joined may still use the database, though another pool holds it now.</summary>
+      [PCT] public async Task the_service_ends_a_session_that_holds_a_lock_in_the_database_as_the_next_pool_that_is_lent_it_returns_it()
+      {
+         var next = NewPool();
+         var lentNext = await ConnectionStringOfTheDatabaseLentAsync(next, "lent next");
+         await using var holdingALockAgain = await Instance.ConnectionHoldingALockItTookInAsync(lentNext);
+         await Task.Run(next.Dispose);
+         (await Instance.HasEndedWithinAsync(holdingALockAgain.Session, PatienceWithTheEndOfASession)).Must().BeTrue();
+      }
    }
 
    public class while_the_return_of_its_pool_waits_for_the_pool_that_joined_it : A_reservation_another_pool_joined

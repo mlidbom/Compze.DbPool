@@ -122,13 +122,20 @@ sealed class Ownership : IAsyncDisposable
    internal IReadOnlyList<PoolSnapshot> SnapshotOfThePools() => [..Pools.OrderBy(it => it.OpenedAt).Select(pool => pool.Snapshot(databasesHeld: DatabasesReservedFor(pool).Count))];
 
    ///<summary>The databases reserved for <paramref name="pool"/> that a pool still open joined: see <see cref="Pool.Join"/>.</summary>
-   internal IReadOnlyList<PoolDatabase> JoinedDatabasesReservedFor(Pool pool) => [..DatabasesReservedFor(pool).Where(IsJoinedByAnOpenPool)];
+   internal IReadOnlyList<PoolDatabase> JoinedDatabasesReservedFor(Pool pool) => [..DatabasesReservedFor(pool).Where(database => Pools.Any(it => it.HasJoined(database)))];
 
-   ///<summary>Whether a pool still open joined the reservation <paramref name="reserved"/> is held for.</summary>
-   internal bool IsJoinedByAnOpenPool(PoolDatabase reserved) => Pools.Any(it => it.HasJoined(reserved));
+   ///<summary>Whether the process of a pool still open may use <paramref name="reserved"/> as that pool joined a reservation of it: see<br/>
+   /// <see cref="Pool.MayUseAsItJoined"/>.</summary>
+   internal bool MayBeUsedByAnOpenPoolThatJoined(PoolDatabase reserved) => Pools.Any(it => it.MayUseAsItJoined(reserved));
 
-   ///<summary>The databases of other pools that <paramref name="pool"/> joined, and that are still reserved for the pools that shared them.</summary>
-   internal IReadOnlyList<PoolDatabase> DatabasesJoinedBy(Pool pool) => [..Databases.Where(it => it.State == PoolDatabaseState.Reserved && pool.HasJoined(it))];
+   ///<summary>The databases reserved for other pools that the process of <paramref name="pool"/> may use, as the pool joined a reservation of them:<br/>
+   /// see <see cref="Pool.MayUseAsItJoined"/>.</summary>
+   internal IReadOnlyList<PoolDatabase> DatabasesOfOthersUsedBy(Pool pool) => [..Databases.Where(it => it.State == PoolDatabaseState.Reserved && pool.MayUseAsItJoined(it))];
+
+   ///<summary>The reserved databases whose reservation ended with their pool not returned: a pool whose return has come, and waits, held its<br/>
+   /// databases only until then.</summary>
+   internal IReadOnlyList<PoolDatabase> DatabasesHeldPastTheirReservations() =>
+      [..Databases.Where(it => it.State == PoolDatabaseState.Reserved && ThePoolWithId(it.PoolId!.Value) is { IsBeingReturned: false } pool && pool.HeldPastItsReservation(it))];
 
    ///<summary>A ready database set up with <paramref name="schema"/>, itself set to commit with <paramref name="durability"/>, the one reserved<br/>
    /// last, whose files and the server's caches are most likely warm.</summary>

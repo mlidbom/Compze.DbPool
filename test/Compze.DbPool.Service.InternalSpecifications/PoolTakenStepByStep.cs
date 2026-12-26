@@ -12,15 +12,18 @@ sealed class PoolTakenStepByStep : IAsyncDisposable
    readonly DbPoolServiceClient _service = DbPoolServiceClient.Of(ConfiguredDbPoolService.OfThisProcess);
    readonly SqlEngine _engine;
    readonly bool _returnsNoSessionHoldingLocks;
+   readonly TimeSpan _reservationLength;
    readonly Guid _id = Guid.CreateVersion7();
    ConnectionToTheService? _holdingItOpen;
 
    ///<param name="engine">The engine of the instance it is a pool of.</param>
    ///<param name="returnsNoSessionHoldingLocks">Whether it tells the service that no session of its holds a lock in a database once it is<br/>
    /// returned, as this version's client does, and one of 0.21.0-alpha and earlier doesn't.</param>
-   internal PoolTakenStepByStep(SqlEngine engine, bool returnsNoSessionHoldingLocks)
+   ///<param name="reservationLength">How long its reservations last: two minutes when not given.</param>
+   internal PoolTakenStepByStep(SqlEngine engine, bool returnsNoSessionHoldingLocks, TimeSpan? reservationLength = null)
    {
       _engine = engine;
+      _reservationLength = reservationLength ?? TimeSpan.FromMinutes(2);
       _returnsNoSessionHoldingLocks = returnsNoSessionHoldingLocks;
    }
 
@@ -40,7 +43,7 @@ sealed class PoolTakenStepByStep : IAsyncDisposable
    }
 
    async Task OpenAsync() =>
-      _holdingItOpen ??= await _service.OpenPoolAsync(new OpenPool(_engine, _id, TimeSpan.FromMinutes(2), _returnsNoSessionHoldingLocks, ClientProcess.Current), CancellationToken.None);
+      _holdingItOpen ??= await _service.OpenPoolAsync(new OpenPool(_engine, _id, _reservationLength, _returnsNoSessionHoldingLocks, ClientProcess.Current), CancellationToken.None);
 
    ///<summary>Asks the service to return the pool: throws when the service refuses. Cancelling <paramref name="cancellationToken"/> ends the<br/>
    /// connection the return went over, so that its answer is lost.</summary>

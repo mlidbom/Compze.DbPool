@@ -54,11 +54,22 @@ sealed class Pool
    ///<summary>Whether it joined the reservation <paramref name="reserved"/> is held for.</summary>
    internal bool HasJoined(PoolDatabase reserved) => _joined.Contains((reserved.Id, reserved.PoolId));
 
+   ///<summary>Whether its process may use <paramref name="database"/>, another pool's, as it joined a reservation of it: the one it is held for<br/>
+   /// now, or an earlier one, which was returned while this pool stayed open.</summary>
+   internal bool MayUseAsItJoined(PoolDatabase database) => _joined.Any(it => it.DatabaseId == database.Id);
+
+   ///<summary>When its return came, in UTC, or null before it has.</summary>
+   DateTime? _returnCameAt;
+
    ///<summary>Whether its return has come, and waits for the pools that joined its databases to end: it reserves and joins nothing more, and<br/>
    /// nothing joins its databases.</summary>
-   internal bool IsBeingReturned { get; private set; }
+   internal bool IsBeingReturned => _returnCameAt != null;
 
-   internal void BeginItsReturn() => IsBeingReturned = true;
+   internal void BeginItsReturn() => _returnCameAt ??= DateTime.UtcNow;
+
+   ///<summary>Whether the reservation of <paramref name="reserved"/>, one of its databases, ended before the pool was done with it: by now, or by<br/>
+   /// when its return came, however long that waits.</summary>
+   internal bool HeldPastItsReservation(PoolDatabase reserved) => reserved.ReservationHasEndedAt(_returnCameAt ?? DateTime.UtcNow);
 
    ///<summary>The connection that holds it open: the one it was opened over last.</summary>
    internal ConnectionOfARequest HeldOpenBy { get; private set; }
