@@ -337,9 +337,9 @@ sealed partial class OwnedSqlInstance
       public override string ToString() => $"the joining of the reservation '{_reservationName}' of the pool {_sharingPoolId} by the pool {_poolId}";
    }
 
-   ///<summary>A pool's return of all its databases: each whose reservation hadn't ended as the return came is taken back, the others retired, and the pool<br/>
-   /// is forgotten, so that nothing reserves under its id again. Returning a pool the service doesn't know, as one returned before, changes<br/>
-   /// nothing.</summary>
+   ///<summary>A pool's return of all its databases: each whose reservation hadn't ended as the return came is taken back, the others are<br/>
+   /// retired, and the pool is forgotten, so that nothing reserves under its id again. Returning a pool the service doesn't know, as one<br/>
+   /// returned before, changes nothing.</summary>
    ///<remarks>A database set up with tables must come back with them, as they were set up: the answer waits for the check of each such database,<br/>
    /// and refuses the return, naming the changes, when a test changed them. That test broke the contract of the schema its pool declared, and<br/>
    /// a reset would leave its test project slower than it could be with no one knowing why. The service resets such a database to no tables.</remarks>
