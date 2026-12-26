@@ -33,8 +33,10 @@ sealed class DbPoolService : IAsyncDisposable
    }
 
    ///<summary>Starts the service as <paramref name="configuration"/> says: first its ownership of each SQL instance, then its listener, then its<br/>
-   /// web pages, if it has them. An instance it can't reach yet, as when its server hasn't started, it goes on trying to own in the background.</summary>
-   ///<exception cref="AnotherServiceOwnsTheInstanceException">Another service owns one of the instances: a SQL instance has one service.</exception>
+   /// web pages, if it has them. An instance it can't reach yet, as when its server hasn't started, or doesn't let it in within a few seconds, it<br/>
+   /// goes on trying to own in the background: see <see cref="OwnedSqlInstance.Started"/>.</summary>
+   ///<exception cref="AnotherServiceOwnsTheInstanceException">Another service was found to own one of the instances: a SQL instance has one<br/>
+   /// service. One found only once this service has started is logged.</exception>
    internal static async Task<DbPoolService> StartAsync(DbPoolServiceConfiguration configuration)
    {
 #pragma warning disable CA2000 // Disposed below when the start fails, and by the service it is handed to otherwise.

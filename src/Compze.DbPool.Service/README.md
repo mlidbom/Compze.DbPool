@@ -9,6 +9,10 @@ first's do (below).
   refuses to start, on whatever address it reaches the instance, and names the machine and process of the one that owns it.
   A service killed a moment ago holds its lock until its server notices, so a service that starts waits up to 10 seconds
   for the lock before it refuses.
+- **A server that is away keeps nobody waiting for the others:** a service that starts lends the databases of the servers it
+  owns, without one that refuses it or hasn't let it in within 5 seconds, and goes on trying to own that one. A pool that
+  asks for a database there waits for it as for any database, and is then refused with the reason, which `status` shows
+  too. A service that had to start without a server whose lock another service holds logs that, and goes on trying.
 - **Reservations in memory:** a restarted service knows nothing of the reservations made before. It empties each database
   of its pool that it finds and lends it again, even one a test still holds: restart it when no tests run.
 - **Ready databases:** a returned database is emptied in the background, so the next test is lent one already empty.
@@ -104,6 +108,22 @@ and one that can't take that lock in time fails, with error 1807. On a GitHub Wi
 slow system drive, one creation took 38 seconds, and one begun beside it failed so after 27 (2026-12-10). A creation waits in
 the service for the one before it instead.
 
+**For a SQL Server on the service's own Windows machine with TCP off, as SQL Server Developer and Express install it, use
+`lpc:localhost` and a longer `Connect Timeout`:** `"MicrosoftSql": "Data Source=lpc:localhost;Connect Timeout=60;…"`. The
+service lends the tests both with the rest of the connection string.
+
+- **Why:** otherwise connections fail while the machine's processors are full. Each connection over shared memory begins on a
+  pipe of which SQL Server keeps one free instance. With `localhost`, SqlClient waits for it for at most 5 seconds, whatever
+  the timeout, and then tries TCP, which is off. With `lpc:localhost` it keeps to shared memory and tries until the timeout.
+  With 200 threads logging in at once and 130 more filling the processors of one machine, 2 of 1,436 logins still failed
+  with the default timeout, 15 seconds, and none of 1,612 with 60 seconds: the longest took 22.4 (2026-12-26).
+- **What it costs:** while no SQL Server answers, as when it is stopped, each attempt to connect takes the whole timeout to
+  fail. A test that opens a connection then learns of it only after a minute. The service goes on lending the other
+  servers' databases meanwhile.
+- **When not to:** `lpc:` reaches only a SQL Server that runs on that Windows machine itself, with shared memory on. It
+  doesn't reach one in a container, in WSL or on another machine, and no pool that runs in one of those can connect with it.
+  Nor does it reach SQL Server LocalDB, which is connected to over a named pipe: leave its `(localdb)\…` as it is.
+
 **A PostgreSQL server on Windows wants `lc_messages = 'C'`:** otherwise each new connection's backend walks every Windows
 locale to resolve the locale's name, which took about a third of PostgreSQL's processor time in Compze's specifications. It
 changes only the language of the server's messages, and needs no restart:
@@ -132,7 +152,8 @@ for commits that don't wait.
 performance test that measures what production would see does; one that asks for neither gets `Fastest`, the default:
 `Delayed` wherever a pool may choose. The service reads how each server commits as it takes the server's lock, and each
 second after, and lends each pool from an instance that commits as it asks, or refuses it, naming the service and the server
-it lacks: never the other durability.
+it lacks: never the other durability. While it hasn't owned each of an engine's servers since it started, it doesn't know
+how all of them commit: a pool that none of the others can serve waits for them, as it would for a database.
 
 - **SQL Server:** the service sets each database it lends the pool, its `DELAYED_DURABILITY`, `DISABLED` or `FORCED`, as it
   sets it up, and sets it back as the database comes back. A database it creates or resets is `FORCED`, as `Fastest` asks,
@@ -250,13 +271,13 @@ A job whose tests need databases starts its own DbPool service with DbPool's Git
   with:
     dotnet-version: '11.0.x'
 
-- uses: mlidbom/Compze.DbPool/.github/actions/start-dbpool-service@v0.46.3-alpha
+- uses: mlidbom/Compze.DbPool/.github/actions/start-dbpool-service@v0.46.4-alpha
   id: dbpool-service
   with:
     servers: MsSql MySql PgSql
 ```
 
-- **The tag is the service's version:** the action at `v0.46.3-alpha` starts Compze.DbPool.Service 0.46.3-alpha, and needs no tool
+- **The tag is the service's version:** the action at `v0.46.4-alpha` starts Compze.DbPool.Service 0.46.4-alpha, and needs no tool
   manifest. Raise the tag when you upgrade DbPool's packages. 0.43.0-alpha is the first release with the action, and
   0.44.0-alpha the first that starts servers on Linux.
 - **The tests find the service without a setting:** it runs until the job ends, at port 7531 of the runner, where a pool looks when

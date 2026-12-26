@@ -15,10 +15,9 @@ Each entry's code carries a `hack:` comment naming it, so that one search finds 
   completion sees no cancelled token, and reports WSA_E_CANCELLED as a `SocketException` instead of an
   `OperationCanceledException`. Npgsql 9.0.4 lets it through as it is. Compze's CI caught it on 2026-12-09, and Compze
   works around it in its own connection opens.
-- **What it spares DbPool:** the DbPool service stops by cancelling its work, and its loop of work takes an
-  `OperationCanceledException` for the stop. The `SocketException` of a lookup cancelled by the stop, as the service
-  takes its lock on a PostgreSQL instance, ended the loop with a failure instead, which the service's stop then
-  threw.
+- **What it spares DbPool's users:** a caller that cancels an open would take the `SocketException` for a failure. The DbPool
+  service wouldn't: as it stops, it cancels what it asks its servers, and whatever that then ends with, its loop of work,
+  `OwnedSqlInstance.DoTheWorkUntilStoppedAsync`, no longer takes it in.
 - **The other drivers:** MySqlConnector 2.6.1 turns any failure to connect while its caller's token is cancelled into an
   `OperationCanceledException` itself, and SqlClient 6.1.3 doesn't look the name up this way: for them it never fires.
 - **Depends on:** .NET reporting the race as a `SocketException` with that code, raw, and the driver letting it through.
@@ -56,7 +55,7 @@ Each entry's code carries a `hack:` comment naming it, so that one search finds 
   in Npgsql on 2026-12-24: 1 of 13,971 opens, each cancelled within 60 microseconds of a fake server's receiving the
   handshake's first message. It hasn't been seen in DbPool, whose code let the `NpgsqlException` through.
 - **What it spares DbPool's users:** a caller that cancels an open would take the `NpgsqlException` for a failure. The DbPool service
-  wouldn't: as it stops, its loop of work, `OwnedSqlInstance.DoTheWorkUntilStoppedAsync`, takes any `DbException` for the stop.
+  wouldn't, as with `windows-cancelled-name-lookup-is-a-socket-exception` above.
 - **The other drivers:** as Compze.Infrastructure found the same day, MySqlConnector turns any failure to connect while its
   caller's token is cancelled into an `OperationCanceledException` itself, and SqlClient on Windows doesn't use .NET's
   sockets: for them it never fires. Nor does it for Npgsql after the handshake, whose reads ignore the token until the

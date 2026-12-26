@@ -28,6 +28,7 @@ public class A_service_one_of_whose_servers_doesnt_answer : DbPoolServiceSpecifi
 
    protected override async Task DisposeAsyncInternal()
    {
+      _serverOfTheOtherEngine.AnswersAgain();
       await base.DisposeAsyncInternal();
       await _serverOfTheOtherEngine.DisposeAsync();
    }

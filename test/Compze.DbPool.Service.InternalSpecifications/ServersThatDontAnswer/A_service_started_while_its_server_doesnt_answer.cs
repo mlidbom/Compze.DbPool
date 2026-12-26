@@ -26,6 +26,7 @@ public class A_service_started_while_its_server_doesnt_answer : DbPoolServiceSpe
 
    protected override async Task DisposeAsyncInternal()
    {
+      _server.AnswersAgain();
       await base.DisposeAsyncInternal();
       await _server.DisposeAsync();
    }

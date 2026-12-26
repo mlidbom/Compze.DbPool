@@ -8,6 +8,40 @@ Each package's history before it moved here, from Compze's repository, is in its
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.46.4-alpha] - 2026-12-26
+
+**This release matters if one of your DbPool service's database servers can be down, or too busy to answer,** as when a test run fills
+the processors. The service then stopped answering for the databases of that server, and could give up the databases it had already
+lent there.
+
+**The fixes are in the DbPool service, so upgrade that:** in CI, raise the tag of the action `start-dbpool-service` to
+`v0.46.4-alpha`. Nothing changed in the other packages but their version.
+
+- **Fixed: while a server didn't answer, the service refused nothing and showed nothing.** It tried to connect to the server, and did
+  nothing else for that server until the connection timed out. Your tests could give up after 45 seconds without learning why, and
+  `compze-dbpool-service status` and the web pages waited too. The service now refuses a pool once it has waited for
+  `HowLongAPoolWaits`, 30 seconds unless you set it, and says that it still waits for the server. `status` is answered at once. You can
+  now set a long `Connect Timeout` in a master connection string without making this worse.
+- **Fixed: a login that timed out could cost you every database the service had lent.** Each second, the service reads how the server's
+  commits wait for the disk, which may take a new login. When that failed, the service gave up its lock on the server, and reset every
+  database it had lent there, while your tests used them. It now logs the failure and goes on.
+- **Lending goes on while the service waits to hear whether it still holds its lock on the server.** Before, every request waited for
+  that answer, which it asks for each second. A server that hangs can keep it waiting for 30 seconds or more, and the service then
+  gives the lock up, as before.
+- **The service starts without a server that hasn't let it in within 5 seconds,** and goes on trying. Before, it waited for the
+  connection to time out, and lent no server's databases until then.
+- **A pool that asks for `CommitDurability.Full` or `CommitDurability.Delayed` waits for a server that the service hasn't owned yet.**
+  Before, it was refused at once, as the service didn't know yet how that server commits.
+- **Fixed, with two MySQL servers: a pool could be refused because "No pool with the id … is open".** It happened when the pool opened
+  before the service had connected to the server that it lends from by default, and reserved its next database after.
+- **The service stops within about 10 seconds although a server doesn't answer.** Before, it waited for its connections to time out.
+
+**SQL Server on the service's own Windows machine:** if your connections to it time out while the processors are full, see
+[the service's README](src/Compze.DbPool.Service/README.md) for the data source `lpc:localhost` with a longer `Connect Timeout`, and for
+when not to use it.
+
+Pools and services of 0.46.0-alpha to 0.46.4-alpha work together either way round.
+
 ## [0.46.3-alpha] - 2026-12-26
 
 **This release matters only if you want to be sure that a refused return always reaches your test.** Everyone else can skip it: the
