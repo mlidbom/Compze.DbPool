@@ -8,6 +8,21 @@ Each package's history before it moved here, from Compze's repository, is in its
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.46.3-alpha] - 2026-12-26
+
+**This release matters only if you want to be sure that a refused return always reaches your test.** Everyone else can skip it: the
+bug needs a connection to the DbPool service to break at the moment a pool is disposed.
+
+**The fix is in the DbPool service, so upgrade that:** in CI, raise the tag of the action `start-dbpool-service` to
+`v0.46.3-alpha`. Nothing changed in the other packages but their version.
+
+- **Fixed: disposing a pool could succeed although the service had refused to take its databases back.** The service refuses when a test
+  changed the tables its pool declared, or when a pool of another process that joined a shared reservation is still open. When the
+  connection broke before the answer came, the pool asked again, and the service then accepted. So you weren't told of the mistake
+  in your test. The service now gives the same answer as the first time.
+
+Pools and services of 0.46.0-alpha to 0.46.3-alpha work together either way round.
+
 ## [0.46.2-alpha] - 2026-12-26
 
 **This release matters only if you share a reservation with another process,** with `IReservedDatabase.ShareReservation` or

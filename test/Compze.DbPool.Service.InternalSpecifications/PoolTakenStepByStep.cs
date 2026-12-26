@@ -30,9 +30,15 @@ sealed class PoolTakenStepByStep : IAsyncDisposable
    ///<summary>Reserves a database for <paramref name="reservationName"/>, empty, and returns the reservation for another pool to join.</summary>
    internal async Task<SharedReservation> ShareAsync(string reservationName)
    {
-      await OpenAsync();
-      await _service.ExchangeAsync(new ReserveDatabase(_engine, _id, reservationName, []), CancellationToken.None);
+      await ReserveAsync(reservationName);
       return new SharedReservation(_id, reservationName);
+   }
+
+   ///<summary>Reserves a database for <paramref name="reservationName"/>, set up with <paramref name="schemaStatements"/>, and returns its name.</summary>
+   internal async Task<string> ReserveAsync(string reservationName, params IReadOnlyList<string> schemaStatements)
+   {
+      await OpenAsync();
+      return (await _service.ExchangeAsync(new ReserveDatabase(_engine, _id, reservationName, schemaStatements), CancellationToken.None)).DatabaseName;
    }
 
    ///<summary>Joins the reservation <paramref name="shared"/>: throws when the service refuses.</summary>

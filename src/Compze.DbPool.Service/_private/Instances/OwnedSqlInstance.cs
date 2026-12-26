@@ -68,6 +68,7 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
    DateTime _nextAttemptToTakeTheLock = DateTime.MinValue;
    string _whyNotOwned = "it hasn't tried to take the lock yet";
    readonly List<Request> _waiting = [];
+   readonly FirstReturns _firstReturns = new();
 
    ///<summary>The preparations under way of the current ownership, in the order they were started.</summary>
    readonly List<DatabasePreparation> _preparationsUnderWay = [];
@@ -254,6 +255,7 @@ sealed partial class OwnedSqlInstance : IAsyncDisposable
          _lendingTally.TellEachMinute(_instance.Description, now, ownership.Pools);
       }
 
+      _firstReturns.ForgetThoseDoneWith();
       foreach(var expired in _waiting.Where(it => it.Deadline < DateTime.UtcNow).ToList())
       {
          _waiting.Remove(expired);

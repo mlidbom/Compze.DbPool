@@ -364,6 +364,22 @@ public sealed class TheSqlInstance
       return new OpenTransaction(connection, transaction, session, () => HasEndedWithinAsync(session, TimeSpan.Zero));
    }
 
+   ///<summary>Has every reading of the catalog of the PostgreSQL database <paramref name="connectionString"/> connects to wait, on a connection of<br/>
+   /// its own, until the returned <see cref="OpenTransaction"/> is disposed: so that a specification keeps the service checking the tables of a<br/>
+   /// returned database for as long as it likes. On PostgreSQL alone, whose catalog a transaction can lock.</summary>
+   ///<remarks>It locks <c>pg_depend</c>, which the service's first query of the catalog reads, and which starting a session doesn't.</remarks>
+   internal async Task<OpenTransaction> OpenTransactionHoldingUpEveryReadingOfTheCatalogAsync(string connectionString)
+   {
+      if(_layer != SqlLayer.PgSql) throw new InvalidOperationException($"A transaction locks the catalog of a database on PostgreSQL alone, not on {_layer}.");
+      var (connection, session) = await OpenConnectionOfItsOwnAsync(connectionString);
+      var transaction = await connection.BeginTransactionAsync();
+      await using var command = connection.CreateCommand();
+      command.Transaction = transaction;
+      command.CommandText = "LOCK TABLE pg_catalog.pg_depend IN ACCESS EXCLUSIVE MODE";
+      await command.ExecuteNonQueryAsync();
+      return new OpenTransaction(connection, transaction, session, () => HasEndedWithinAsync(session, TimeSpan.Zero));
+   }
+
    ///<summary>A connection of its own to the database <paramref name="connectionString"/> connects to, open and idle: it holds no lock.</summary>
    internal async Task<LeakedConnection> IdleConnectionToAsync(string connectionString)
    {

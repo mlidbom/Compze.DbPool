@@ -192,13 +192,18 @@ sealed partial class OwnedSqlInstance
 
       internal Task<TAnswer> Answer => _answer.Task;
 
+      ///<summary>What <see cref="Answer"/> completed with, or null before it has.</summary>
+      internal TAnswer? AnswerGiven { get; private set; }
+
+      ///<summary>Answers the request, unless it was answered before, as when it was refused at its <see cref="Request.Deadline"/>: returns true.</summary>
       protected bool Answered(TAnswer answer)
       {
-         _answer.TrySetResult(answer);
+         AnswerGiven ??= answer;
+         _answer.TrySetResult(AnswerGiven);
          return true;
       }
 
-      internal override void Refuse(string why) => _answer.TrySetResult(RefusalSaying(why));
+      internal override void Refuse(string why) => Answered(RefusalSaying(why));
 
       protected abstract TAnswer RefusalSaying(string why);
    }
@@ -338,8 +343,8 @@ sealed partial class OwnedSqlInstance
    }
 
    ///<summary>A pool's return of all its databases: each whose reservation hadn't ended as the return came is taken back, the others are<br/>
-   /// retired, and the pool is forgotten, so that nothing reserves under its id again. Returning a pool the service doesn't know, as one<br/>
-   /// returned before, changes nothing.</summary>
+   /// retired, and the pool is forgotten, so that nothing reserves under its id again. Returning a pool again changes nothing, and gets the<br/>
+   /// answer to its first return: see <see cref="FirstReturns"/>. Returning one the service doesn't know changes nothing, and is accepted.</summary>
    ///<remarks>A database set up with tables must come back with them, as they were set up: the answer waits for the check of each such database,<br/>
    /// and refuses the return, naming the changes, when a test changed them. That test broke the contract of the schema its pool declared, and<br/>
    /// a reset would leave its test project slower than it could be with no one knowing why. The service resets such a database to no tables.</remarks>
@@ -355,6 +360,9 @@ sealed partial class OwnedSqlInstance
 
       internal ReturnRequest(Guid poolId, DateTime deadline) : base(deadline) => _poolId = poolId;
 
+      ///<summary>When it came, in UTC.</summary>
+      internal DateTime CameAt { get; } = DateTime.UtcNow;
+
       ///<summary>Whether the service has served it, taking the pool's databases back, and checks the tables of those set up with tables: the<br/>
       /// answer waits for the check.</summary>
       internal bool WaitsForTheCheck { get; private set; }
@@ -365,8 +373,9 @@ sealed partial class OwnedSqlInstance
       internal override bool TryServe(OwnedSqlInstance instance, Ownership ownership)
       {
          if(WaitsForTheCheck) return false;
+         if(instance._firstReturns.Of(_poolId) is {} first && first != this) return first.AnswerGiven is {} sameAnswer && Answered(sameAnswer);
          if(ownership.PoolWithId(_poolId) is not {} pool) return Answered(PoolReturned.Accepted());
-         if(WasMadeAgain(instance)) return Answered(PoolReturned.Refused("The pool's client made the return again, which the service answers instead."));
+         instance._firstReturns.Keep(_poolId, this);
          pool.BeginItsReturn();
          var stillJoined = ownership.JoinedDatabasesReservedFor(pool);
          if(stillJoined.Count != 0)
@@ -381,10 +390,6 @@ sealed partial class OwnedSqlInstance
          instance.StartChecking(this, setUpWithTables, ownership);
          return false;
       }
-
-      ///<summary>Whether the pool's client made the return again while this one waits, as it does once the connection this one came over has<br/>
-      /// ended: it reads the answer to the later one, so that is the one to tell why the return is refused.</summary>
-      bool WasMadeAgain(OwnedSqlInstance instance) => instance._waiting.OfType<ReturnRequest>().Last(it => it._poolId == _poolId) != this;
 
       ///<summary>Answers with what the check of the databases it returned found: refused when a test changed the tables of any.</summary>
       internal void AnswerWith(IReadOnlyList<TablesOfAReturnedDatabase> databases)
