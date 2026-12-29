@@ -79,3 +79,41 @@ Each entry's code carries a `hack:` comment naming it, so that one search finds 
   A driver that supplies the caller's token already needs no correction, even if it wraps another cancellation.
 - **The caller's token takes precedence** if the driver and the caller cancel at the same time. When the caller
   hasn't cancelled, the driver's exception passes through unchanged.
+
+### `windows-port-tracker-fails-a-random-port`: a connect whose port Windows picks
+
+- **Does:** connects once more, on a new socket, when a pool's connect to the DbPool service fails with
+  `SocketError.NoBufferSpaceAvailable` (WSAENOBUFS, 10055), as when no port is free. `BlockingConnect.FirstConnectionTo`, in
+  `src/Compze.DbPool.ServiceClient/_private/BlockingConnect.cs`, does so once for each address of the service's machine, within the
+  patience the connect has. It writes a line to standard error.
+- **Works around:** a defect in Windows' flow steering engine (`fse.sys`), whose port tracker is on where
+  `PortTrackerEnabledMode` is 2, as with Hyper-V. When Windows picks a port at random and the pick is 65535, the number wraps to 0,
+  the tracker rejects that, and the bind or connect fails as if no port were free. Windows then logs event 4231, at most once a
+  day. The analysis is on the topic [Why Windows says the ports ran out](cloyt:topic?id=234f21448098458793ffdcbd0790bdeb).
+  Compze.Tessaging works around it for its listeners, in an entry of the same name.
+- **What was measured,** on 2026-12-29 on Magnus's machine (Windows 11, build 26300), on 127.0.0.1, with 200 to 260 of the 16,384
+  dynamic ports in use:
+
+  | How Windows picked the ports | Sockets | Failed with 10055 | Second tries that succeeded |
+  |---|---|---|---|
+  | At random (`SO_RANDOMIZE_PORT`), for connects | 300,000 | 22 | 22 |
+  | At random (`SO_RANDOMIZE_PORT`), for binds to port 0 | 300,000 | 25 | 25 |
+  | As it does by itself, for connects | 475,000 | 0 | |
+  | As it does by itself, for binds to port 0 | 300,000 | 0 | |
+  | As it does by itself, for connects and binds to port 0 beside each other | 600,000 | 0 | |
+
+  By itself, Windows hands out one port after the other, and passes 65535 over unharmed. Now and then it jumps to another port,
+  and goes on from there. That such a jump is a random pick, which can fail, is a guess that fits: it would make the failure as
+  rare as it is.
+- **How it was found:** in Cloyt's gate on 2026-12-29, a process's first connect to its DbPool service failed so, with 873 dynamic
+  ports in use, and Windows logged event 4231 at that time. The process gave up with `DbPoolServiceNotFoundException`, though
+  the service ran.
+- **What it doesn't cover:**
+  - `Status.StatusCommand`, whose user can run it again
+  - the service's web pages at port 0, which Kestrel binds
+  - the connections to the SQL servers, which the drivers make
+- **Depends on:** Windows failing only the one pick, so that the second gets another port.
+- **Fails:** when no port is free, the second try fails too, and the failure is told as it was before the workaround.
+- **No specification covers it:** none can make Windows pick port 65535. The client's retry was tried out on 2026-12-29 in a copy of
+  `BlockingConnect` whose connects could be made to fail.
+- **Could replace it:** nothing on our side. If Windows fixes the defect, the retry never runs.
