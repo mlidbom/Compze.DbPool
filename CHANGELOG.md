@@ -17,8 +17,8 @@ it when Windows fails its connections to the DbPool service as it does when no p
 
 - **Changed: when Windows fails the connections of a test process, you get another exception than `DbPoolServiceNotFoundException`.**
   That one says that no DbPool service was found, and how to start one, but such a failure doesn't show whether the service runs.
-  The new message says which error Windows returned, that this happens when no port is free, and that the service may be running.
-  The exception's type isn't public.
+  The new message says which error Windows returned, that this happens when no port is free, and that it doesn't show whether the
+  service runs. The exception's type isn't public.
 - **The process now tries for 5 seconds before it gives up so,** or for 30 once it has found the service. Before, if it
   hadn't found the service yet, it gave up at once, after one connection or two.
 - **It covers two of Windows' errors:** `SocketError.NoBufferSpaceAvailable` (10055), and `SocketError.AddressAlreadyInUse` (10048),

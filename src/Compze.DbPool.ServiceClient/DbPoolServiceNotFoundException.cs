@@ -10,7 +10,7 @@ namespace Compze.DbPool.ServiceClient;
 /// service restarts, fails a reservation only after the service has stayed away for 30 seconds, and with another exception.</remarks>
 ///<remarks>When Windows fails the process's connects as it does when no port is free, with the errors 10055 and 10048, the service may be running,<br/>
 /// so this isn't thrown. The process then tries for 5 seconds, and its reservation fails with another exception, which says how the connects<br/>
-/// failed. On Linux, this is thrown then too.</remarks>
+/// failed. On Linux, this is thrown also when no port is free.</remarks>
 public sealed class DbPoolServiceNotFoundException : Exception
 {
    internal DbPoolServiceNotFoundException(string message, Exception? cause = null) : base(message, cause) {}
