@@ -5,6 +5,7 @@ using System.Text.Json.Nodes;
 using Compze.DbPool.ServiceClient._internal;
 using Compze.DbPool.ServiceClient._internal.Protocol;
 using Compze.DbPool.ServiceClient._private;
+using Compze.DbPool.ServiceClient._private.Connecting;
 
 namespace Compze.DbPool.Service.InternalSpecifications;
 
@@ -76,7 +77,7 @@ sealed class PoolOfAnOlderClient : IAsyncDisposable
       }
    }
 
-   ConnectionToTheService Connected() => new(BlockingConnect.To(_configuredService.Address.EndPoint, DbPoolServiceWire.PatienceForAnAnswer, CancellationToken.None));
+   ConnectionToTheService Connected() => new(BlockingConnect.To(INetwork.OperatingSystem, _configuredService.Address.EndPoint, DbPoolServiceWire.PatienceForAnAnswer, CancellationToken.None));
 
    ///<summary>The request whose own properties are <paramref name="ofTheOperation"/>, as an older client wrote it: with what every request has.</summary>
    byte[] TheRequestOfAnOlderClient(JsonObject ofTheOperation)

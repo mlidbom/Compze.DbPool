@@ -8,6 +8,28 @@ Each package's history before it moved here, from Compze's repository, is in its
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.47.0-alpha] - 2026-12-29
+
+**This release matters if your tests run on Windows, and you catch `DbPoolServiceNotFoundException`.** A test process no longer throws
+it when its connections to the DbPool service fail on its own machine, as they do when Windows has no free port.
+
+**The change is in the packages that your tests use.** Nothing changed in the DbPool service but its version.
+
+- **Changed: when Windows fails the connections of a test process, you get another exception than `DbPoolServiceNotFoundException`.**
+  That one says that no DbPool service was found, and how to start one, but such a failure doesn't show whether the service runs.
+  The new message says which error Windows returned, that this happens when no port is free, and that the service may be running.
+  The exception's type isn't public.
+- **The process now tries for 5 seconds before it gives up so,** or for 30 once it has found the service. Before, it gave up after
+  its second connection failed, if it hadn't found the service yet.
+- **It covers two of Windows' errors:** `SocketError.NoBufferSpaceAvailable` (10055), and `SocketError.AddressAlreadyInUse` (10048),
+  which Windows returns when the ports for connections to one address are used up.
+- **Fixed: with a host name of several addresses, such as `localhost`, a test could fail with "nothing listens",** although only one
+  address had refused the connection, and Windows had failed the connection to the other.
+
+On Linux, nothing changed.
+
+Pools and services of 0.46.0-alpha to 0.47.0-alpha work together either way round.
+
 ## [0.46.5-alpha] - 2026-12-29
 
 **This release matters if your tests run on Windows, above all with Hyper-V on.** Windows has a defect there: once in a great while, it

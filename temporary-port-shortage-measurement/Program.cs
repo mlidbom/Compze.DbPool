@@ -77,7 +77,7 @@ void Measure(string shortage, Action<List<Socket>> useUpThePorts)
          Console.WriteLine($"  a connect to the service's address, {time}: {Outcome(service, held)}");
       Console.WriteLine($"  a connect to another port of the same address: {Outcome(another, held)}");
       Console.WriteLine($"  a connect to 127.0.0.1:9, where nothing listens: {Outcome(new IPEndPoint(IPAddress.Loopback, 9), held)}");
-      foreach(var address in new[] { "127.0.0.1:7531", "localhost:7531" })
+      foreach(var address in shortage.Contains("listeners") ? [] : new[] { "127.0.0.1:7531", "localhost:7531" }) //Listeners cost the connects the same as open connections do.
       {
          WhatAPoolThrows(address, "synchronous", pool => pool.GetDatabase("measured").OpenConnection().Dispose());
          WhatAPoolThrows(address, "asynchronous", pool => pool.GetDatabase("measured").OpenConnectionAsync().GetAwaiter().GetResult().Dispose());
@@ -134,7 +134,7 @@ static void WhatAPoolThrows(string address, string how, Action<IDbPool> reserve)
 
    var took = Stopwatch.GetElapsedTime(startedAt);
    Console.SetError(standardError);
-   Console.WriteLine($"  a pool whose service is at {address}, {how}, after {took.TotalSeconds:0.00} seconds: {(thrown is null ? "reserved" : $"{thrown.GetType().Name}: {thrown.Message[..Math.Min(thrown.Message.Length, 330)]}")}");
+   Console.WriteLine($"  a pool whose service is at {address}, {how}, after {took.TotalSeconds:0.00} seconds: {(thrown is null ? "reserved" : $"{thrown.GetType().Name}: {thrown.Message[..Math.Min(thrown.Message.Length, 520)]}")}");
    var lines = writtenToStandardError.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries);
    Console.WriteLine($"     {lines.Length} lines on standard error{(lines.Length == 0 ? "" : $", the first: {lines[0].Trim()}")}");
 }

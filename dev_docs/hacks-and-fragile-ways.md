@@ -84,9 +84,9 @@ Each entry's code carries a `hack:` comment naming it, so that one search finds 
 
 - **Does:** tries once more, on a new socket, when a socket whose port Windows picks fails with
   `SocketError.NoBufferSpaceAvailable` (WSAENOBUFS, 10055), as when no port is free:
-  - **Connects of the pools to the DbPool service:** `BlockingConnect.FirstConnectionTo`, in
-    `src/Compze.DbPool.ServiceClient/_private/BlockingConnect.cs`, once for each address of the service's machine, within the
-    patience the connect has. It writes a line to standard error.
+  - **Connects of the pools to the DbPool service:** `BlockingConnect.ConnectAttempt.NextAfter`, in
+    `src/Compze.DbPool.ServiceClient/_private/Connecting/BlockingConnect.ConnectAttempt.cs`, once for each address of the
+    service's machine. It writes a line to standard error.
   - **Listeners at port 0:** `TcpListenerBX.StartNew`, in `src/Compze.DbPool.Service/_private/Listening/TcpListenerBX.cs`. The
     DbPool service listens through it, and so do the listeners of the service's specifications.
 - **Works around:** a defect in Windows' flow steering engine (`fse.sys`), whose port tracker is on where
@@ -111,12 +111,25 @@ Each entry's code carries a `hack:` comment naming it, so that one search finds 
 - **How it was found:** in Cloyt's gate on 2026-12-29, a process's first connect to its DbPool service failed so, with 873 dynamic
   ports in use, and Windows logged event 4231 at that time. The process gave up with `DbPoolServiceNotFoundException`, though
   the service ran.
+- **What a connect throws when no port is free,** measured on 2026-12-29 on GitHub's Windows runner (Windows Server 2025, build
+  26100), whose range of dynamic ports was narrowed to 255 and then used up:
+
+  | What used up the ports | The error | For which connects |
+  |---|---|---|
+  | Open connections, or listeners at port 0 | `SocketError.NoBufferSpaceAvailable` (10055), as for the defect | All |
+  | Connections to one address that wait out their close (TIME_WAIT) | `SocketError.AddressAlreadyInUse` (10048) | Those to that address and port |
+
+  So 10055 doesn't show which of the two it was: the defect or a shortage. Windows documents it for a lack of buffer space too.
 - **What it doesn't cover:**
   - `Status.StatusCommand`, whose user can run it again
   - the service's web pages at port 0, which Kestrel binds
   - the connections to the SQL servers, which the drivers make
 - **Depends on:** Windows failing only the one pick, so that the second gets another port.
-- **Fails:** when no port is free, the second try fails too, and the failure is told as it was before the workaround.
-- **No specification covers it:** none can make Windows pick port 65535. The client's retry was tried out on 2026-12-29 in a copy of
-  `BlockingConnect` whose connects could be made to fail.
-- **Could replace it:** nothing on our side. If Windows fixes the defect, neither retry ever runs.
+- **Fails:** when no port is free, the second try fails too.
+  - **A connect** is then made again every 200 milliseconds, for the 5 or 30 seconds that a request may take. After that,
+    `DbPoolServiceClient` throws a `DbPoolServiceUnreachableException`, which says how the connects failed, and that this happens
+    when no port is free.
+  - **A listener** throws what Windows returned.
+- **What the specifications cover:** none can make Windows pick port 65535. The client's second connect is specified in
+  `WithNoFreePort.A_blocking_connect`, over a network that fails the first one. No specification covers the listener's second try.
+- **Could replace it:** nothing on our side. If Windows fixes the defect, the retries run only when no port is free.
