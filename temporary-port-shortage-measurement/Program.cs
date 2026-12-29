@@ -12,6 +12,17 @@ var service = new IPEndPoint(IPAddress.Parse("127.0.0.1"), 7531);
 var another = new IPEndPoint(IPAddress.Parse("127.0.0.1"), 7532);
 Console.WriteLine($"{Environment.OSVersion}, .NET {Environment.Version}");
 
+if(args is ["what-else"])
+{
+   // What else than a shortage of ports has a connect fail so, with thousands of ports free.
+   foreach(var address in new[] { "[::1]:7531", "127.0.0.1:7531", "[fe80::1]:7531", "[2001:db8::1]:7531", "[::1]:0", "127.0.0.1:0", "255.255.255.255:7531" })
+      Console.WriteLine($"  a connect to {address}: {Outcome(IPEndPoint.Parse(address), [])}");
+   Console.WriteLine($"  localhost is {string.Join(", ", Dns.GetHostAddresses("localhost").Select(it => it.ToString()))}");
+   WhatAPoolThrows("[::1]:7531", "synchronous", pool => pool.GetDatabase("measured").OpenConnection().Dispose());
+   WhatAPoolThrows("localhost:7531", "synchronous", pool => pool.GetDatabase("measured").OpenConnection().Dispose());
+   return;
+}
+
 using var serviceListener = Listener.At(service);
 using var anotherListener = Listener.At(another);
 

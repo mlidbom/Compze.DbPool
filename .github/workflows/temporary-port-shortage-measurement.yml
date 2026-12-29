@@ -27,6 +27,18 @@ jobs:
         with:
           dotnet-version: '11.0.x'
       - run: dotnet build temporary-port-shortage-measurement/PortShortageMeasurement.csproj --configuration Debug --output measurement
+      - name: Measure what else fails so, with thousands of ports free
+        run: dotnet measurement/PortShortageMeasurement.dll what-else
+      - name: Measure what else fails so, with IPv6 turned off
+        if: runner.os == 'Linux'
+        run: |
+          sudo sysctl -w net.ipv6.conf.all.disable_ipv6=1 net.ipv6.conf.lo.disable_ipv6=1
+          cat /etc/hosts
+          dotnet measurement/PortShortageMeasurement.dll what-else
+          sudo sysctl -w net.ipv6.conf.all.disable_ipv6=0 net.ipv6.conf.lo.disable_ipv6=0
+      - name: Measure what else fails so, in a container without IPv6
+        if: runner.os == 'Linux'
+        run: docker run --rm -e GITHUB_ACTIONS=true -v "$PWD/measurement:/measurement" mcr.microsoft.com/dotnet/runtime:11.0 sh -c "cat /etc/hosts; dotnet /measurement/PortShortageMeasurement.dll what-else"
       - name: Narrow the range of dynamic ports on Windows
         if: runner.os == 'Windows'
         run: |
