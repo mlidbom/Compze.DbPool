@@ -58,4 +58,48 @@ public static class A_blocking_connect
       [XF] public void throws_that_at_once() =>
          WhatItThrows(InTurn(FindsNoFreePort, (_, _) => throw new InvalidOperationException("a bug")), LongPatience).Must(it => it is InvalidOperationException);
    }
+
+   ///<summary>Once it has ended, however it did, no connect of it goes on: each socket is closed, but the one that it returned.</summary>
+   public class once_it_has_ended
+   {
+      static readonly IPAddress[] TwoAddresses = [IPAddress.IPv6Loopback, IPAddress.Loopback];
+
+      static void LeavesNothingBehind(NetworkTestDouble network, Socket? returned = null)
+      {
+         var connects = network.Sockets.Count;
+         Thread.Sleep(TimeSpan.FromMilliseconds(500)); //Longer than the pause between two connects.
+         network.Sockets.Must(all => all.Count == connects && all.All(it => it.SafeHandle.IsClosed == (it != returned)));
+      }
+
+      static NetworkTestDouble ItThrows<TException>(NetworkTestDouble network, TimeSpan patience, CancellationToken cancellationToken = default) where TException : Exception
+      {
+         Invoking(() => BlockingConnect.To(network, new DnsEndPoint("dbpool-service.invalid", 7531), patience, cancellationToken).Dispose()).Must().Throw<TException>();
+         return network;
+      }
+
+      [XF] public void as_every_address_refused_it_leaves_nothing_behind() =>
+         LeavesNothingBehind(ItThrows<ConnectFailedException>(OfWindows(IsRefused, TwoAddresses), LongPatience));
+
+      [XF] public void as_its_patience_ended_it_leaves_nothing_behind() =>
+         LeavesNothingBehind(ItThrows<ConnectFailedException>(OfWindows(At(IPAddress.Loopback, FindsNoFreePort, elsewhere: IsNeverAnswered), TwoAddresses), patience: TimeSpan.FromSeconds(1)));
+
+      [XF] public void as_it_was_cancelled_it_leaves_nothing_behind()
+      {
+         using var cancelledSoon = new CancellationTokenSource(TimeSpan.FromMilliseconds(400));
+         LeavesNothingBehind(ItThrows<OperationCanceledException>(OfWindows(At(IPAddress.Loopback, FindsNoFreePort, elsewhere: IsNeverAnswered), TwoAddresses), LongPatience, cancelledSoon.Token));
+      }
+
+      ///<summary>The first address connects at once, but its connect returns only after the second address has had its turn and connected.</summary>
+      [XF] public void as_both_addresses_connected_it_leaves_only_the_connection_that_it_returned()
+      {
+         using var listener = TcpListener.StartNew(new IPEndPoint(IPAddress.IPv6Any, 0));
+         var network = OfWindows(At(IPAddress.IPv6Loopback, (socket, address) =>
+         {
+            Succeeds(socket, address);
+            Thread.Sleep(TimeSpan.FromMilliseconds(600));
+         }, elsewhere: Succeeds), TwoAddresses);
+         using var returned = BlockingConnect.To(network, new DnsEndPoint("dbpool-service.invalid", ((IPEndPoint)listener.LocalEndpoint).Port), LongPatience, CancellationToken.None);
+         LeavesNothingBehind(network, returned);
+      }
+   }
 }

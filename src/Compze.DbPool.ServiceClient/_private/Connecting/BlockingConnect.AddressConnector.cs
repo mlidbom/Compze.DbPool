@@ -15,10 +15,6 @@ sealed partial class BlockingConnect
    {
       static readonly TimeSpan PauseBeforeConnectingAgain = TimeSpan.FromMilliseconds(200);
 
-      ///<summary>How long a connect must have waited for an answer for the address to be described by that, rather than by how the connect before it<br/>
-      /// failed. The packet that asks for the connection may be lost, and Windows sends it again after up to 3 seconds.</summary>
-      static readonly TimeSpan LongEnoughForAnAnswer = TimeSpan.FromSeconds(3);
-
       readonly BlockingConnect _owner;
       readonly IPEndPoint _address;
 
@@ -37,7 +33,10 @@ sealed partial class BlockingConnect
       ///<summary>What the last connect that failed threw, or null when none has failed.</summary>
       internal SocketException? LastFailure { get; private set; }
 
-      internal bool WasRefused => LastFailure is { SocketErrorCode: SocketError.ConnectionRefused };
+      ///<summary>Whether the address refused the last connect, and the one under way, if any, hasn't waited long enough to tell otherwise.</summary>
+      internal bool WasRefused => !IsUnanswered && LastFailure is { SocketErrorCode: SocketError.ConnectionRefused };
+
+      bool IsUnanswered => _socket != null && Stopwatch.GetElapsedTime(_connectStartedAt) >= LongEnoughForAnAnswer;
 
       ///<summary>Returns once a connect has connected, or the <see cref="BlockingConnect"/> is over. Throws what a connect threw other than a<br/>
       /// <see cref="SocketException"/>.</summary>
@@ -48,25 +47,33 @@ sealed partial class BlockingConnect
             try
             {
                if(StartConnect() is not {} socket) return;
-               if(_failures == 1 && LastFailure is {} first && !WasRefused) Console.Error.WriteLine($"Compze.DbPool: {DescribeFailure(first)} Connecting again.");
                _owner._network.Connect(socket, _address);
-               _owner.HasConnected(this);
+               _owner.NoteConnected(this);
                return;
             }
             catch(SocketException failure)
             {
                NoteFailure(failure);
-               Thread.Sleep(PauseBeforeNextConnect);
             }
+
+            Thread.Sleep(PauseBeforeNextConnect);
+            if(_failures == 1 && !WasRefused) SayThatItConnectsAgain();
          }
+      }
+
+      ///<summary>Written before the next connect starts, so that a write that blocks isn't taken for a connect that nothing answers.</summary>
+      void SayThatItConnectsAgain()
+      {
+         if(_owner._outcomes.Read(() => _owner._isOver ? null : Describe()) is {} whatHappened) Console.Error.WriteLine($"Compze.DbPool: {whatHappened} Connecting again.");
       }
 
       ///<summary>The socket of the next connect, or null when the <see cref="BlockingConnect"/> is over.</summary>
       Socket? StartConnect() => _owner._outcomes.Update(() =>
       {
          if(_owner._isOver) return null;
+         _socket = new Socket(_address.AddressFamily, SocketType.Stream, ProtocolType.Tcp);
          _connectStartedAt = Stopwatch.GetTimestamp();
-         return _socket = new Socket(_address.AddressFamily, SocketType.Stream, ProtocolType.Tcp);
+         return _socket;
       });
 
       void NoteFailure(SocketException failure) => _owner._outcomes.Update(() =>
@@ -106,16 +113,17 @@ sealed partial class BlockingConnect
       ///<summary>What became of the connects to the address, in a sentence that says only what was observed.</summary>
       internal string Describe()
       {
-         var hasWaited = Stopwatch.GetElapsedTime(_connectStartedAt);
-         if(_socket != null && (LastFailure == null || hasWaited >= LongEnoughForAnAnswer)) return $"{_address} gave no answer within {hasWaited.TotalSeconds:0.#} seconds.";
-         return LastFailure != null ? DescribeFailure(LastFailure) : $"There was no time to connect to {_address}.";
-      }
+         if(IsUnanswered) return $"{_address} gave no answer within {Stopwatch.GetElapsedTime(_connectStartedAt).TotalSeconds:0.#} seconds.";
+         if(WasRefused) return $"{_address} refused the connection.";
+         if(LastFailure is {} failure)
+         {
+            var possibleCause = _owner._network.FindPossibleCause(failure.SocketErrorCode, _address) is {} cause ? $", as can happen when {cause}" : "";
+            return $"The connect to {_address} failed with {failure.SocketErrorCode}{possibleCause}: {failure.OperatingSystemMessage}";
+         }
 
-      string DescribeFailure(SocketException failure)
-      {
-         if(failure.SocketErrorCode == SocketError.ConnectionRefused) return $"{_address} refused the connection.";
-         var possibleCause = _owner._network.FindPossibleCause(failure.SocketErrorCode, _address) is {} cause ? $", as can happen when {cause}" : "";
-         return $"The connect to {_address} failed with {failure.SocketErrorCode}{possibleCause}: {failure.OperatingSystemMessage}";
+         return _socket != null
+                   ? $"The connect to {_address} hadn't ended after {Stopwatch.GetElapsedTime(_connectStartedAt).TotalSeconds:0.#} seconds."
+                   : $"There was no time to connect to {_address}.";
       }
    }
 }

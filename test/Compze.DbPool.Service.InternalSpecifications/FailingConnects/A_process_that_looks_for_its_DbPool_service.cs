@@ -1,6 +1,8 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
 using System.Text.RegularExpressions;
+using Compze.DbPool.Service._private.Listening;
 using Compze.DbPool.ServiceClient;
 using Compze.DbPool.ServiceClient._private;
 using Compze.Must;
@@ -23,8 +25,10 @@ public static class A_process_that_looks_for_its_DbPool_service
 
    static string OperatingSystemMessage(SocketError error) => $"{new SocketException((int)error).Message.TrimEnd('.')}.";
 
-   ///<summary>With each number of seconds as 5: it is a little less when the machine was slow to start the first connect.</summary>
-   static string WithWholePatience(string message) => Regex.Replace(message, @"within \d+(?:\D\d+)? seconds", "within 5 seconds");
+   ///<summary>With each number of seconds from 4 to 6 as 5: it is a little less when the machine was slow to start a connect, and a little more<br/>
+   /// when it was slow to end the wait.</summary>
+   static string WithWholePatience(string message) =>
+      Regex.Replace(message, @"within (\d+)(?:\D\d+)? seconds", it => int.Parse(it.Groups[1].Value, CultureInfo.InvariantCulture) is >= 4 and <= 6 ? "within 5 seconds" : it.Value);
 
    public class where_every_address_refuses : ISharesOneScenario
    {
@@ -122,6 +126,74 @@ public static class A_process_that_looks_for_its_DbPool_service
       {
          var expected = $"The DbPool service could not be reached: connecting to {service}, which the project's setting CompzeDbPoolService names, didn't succeed within 5 seconds. {whatHappened} That doesn't show";
          (await _openings)[named].Must(both => both.All(it => WithWholePatience(it.Message).StartsWith(expected, StringComparison.Ordinal)));
+      }
+   }
+
+   ///<summary>As a port forwarder with nothing behind it does.</summary>
+   public class where_each_connection_is_accepted_and_ended : ISharesOneScenario
+   {
+      readonly Task<Openings> _openings = ISharesOneScenario.BuildOnce(async () =>
+      {
+         await using var listener = new ListenerEndingEachConnection();
+         var service = listener.Address;
+
+         //Each request takes 200 milliseconds at least, so that the 14th connect has less than the 3 seconds that show that nothing answers.
+         var connectsThatTheListenerAccepts = Enumerable.Repeat(Succeeds, 13);
+         var toTheEnd = PoolOpening.FirstOfNewClientsAsync(service, () => OfWindows(Succeeds));
+         return new Openings(untilTheLastIsNeverAnswered: await PoolOpening.FirstOfNewClientsAsync(service, () => OfWindows(InTurn([..connectsThatTheListenerAccepts, IsNeverAnswered]))),
+                             toTheEnd: await toTheEnd);
+      });
+
+      [XF] public async Task it_throws_a_DbPoolServiceUnreachableException_saying_that_the_connection_was_made_and_ended() =>
+         (await _openings).ToTheEnd.Must(all => all.All(it => it.Thrown == nameof(DbPoolServiceUnreachableException)
+                                                          && it.Message.StartsWith("No DbPool service answered: the connection to ", StringComparison.Ordinal)
+                                                          && it.Message.Contains(" ended before an answer came: ", StringComparison.Ordinal)));
+
+      [XF] public async Task it_keeps_trying_for_the_5_seconds_that_the_search_may_take() =>
+         (await _openings).ToTheEnd.Must(all => all.All(it => it.Took >= PatienceWhileFindingTheService - TimeSpan.FromMilliseconds(300) && it.Took < PatienceWhileFindingTheService + TimeSpan.FromSeconds(3)));
+
+      [XF] public async Task it_says_the_same_when_the_last_connect_had_too_little_time_to_be_answered() =>
+         (await _openings).UntilTheLastIsNeverAnswered.Must(all => all.All(it => it.Message.StartsWith("No DbPool service answered: the connection to ", StringComparison.Ordinal)));
+
+      ///<summary>How the requests ended.</summary>
+      sealed class Openings
+      {
+         internal Openings(IReadOnlyList<PoolOpening> toTheEnd, IReadOnlyList<PoolOpening> untilTheLastIsNeverAnswered)
+         {
+            ToTheEnd = toTheEnd;
+            UntilTheLastIsNeverAnswered = untilTheLastIsNeverAnswered;
+         }
+
+         internal IReadOnlyList<PoolOpening> ToTheEnd { get; }
+         internal IReadOnlyList<PoolOpening> UntilTheLastIsNeverAnswered { get; }
+      }
+
+      sealed class ListenerEndingEachConnection : IAsyncDisposable
+      {
+         readonly TcpListener _listener = TcpListener.StartNew(new IPEndPoint(IPAddress.Loopback, 0));
+         readonly CancellationTokenSource _stopping = new();
+         readonly Task _ending;
+
+         internal ListenerEndingEachConnection() => _ending = Task.Run(EndEachConnectionAsync);
+
+         internal string Address => ((IPEndPoint)_listener.LocalEndpoint).ToString();
+
+         async Task EndEachConnectionAsync()
+         {
+            try
+            {
+               while(true) (await _listener.AcceptSocketAsync(_stopping.Token)).Dispose();
+            }
+            catch(OperationCanceledException) when(_stopping.IsCancellationRequested) {}
+         }
+
+         public async ValueTask DisposeAsync()
+         {
+            await _stopping.CancelAsync();
+            await _ending;
+            _listener.Dispose();
+            _stopping.Dispose();
+         }
       }
    }
 

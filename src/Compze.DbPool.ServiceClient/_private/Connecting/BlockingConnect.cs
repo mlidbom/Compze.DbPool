@@ -24,6 +24,10 @@ sealed partial class BlockingConnect
    static readonly TimeSpan HeadStart = TimeSpan.FromMilliseconds(250);
    static readonly TimeSpan PauseBeforeLookingUpAgain = TimeSpan.FromMilliseconds(200);
 
+   ///<summary>How long a connect must have waited for an answer to show that nothing answers. The packet that asks for the connection may be lost,<br/>
+   /// and Windows sends it again after up to 3 seconds. A refusal takes time too: Windows reports one after 2 seconds.</summary>
+   internal static TimeSpan LongEnoughForAnAnswer { get; } = TimeSpan.FromSeconds(3);
+
    readonly IAwaitableMonitor _outcomes = IAwaitableMonitor.New();
    readonly INetwork _network;
    readonly EndPoint _service;
@@ -69,7 +73,7 @@ sealed partial class BlockingConnect
    ///<summary>Waits until <paramref name="condition"/> holds, for at most <paramref name="atMost"/> and the time left of the patience: returns<br/>
    /// whether it does. It is evaluated under <see cref="_outcomes"/>.</summary>
    bool Await(Func<bool> condition, TimeSpan atMost) =>
-      _outcomes.TryUpdateWhen(condition, () => {}, _cancellationToken, new WaitTimeout(TimeLeft < atMost ? TimeLeft : atMost));
+      _outcomes.TryAwait(condition, _cancellationToken, new WaitTimeout(TimeLeft < atMost ? TimeLeft : atMost));
 
    IReadOnlyList<IPAddress> GetAddresses() => _service is DnsEndPoint host ? LookUp(host) : [((IPEndPoint)_service).Address];
 
@@ -116,15 +120,17 @@ sealed partial class BlockingConnect
          {
             StartConnecting(connector);
             Await(() => IsDecided() || connectors.Take(index + 1).All(it => it.LastFailure != null), atMost: HeadStart);
-            if(_outcomes.Read(IsDecided)) break;
+            if(_outcomes.Read(IsDecided) || TimeLeft == TimeSpan.Zero) break;
          }
 
          Await(IsDecided, atMost: TimeLeft);
          return _outcomes.Update(() =>
          {
             _unexpected?.Throw();
-            return _connected?.HandOverSocket()
-                ?? throw new ConnectFailedException(string.Join(" ", connectors.Select(it => it.Describe())), foundNoService: WasRefusedEverywhere(), [..connectors.Select(it => it.LastFailure).OfType<SocketException>()]);
+            if(_connected != null) return _connected.HandOverSocket();
+
+            var foundNoService = WasRefusedEverywhere();
+            throw new ConnectFailedException(string.Join(" ", connectors.Select(it => it.Describe())), foundNoService, [..connectors.Select(it => it.LastFailure).OfType<SocketException>()]);
          });
       }
       finally
@@ -143,7 +149,7 @@ sealed partial class BlockingConnect
    void StartConnecting(AddressConnector connector) => OnAThreadOfItsOwn(connector.Connect, failure => _unexpected ??= failure);
 
    ///<summary>Notes that <paramref name="connector"/> has connected: the first decides, and the socket of another is disposed with the rest.</summary>
-   void HasConnected(AddressConnector connector) => _outcomes.Update(() => _connected ??= connector);
+   void NoteConnected(AddressConnector connector) => _outcomes.Update(() => _connected ??= connector);
 
    ///<summary>The addresses, alternating between the families, starting with the first address's: an address of the other family is tried<br/>
    /// second, as RFC 8305 has it, since what keeps one address from answering is often the whole family's route.</summary>

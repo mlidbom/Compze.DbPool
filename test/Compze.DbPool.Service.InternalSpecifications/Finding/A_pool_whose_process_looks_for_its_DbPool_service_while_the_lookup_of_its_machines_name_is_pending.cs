@@ -30,7 +30,7 @@ public class A_pool_whose_process_looks_for_its_DbPool_service_while_the_lookup_
       using var listener = new MeterListener();
       listener.InstrumentPublished = (instrument, listening) =>
       {
-         if(instrument.Meter.Name == "System.Net.NameResolution" && instrument.Name == "dns.lookup.duration") listening.EnableMeasurementEvents(instrument);
+         if(instrument is { Meter.Name: "System.Net.NameResolution", Name: "dns.lookup.duration" }) listening.EnableMeasurementEvents(instrument);
       };
       listener.SetMeasurementEventCallback<double>((_, _, tags, _) =>
       {

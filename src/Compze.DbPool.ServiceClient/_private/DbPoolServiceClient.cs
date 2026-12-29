@@ -300,9 +300,14 @@ sealed class DbPoolServiceClient
       long _attemptStartedAt;
       long? _unreachableSince;
 
-      ///<summary>The failure that made the service unreachable, once the process had found it: what a message says of why, rather than how the<br/>
-      /// last attempt failed, whose connect may have had only what was left of the patience.</summary>
+      ///<summary>How long the connect of the attempt under way may wait.</summary>
+      TimeSpan _patienceOfTheAttempt;
+
+      ///<summary>The failure that made the service unreachable, once the process had found it.</summary>
       ExchangeFailedException? _firstFailure;
+
+      ///<summary>The last failure that shows how the exchange fails: see <see cref="WhatShowsHowItFails"/>.</summary>
+      ExchangeFailedException? _lastFailure;
 
       internal Attempts(DbPoolServiceClient client)
       {
@@ -314,27 +319,33 @@ sealed class DbPoolServiceClient
       internal TimeSpan Start()
       {
          _attemptStartedAt = Stopwatch.GetTimestamp();
-         return _isASearchForTheService ? Left(PatienceWhileFindingTheService, _requestStartedAt)
-                : _unreachableSince is {} since ? Left(PatienceWithAnUnreachableService, since)
-                : PatienceWithAnUnreachableService;
+         return _patienceOfTheAttempt = _isASearchForTheService ? Left(PatienceWhileFindingTheService, _requestStartedAt)
+                                        : _unreachableSince is {} since ? Left(PatienceWithAnUnreachableService, since)
+                                        : PatienceWithAnUnreachableService;
       }
 
-      static TimeSpan Left(TimeSpan patience, long since) => patience - Stopwatch.GetElapsedTime(since);
+      static TimeSpan Left(TimeSpan patience, long since) => patience - Stopwatch.GetElapsedTime(since) is var left && left > TimeSpan.Zero ? left : TimeSpan.Zero;
+
+      ///<summary><paramref name="failed"/>, unless its connect had too little time to be answered, or refused, as the last attempt's may have: then<br/>
+      /// the failure of the attempt before it, if any.</summary>
+      ExchangeFailedException WhatShowsHowItFails(ExchangeFailedException failed) =>
+         failed.WhatFailed == ExchangeFailedException.Failure.TheConnect && _patienceOfTheAttempt < BlockingConnect.LongEnoughForAnAnswer ? _lastFailure ?? failed : failed;
 
       ///<summary>Notes that the attempt failed with <paramref name="failed"/>: throws <see cref="DbPoolServiceNotFoundException"/> or<br/>
       /// <see cref="DbPoolServiceUnreachableException"/> when no attempt may follow it.</summary>
       internal void Failed(ExchangeFailedException failed)
       {
+         var lastFailure = _lastFailure = WhatShowsHowItFails(failed);
          if(_isASearchForTheService)
          {
-            if(failed.WhatFailed == ExchangeFailedException.Failure.FoundNoService || Left(PatienceWhileFindingTheService, _requestStartedAt) <= PauseBeforeTryingAgain)
-               throw SearchFailed(failed);
+            if(lastFailure.WhatFailed == ExchangeFailedException.Failure.FoundNoService || Left(PatienceWhileFindingTheService, _requestStartedAt) <= PauseBeforeTryingAgain)
+               throw SearchFailed(lastFailure);
          } else
          {
             var unreachableSince = _unreachableSince ??= _attemptStartedAt;
             var firstFailure = _firstFailure ??= failed;
             if(Left(PatienceWithAnUnreachableService, unreachableSince) <= PauseBeforeTryingAgain)
-               throw new DbPoolServiceUnreachableException(WhyTheServiceWasLost(failed, firstFailure, Stopwatch.GetElapsedTime(unreachableSince)), failed);
+               throw new DbPoolServiceUnreachableException(WhyTheServiceWasLost(lastFailure, firstFailure, Stopwatch.GetElapsedTime(unreachableSince)), lastFailure);
          }
 
          Console.Error.WriteLine($"Compze.DbPool: an exchange with the DbPool service failed: {failed.Message} Trying again.");

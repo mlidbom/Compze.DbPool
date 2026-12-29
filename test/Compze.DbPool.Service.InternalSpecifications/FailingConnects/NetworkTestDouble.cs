@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
 using Compze.DbPool.ServiceClient._private.Connecting;
+using Compze.Threading.ResourceAccess;
 
 namespace Compze.DbPool.Service.InternalSpecifications.FailingConnects;
 
@@ -12,6 +13,7 @@ sealed class NetworkTestDouble : INetwork
    readonly INetwork _operatingSystem;
    readonly Func<IPAddress[]> _lookUp;
    readonly ConnectBehavior _connect;
+   readonly IThreadShared<List<Socket>> _sockets = IThreadShared.New(new List<Socket>());
 
    NetworkTestDouble(INetwork operatingSystem, ConnectBehavior connect, Func<IPAddress[]> lookUp)
    {
@@ -31,7 +33,14 @@ sealed class NetworkTestDouble : INetwork
 
    public IPAddress[] GetAddresses(DnsEndPoint host) => _lookUp();
 
-   public void Connect(Socket socket, IPEndPoint address) => _connect(socket, address);
+   public void Connect(Socket socket, IPEndPoint address)
+   {
+      _sockets.Locked(it => it.Add(socket));
+      _connect(socket, address);
+   }
+
+   ///<summary>The socket of each connect so far.</summary>
+   internal IReadOnlyList<Socket> Sockets => _sockets.Locked(it => it.ToList());
 
    public string? FindPossibleCause(SocketError error, IPEndPoint address) => _operatingSystem.FindPossibleCause(error, address);
 

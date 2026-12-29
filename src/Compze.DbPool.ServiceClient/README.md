@@ -36,7 +36,7 @@ none:
 - the machine's name doesn't resolve
 - what answered is no DbPool service of this version
 
-The message says which, and how to start a service if none runs. Catch the exception to tell your own users how to start the
+Windows reports a refused connection after about 2 seconds. The message says which it was, and how to start a service if none runs. Catch the exception to tell your own users how to start the
 service you use.
 
 **Any other failure doesn't show whether the service runs.** Nothing may answer, as when the service's machine is switched off or a
