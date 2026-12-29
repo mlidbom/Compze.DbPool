@@ -9,47 +9,52 @@ namespace Compze.DbPool.ServiceClient._private.Connecting;
 ///<summary>Connects to a DbPool service with blocking connects, which need no thread-pool thread: to the first of the addresses of the<br/>
 /// service's machine that answers, within a patience. A pool's synchronous reservations, such as at a test's first<br/>
 /// <see cref="IReservedDatabase.OpenConnection"/>, connect so while every thread-pool thread may be busy.</summary>
-///<remarks>The name lookup and the connects to each address run on a thread of their own, and the connecting thread waits for the first to succeed, with the<br/>
-/// time left of the patience as its wait's timeout: no timer, which would need a thread-pool thread to fire. The first address gets a<br/>
+///<remarks>The name lookup and the connects to each address run on a thread of their own, and the connecting thread waits for the first to succeed,<br/>
+/// with the time left of the patience as its wait's timeout: no timer, which would need a thread-pool thread to fire. The first address gets a<br/>
 /// head start of <see cref="HeadStart"/>, then the next, of the other address family first, starts while the first is still pending<br/>
 /// (RFC 8305): an address that never answers, such as a link-local IPv6 address that another machine's firewall drops, costs a quarter of<br/>
 /// a second, not the operating system's 21 seconds. Compze.Tessaging's <c>TcpConnectByName</c> connects the same way.</remarks>
-///<remarks>A connect that fails on this machine, as Windows has it fail when no port is free (<see cref="INetwork.IsLocalFailure"/>), doesn't show<br/>
-/// whether the service runs. So its address is connected to again until a connect to it no longer fails so, or the patience ends. An address<br/>
-/// whose connects still failed so then decides what is thrown, however those to the other addresses failed: a<br/>
-/// <see cref="LocalConnectFailureException"/>.</remarks>
+///<remarks>It ends before the patience does only when a connect succeeds, or when what it met means that it found no service: the name doesn't<br/>
+/// resolve, or every address refused the connection. No other failure shows whether the service runs, such as one of the machine that<br/>
+/// connects, so the lookup or the connects are then made again until the patience ends.</remarks>
 ///<remarks>Each socket stays a blocking one throughout: on Unix, a socket switched back from non-blocking mode goes on emulating blocking<br/>
 /// I/O, which can need a thread-pool thread.</remarks>
 sealed partial class BlockingConnect
 {
    static readonly TimeSpan HeadStart = TimeSpan.FromMilliseconds(250);
+   static readonly TimeSpan PauseBeforeLookingUpAgain = TimeSpan.FromMilliseconds(200);
 
    readonly IAwaitableMonitor _outcomes = IAwaitableMonitor.New();
-   readonly Queue<AddressConnector> _finished = new();
    readonly INetwork _network;
    readonly EndPoint _service;
    readonly TimeSpan _patience;
+   readonly CancellationToken _cancellationToken;
    readonly long _startedAt = Stopwatch.GetTimestamp();
 
-   BlockingConnect(INetwork network, EndPoint service, TimeSpan patience)
+   ///<summary>The first connector that connected. Read and written under <see cref="_outcomes"/>, as are the two below.</summary>
+   AddressConnector? _connected;
+
+   ///<summary>What a connector threw that no failed connect throws: a bug.</summary>
+   ExceptionDispatchInfo? _unexpected;
+
+   bool _isOver;
+
+   BlockingConnect(INetwork network, EndPoint service, TimeSpan patience, CancellationToken cancellationToken)
    {
       _network = network;
       _service = service;
       _patience = patience;
+      _cancellationToken = cancellationToken;
    }
 
    ///<summary>Returns a blocking socket connected over <paramref name="network"/> to <paramref name="service"/>, which the caller owns.</summary>
-   ///<exception cref="NameResolutionTimeoutException">The host name lookup did not finish within <paramref name="patience"/>.</exception>
-   ///<exception cref="LocalConnectFailureException">The connects to one of the addresses still failed on this machine, as when it has no free port,<br/>
-   /// as <paramref name="patience"/> ended, and no other address answered.</exception>
-   ///<exception cref="TimeoutException">No address answered the connect within <paramref name="patience"/>.</exception>
+   ///<exception cref="ConnectFailedException">The name doesn't resolve or every address refused the connection, or no connection was made within<br/>
+   /// <paramref name="patience"/>.</exception>
    ///<exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
-   ///<exception cref="SocketException">The name doesn't resolve, or every address refused the connect or failed otherwise.</exception>
    internal static Socket To(INetwork network, EndPoint service, TimeSpan patience, CancellationToken cancellationToken)
    {
-      var connect = new BlockingConnect(network, service, patience);
-      IReadOnlyList<IPAddress> addresses = service is DnsEndPoint host ? connect.AddressesOf(host, cancellationToken) : [((IPEndPoint)service).Address];
-      return connect.FirstConnectionTo(InterleavingAddressFamilies(addresses, PortOf(service)), cancellationToken);
+      var connect = new BlockingConnect(network, service, patience, cancellationToken);
+      return connect.FirstConnectionTo(InterleavingAddressFamilies(connect.GetAddresses(), PortOf(service)));
    }
 
    static int PortOf(EndPoint service) => service switch
@@ -61,109 +66,114 @@ sealed partial class BlockingConnect
 
    TimeSpan TimeLeft => _patience - Stopwatch.GetElapsedTime(_startedAt) is var left && left > TimeSpan.Zero ? left : TimeSpan.Zero;
 
-   ///<summary>Why no address answered before the patience ended, as those still <paramref name="pending"/> show it.</summary>
-   Exception NothingAnswered(IEnumerable<AddressConnector> pending) =>
-      pending.Select(it => it.UnresolvedLocalFailure).FirstOrDefault(it => it != null) is {} localFailure
-         ? new LocalConnectFailureException(_service, _patience, localFailure)
-         : new TimeoutException($"Nothing answered a connect to {_service} within {_patience.TotalSeconds:0.#} seconds.");
+   ///<summary>Waits until <paramref name="condition"/> holds, for at most <paramref name="atMost"/> and the time left of the patience: returns<br/>
+   /// whether it does. It is evaluated under <see cref="_outcomes"/>.</summary>
+   bool Await(Func<bool> condition, TimeSpan atMost) =>
+      _outcomes.TryUpdateWhen(condition, () => {}, _cancellationToken, new WaitTimeout(TimeLeft < atMost ? TimeLeft : atMost));
 
-   IPAddress[] AddressesOf(DnsEndPoint host, CancellationToken cancellationToken)
+   IReadOnlyList<IPAddress> GetAddresses() => _service is DnsEndPoint host ? LookUp(host) : [((IPEndPoint)_service).Address];
+
+   IPAddress[] LookUp(DnsEndPoint host)
    {
-      IPAddress[]? resolved = null;
-      ExceptionDispatchInfo? failure = null;
-      OnAThreadOfItsOwn(() => _network.GetAddresses(host), addresses => resolved = addresses, failed => failure = failed);
-      if(!_outcomes.TryUpdateWhen(() => resolved != null || failure != null, () => {}, cancellationToken, new WaitTimeout(TimeLeft)))
-         throw new NameResolutionTimeoutException(host.Host, _patience);
-      return _outcomes.Read(() =>
+      SocketException? lastFailure = null;
+      while(true)
       {
-         failure?.Throw();
-         return resolved is { Length: > 0 } ? resolved : throw new SocketException((int)SocketError.NoData);
-      });
+         IPAddress[]? addresses = null;
+         ExceptionDispatchInfo? failure = null;
+         OnAThreadOfItsOwn(() =>
+                           {
+                              var found = _network.GetAddresses(host);
+                              _outcomes.Update(() => addresses = found);
+                           },
+                           failed => failure = failed);
+
+         if(!Await(() => addresses != null || failure != null, atMost: TimeLeft))
+            throw lastFailure == null
+                     ? new ConnectFailedException($"The lookup of the name {host.Host} didn't end within {_patience.TotalSeconds:0.#} seconds.", foundNoService: false, [])
+                     : LookupFailed(lastFailure);
+
+         if(addresses is { Length: > 0 }) return addresses;
+         if(failure is { SourceException: not SocketException }) failure.Throw();
+
+         lastFailure = failure?.SourceException as SocketException ?? new SocketException((int)SocketError.NoData);
+         if(lastFailure.SocketErrorCode is SocketError.HostNotFound or SocketError.NoData)
+            throw new ConnectFailedException($"The name {host.Host} doesn't resolve: {lastFailure.OperatingSystemMessage}", foundNoService: true, [lastFailure]);
+
+         Await(() => false, PauseBeforeLookingUpAgain);
+         if(TimeLeft == TimeSpan.Zero) throw LookupFailed(lastFailure);
+      }
+
+      ConnectFailedException LookupFailed(SocketException failure) =>
+         new($"The lookup of the name {host.Host} failed with {failure.SocketErrorCode}: {failure.OperatingSystemMessage}", foundNoService: false, [failure]);
    }
 
-   Socket FirstConnectionTo(Queue<IPEndPoint> addresses, CancellationToken cancellationToken)
+   Socket FirstConnectionTo(IReadOnlyList<IPEndPoint> addresses)
    {
-      var pending = new HashSet<AddressConnector>();
+      var connectors = addresses.Select(it => new AddressConnector(this, it)).ToList();
       try
       {
-         while(true)
+         foreach(var (index, connector) in connectors.Index())
          {
-            cancellationToken.ThrowIfCancellationRequested();
-            if(addresses.TryDequeue(out var address)) pending.Add(StartConnecting(address));
-
-            var untilTheNextAddress = addresses.Count == 0 || TimeLeft < HeadStart ? TimeLeft : HeadStart;
-            if(!_outcomes.TryUpdateWhen(() => _finished.Count != 0, _finished.Dequeue, out var finished, cancellationToken, new WaitTimeout(untilTheNextAddress)))
-            {
-               if(TimeLeft == TimeSpan.Zero) throw NothingAnswered(pending);
-               continue;
-            }
-
-            pending.Remove(finished);
-            if(finished.Connected is {} connected) return connected;
-            finished.Stop();
-
-            //bug: When the connects to several addresses fail differently, what is thrown tells of only one of them, here and in NothingAnswered.
-            //   On Linux with IPv6 turned off, the message says of localhost that ::1 can't be assigned, and not that 127.0.0.1 refused the connect.
-            var failure = finished.Failure!;
-            if(failure.SourceException is not SocketException || (addresses.Count == 0 && pending.Count == 0)) failure.Throw();
+            StartConnecting(connector);
+            Await(() => IsDecided() || connectors.Take(index + 1).All(it => it.LastFailure != null), atMost: HeadStart);
+            if(_outcomes.Read(IsDecided)) break;
          }
+
+         Await(IsDecided, atMost: TimeLeft);
+         return _outcomes.Update(() =>
+         {
+            _unexpected?.Throw();
+            return _connected?.HandOverSocket()
+                ?? throw new ConnectFailedException(string.Join(" ", connectors.Select(it => it.Describe())), foundNoService: WasRefusedEverywhere(), [..connectors.Select(it => it.LastFailure).OfType<SocketException>()]);
+         });
       }
       finally
       {
-         foreach(var connector in pending) connector.Stop();
+         _outcomes.Update(() =>
+         {
+            _isOver = true;
+            connectors.ForEach(it => it.Dispose());
+         });
       }
+
+      bool IsDecided() => _connected != null || _unexpected != null || WasRefusedEverywhere();
+      bool WasRefusedEverywhere() => connectors.All(it => it.WasRefused);
    }
 
-   AddressConnector StartConnecting(IPEndPoint address)
-   {
-      var connector = new AddressConnector(_network, address);
-      OnAThreadOfItsOwn(connector.Connect,
-                        connected =>
-                        {
-                           connector.Connected = connected;
-                           _finished.Enqueue(connector);
-                        },
-                        failure =>
-                        {
-                           connector.Failure = failure;
-                           _finished.Enqueue(connector);
-                        });
-      return connector;
-   }
+   void StartConnecting(AddressConnector connector) => OnAThreadOfItsOwn(connector.Connect, failure => _unexpected ??= failure);
+
+   ///<summary>Notes that <paramref name="connector"/> has connected: the first decides, and the socket of another is disposed with the rest.</summary>
+   void HasConnected(AddressConnector connector) => _outcomes.Update(() => _connected ??= connector);
 
    ///<summary>The addresses, alternating between the families, starting with the first address's: an address of the other family is tried<br/>
    /// second, as RFC 8305 has it, since what keeps one address from answering is often the whole family's route.</summary>
-   static Queue<IPEndPoint> InterleavingAddressFamilies(IReadOnlyList<IPAddress> addresses, int port)
+   static List<IPEndPoint> InterleavingAddressFamilies(IReadOnlyList<IPAddress> addresses, int port)
    {
       var preferred = new Queue<IPAddress>(addresses.Where(it => it.AddressFamily == addresses[0].AddressFamily));
       var other = new Queue<IPAddress>(addresses.Where(it => it.AddressFamily != addresses[0].AddressFamily));
-      var ordered = new Queue<IPEndPoint>();
+      var ordered = new List<IPEndPoint>();
       while(preferred.Count != 0 || other.Count != 0)
       {
-         if(preferred.TryDequeue(out var first)) ordered.Enqueue(new IPEndPoint(first, port));
-         if(other.TryDequeue(out var second)) ordered.Enqueue(new IPEndPoint(second, port));
+         if(preferred.TryDequeue(out var first)) ordered.Add(new IPEndPoint(first, port));
+         if(other.TryDequeue(out var second)) ordered.Add(new IPEndPoint(second, port));
       }
       return ordered;
    }
 
-   ///<summary>Runs the blocking <paramref name="operation"/> on a thread of its own, and hands its outcome, a failure included, to the<br/>
-   /// connecting thread, under <see cref="_outcomes"/>, which wakes its wait.</summary>
-   void OnAThreadOfItsOwn<T>(Func<T> operation, Action<T> succeeded, Action<ExceptionDispatchInfo> failed) =>
+   ///<summary>Runs the blocking <paramref name="operation"/> on a thread of its own, and hands what it throws to <paramref name="failed"/>, under<br/>
+   /// <see cref="_outcomes"/>, which wakes the connecting thread's wait.</summary>
+   void OnAThreadOfItsOwn(Action operation, Action<ExceptionDispatchInfo> failed) =>
       new Thread(() =>
       {
-         T result;
          try
          {
-            result = operation();
+            operation();
          }
-#pragma warning disable CA1031 // A thread's entry point: every failure of the lookup or the connect is handed to the connecting thread, which throws it.
+#pragma warning disable CA1031 // A thread's entry point: every failure of the lookup or the connects is handed to the connecting thread, which throws it.
          catch(Exception failure)
 #pragma warning restore CA1031
          {
             _outcomes.Update(() => failed(ExceptionDispatchInfo.Capture(failure)));
-            return;
          }
-
-         _outcomes.Update(() => succeeded(result));
       }) { IsBackground = true, Name = "Compze.DbPool connect to its service" }.Start();
 }

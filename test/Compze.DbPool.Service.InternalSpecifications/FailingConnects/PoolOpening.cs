@@ -5,7 +5,7 @@ using Compze.DbPool.ServiceClient._private;
 using Compze.DbPool.ServiceClient._private.Connecting;
 using Compze.Threading.Tasks;
 
-namespace Compze.DbPool.Service.InternalSpecifications.WithNoFreePort;
+namespace Compze.DbPool.Service.InternalSpecifications.FailingConnects;
 
 ///<summary>How a request to open a pool ended, made through a <see cref="DbPoolServiceClient"/> of a specification's own, which knows of the<br/>
 /// service only what its own requests have shown it, as the client of a new process does.</summary>
@@ -40,9 +40,9 @@ sealed class PoolOpening
    }
 
    ///<summary>How the first request of a new client ends, made synchronously by one client and asynchronously by another, beside each other. Each<br/>
-   /// connects over a network of its own, as <paramref name="newConnectBehavior"/> has it.</summary>
-   internal static async Task<IReadOnlyList<PoolOpening>> FirstOfNewClientsAsync(string address, Func<NetworkTestDouble.ConnectBehavior> newConnectBehavior) =>
-      await BothWaysAsync(NewClient(address, new NetworkTestDouble(newConnectBehavior())), NewClient(address, new NetworkTestDouble(newConnectBehavior())));
+   /// connects over a network of its own, which <paramref name="newNetwork"/> returns.</summary>
+   internal static async Task<IReadOnlyList<PoolOpening>> FirstOfNewClientsAsync(string address, Func<NetworkTestDouble> newNetwork) =>
+      await BothWaysAsync(NewClient(address, newNetwork()), NewClient(address, newNetwork()));
 
    ///<summary>How a synchronous request of <paramref name="synchronousClient"/> ends, and an asynchronous one of<br/>
    /// <paramref name="asynchronousClient"/>, beside each other.</summary>

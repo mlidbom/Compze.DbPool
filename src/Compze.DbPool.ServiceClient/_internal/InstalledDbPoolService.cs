@@ -17,9 +17,9 @@ static class InstalledDbPoolService
       if(!OperatingSystem.IsWindows()) return null;
       var howToStartIt = new List<string>();
       if(TheRegistryHasTheKey($@"SYSTEM\CurrentControlSet\Services\{Name}"))
-         howToStartIt.Add($"A DbPool service is installed on this machine as the Windows service {Name}: start it, as 'Start-Service {Name}' does in an elevated prompt.");
+         howToStartIt.Add($"A DbPool service is installed on this machine as the Windows service {Name}: if it isn't running, start it, as 'Start-Service {Name}' does in an elevated prompt.");
       if(TheScheduledTaskExists())
-         howToStartIt.Add($"A DbPool service is installed on this machine as the scheduled task {Name}, which starts when its user logs on: start it, as 'Start-ScheduledTask {Name}' does.");
+         howToStartIt.Add($"A DbPool service is installed on this machine as the scheduled task {Name}, which starts when its user logs on: if it isn't running, start it, as 'Start-ScheduledTask {Name}' does.");
       return howToStartIt.Count == 0 ? null : string.Join(" ", howToStartIt);
    }
 

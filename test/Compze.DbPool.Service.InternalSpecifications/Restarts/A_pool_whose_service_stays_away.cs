@@ -25,8 +25,8 @@ public class A_pool_whose_service_stays_away : DbPoolServiceSpecification
       _tookUntilItFailed = stopwatch.Elapsed;
    }
 
-   [PCT] public void the_reservation_fails_saying_that_the_service_has_been_unreachable_and_that_nothing_listens_at_its_address() =>
-      _whyItFailed.Must().StartWith("The DbPool service at").Contain("has been unreachable for").Contain(": nothing listens at");
+   [PCT] public void the_reservation_fails_saying_that_the_service_has_been_unreachable_and_that_its_address_refused_the_connection() =>
+      _whyItFailed.Must().StartWith("The DbPool service at").Contain("has been unreachable for").Contain(" refused the connection. The PostgreSQL");
 
    [PCT] public void the_reservation_fails_once_the_service_has_been_unreachable_for_30_seconds() =>
       _tookUntilItFailed.Must().BeGreaterThanOrEqualTo(PatienceWithAnUnreachableService - TimeSpan.FromSeconds(1)).BeLessThan(PatienceWithAnUnreachableService + TimeSpan.FromSeconds(5));

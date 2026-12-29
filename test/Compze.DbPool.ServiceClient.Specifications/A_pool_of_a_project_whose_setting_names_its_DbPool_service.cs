@@ -91,8 +91,8 @@ public abstract class A_pool_of_a_project_whose_setting_names_its_DbPool_service
       [PCT] public void the_projects_runtime_configuration_holds_the_setting() =>
          AppContext.GetData(TheSettingsRuntimeName).Must().Be(TheProjectsSetting);
 
-      [PCT] public void it_is_told_that_nothing_listens_at_the_address_the_setting_names() =>
-         TheThrown<DbPoolServiceNotFoundException>().Message.Must().Contain($"nothing listens at {TheProjectsSetting}, which the project's setting CompzeDbPoolService names");
+      [PCT] public void it_is_told_that_the_address_the_setting_names_refused_the_connection() =>
+         TheThrown<DbPoolServiceNotFoundException>().Message.Must().Contain($"connecting to {TheProjectsSetting}, which the project's setting CompzeDbPoolService names, failed. {TheProjectsSetting} refused the connection.");
    }
 
    public class set_to_no_address : A_pool_of_a_project_whose_setting_names_its_DbPool_service

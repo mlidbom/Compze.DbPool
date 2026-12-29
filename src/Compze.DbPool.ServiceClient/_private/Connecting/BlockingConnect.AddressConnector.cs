@@ -1,85 +1,81 @@
 using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
-using System.Runtime.ExceptionServices;
-using Compze.Threading.ResourceAccess;
 
 namespace Compze.DbPool.ServiceClient._private.Connecting;
 
 sealed partial class BlockingConnect
 {
-   ///<summary>Connects to one address of the service's machine: again after each connect that failed on this machine<br/>
-   /// (<see cref="INetwork.IsLocalFailure"/>), until one connects, or fails otherwise, or the connector is stopped. Each connect has a socket of its<br/>
-   /// own.</summary>
-   sealed class AddressConnector
+   ///<summary>Connects to one address of the service's machine: again after each connect that failed, until one connects, or the<br/>
+   /// <see cref="BlockingConnect"/> is over. Each connect has a socket of its own.</summary>
+   ///<remarks>It connects again to an address that refused too: as long as another address keeps the <see cref="BlockingConnect"/> undecided, the<br/>
+   /// service may come to listen at this one, as when it restarts.</remarks>
+   ///<remarks>Only <see cref="Connect"/>'s thread changes its state, under <see cref="_outcomes"/>, under which the connecting thread reads it.</remarks>
+   sealed class AddressConnector : IDisposable
    {
-      static readonly TimeSpan PauseAfterLocalFailure = TimeSpan.FromMilliseconds(200);
+      static readonly TimeSpan PauseBeforeConnectingAgain = TimeSpan.FromMilliseconds(200);
 
-      ///<summary>How long a connect must have waited for an answer to show that nothing answers. The packet that asks for the connection may be<br/>
-      /// lost, and Windows sends it again after up to 3 seconds.</summary>
+      ///<summary>How long a connect must have waited for an answer for the address to be described by that, rather than by how the connect before it<br/>
+      /// failed. The packet that asks for the connection may be lost, and Windows sends it again after up to 3 seconds.</summary>
       static readonly TimeSpan LongEnoughForAnAnswer = TimeSpan.FromSeconds(3);
 
-      readonly INetwork _network;
+      readonly BlockingConnect _owner;
       readonly IPEndPoint _address;
-      readonly IThreadShared<Progress> _progress = IThreadShared.New(new Progress());
 
-      internal AddressConnector(INetwork network, IPEndPoint address)
+      ///<summary>The socket of the connect under way, or of the connection it made. Null before the first connect, and between two.</summary>
+      Socket? _socket;
+
+      long _connectStartedAt;
+      int _failures;
+
+      internal AddressConnector(BlockingConnect owner, IPEndPoint address)
       {
-         _network = network;
+         _owner = owner;
          _address = address;
       }
 
-      ///<summary>The socket that <see cref="Connect"/> returned, or null when it threw. Set under <see cref="_outcomes"/>, as the connector joins<br/>
-      /// <see cref="_finished"/>, as is <see cref="Failure"/>.</summary>
-      internal Socket? Connected { get; set; }
+      ///<summary>What the last connect that failed threw, or null when none has failed.</summary>
+      internal SocketException? LastFailure { get; private set; }
 
-      ///<summary>What <see cref="Connect"/> threw, or null when it didn't.</summary>
-      internal ExceptionDispatchInfo? Failure { get; set; }
+      internal bool WasRefused => LastFailure is { SocketErrorCode: SocketError.ConnectionRefused };
 
-      ///<summary>While <see cref="Connect"/> runs: how the last connect that failed on this machine did, unless the one after it has waited for an<br/>
-      /// answer for <see cref="LongEnoughForAnAnswer"/>. Null too when none failed so.</summary>
-      internal SocketException? UnresolvedLocalFailure => _progress.Locked(it => it.ConnectStartedAt is {} startedAt && Stopwatch.GetElapsedTime(startedAt) >= LongEnoughForAnAnswer ? null : it.LocalFailure);
-
-      ///<summary>Returns a blocking socket connected to the address. Throws what the first connect threw that failed otherwise than on this machine,<br/>
-      /// and an <see cref="OperationCanceledException"/> once the connector is stopped.</summary>
-      internal Socket Connect()
+      ///<summary>Returns once a connect has connected, or the <see cref="BlockingConnect"/> is over. Throws what a connect threw other than a<br/>
+      /// <see cref="SocketException"/>.</summary>
+      internal void Connect()
       {
          while(true)
          {
             try
             {
-               var socket = StartConnect();
-               _network.Connect(socket, _address);
-               return socket;
+               if(StartConnect() is not {} socket) return;
+               if(_failures == 1 && LastFailure is {} first && !WasRefused) Console.Error.WriteLine($"Compze.DbPool: {DescribeFailure(first)} Connecting again.");
+               _owner._network.Connect(socket, _address);
+               _owner.HasConnected(this);
+               return;
             }
-            catch(SocketException failure) when(_network.IsLocalFailure(failure))
+            catch(SocketException failure)
             {
-               NoteLocalFailure(failure);
+               NoteFailure(failure);
                Thread.Sleep(PauseBeforeNextConnect);
             }
          }
       }
 
-      Socket StartConnect() => _progress.Locked(it =>
+      ///<summary>The socket of the next connect, or null when the <see cref="BlockingConnect"/> is over.</summary>
+      Socket? StartConnect() => _owner._outcomes.Update(() =>
       {
-         if(it.IsStopped) throw new OperationCanceledException($"Connecting to {_address} was stopped.");
-         it.Socket = new Socket(_address.AddressFamily, SocketType.Stream, ProtocolType.Tcp);
-         it.ConnectStartedAt = Stopwatch.GetTimestamp();
-         return it.Socket;
+         if(_owner._isOver) return null;
+         _connectStartedAt = Stopwatch.GetTimestamp();
+         return _socket = new Socket(_address.AddressFamily, SocketType.Stream, ProtocolType.Tcp);
       });
 
-      void NoteLocalFailure(SocketException failure)
+      void NoteFailure(SocketException failure) => _owner._outcomes.Update(() =>
       {
-         var localFailures = _progress.Locked(it =>
-         {
-            it.EndConnect();
-            it.LocalFailure = failure;
-            return ++it.LocalFailures;
-         });
-         if(localFailures == 1) Console.Error.WriteLine($"Compze.DbPool: a connect to {_address} failed on this machine with {failure.SocketErrorCode}, as when no port is free. Connecting again.");
-      }
+         Dispose();
+         LastFailure = failure;
+         _failures++;
+      });
 
-      ///<summary>How long to wait after the last connect, which failed on this machine, before the next.</summary>
       TimeSpan PauseBeforeNextConnect
       {
          get
@@ -87,41 +83,39 @@ sealed partial class BlockingConnect
             //hack: Windows' port tracker (fse.sys, on with Hyper-V) can fail a connect whose port Windows picks, as if none were free, while
             //   thousands are, so the second connect follows at once. See windows-port-tracker-fails-a-random-port in
             //   dev_docs/hacks-and-fragile-ways.md.
-            var mayBeThePortTracker = _progress.Locked(it => it is { LocalFailures: 1, LocalFailure.SocketErrorCode: SocketError.NoBufferSpaceAvailable });
-            return mayBeThePortTracker ? TimeSpan.Zero : PauseAfterLocalFailure;
+            var mayBeThePortTracker = _failures == 1 && LastFailure is { SocketErrorCode: SocketError.NoBufferSpaceAvailable };
+            return mayBeThePortTracker ? TimeSpan.Zero : PauseBeforeConnectingAgain;
          }
       }
 
-      ///<summary>Ends the connect under way, or the connection it made, and has <see cref="Connect"/> start no other.</summary>
-      internal void Stop() => _progress.Locked(it =>
+      ///<summary>The socket of the connection that was made, which the caller owns from now on.</summary>
+      internal Socket HandOverSocket()
       {
-         it.IsStopped = true;
-         it.EndConnect();
-      });
+         var socket = _socket ?? throw new InvalidOperationException($"No connection to {_address} was made.");
+         _socket = null;
+         return socket;
+      }
 
-      ///<summary>How far <see cref="Connect"/> has come.</summary>
-      sealed class Progress
+      ///<summary>Ends the connect under way, if any, or the connection it made.</summary>
+      public void Dispose()
       {
-         internal bool IsStopped { get; set; }
+         _socket?.Dispose();
+         _socket = null;
+      }
 
-         ///<summary>The socket of the last connect, null in the pause after one.</summary>
-         internal Socket? Socket { get; set; }
+      ///<summary>What became of the connects to the address, in a sentence that says only what was observed.</summary>
+      internal string Describe()
+      {
+         var hasWaited = Stopwatch.GetElapsedTime(_connectStartedAt);
+         if(_socket != null && (LastFailure == null || hasWaited >= LongEnoughForAnAnswer)) return $"{_address} gave no answer within {hasWaited.TotalSeconds:0.#} seconds.";
+         return LastFailure != null ? DescribeFailure(LastFailure) : $"There was no time to connect to {_address}.";
+      }
 
-         ///<summary>When the last connect started, null in the pause after one.</summary>
-         internal long? ConnectStartedAt { get; set; }
-
-         ///<summary>What the last connect that failed on this machine threw.</summary>
-         internal SocketException? LocalFailure { get; set; }
-
-         ///<summary>How many of the connects failed on this machine.</summary>
-         internal int LocalFailures { get; set; }
-
-         internal void EndConnect()
-         {
-            Socket?.Dispose();
-            Socket = null;
-            ConnectStartedAt = null;
-         }
+      string DescribeFailure(SocketException failure)
+      {
+         if(failure.SocketErrorCode == SocketError.ConnectionRefused) return $"{_address} refused the connection.";
+         var possibleCause = _owner._network.FindPossibleCause(failure.SocketErrorCode, _address) is {} cause ? $", as can happen when {cause}" : "";
+         return $"The connect to {_address} failed with {failure.SocketErrorCode}{possibleCause}: {failure.OperatingSystemMessage}";
       }
    }
 }

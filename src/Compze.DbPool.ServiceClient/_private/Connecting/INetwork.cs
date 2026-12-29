@@ -9,7 +9,9 @@ namespace Compze.DbPool.ServiceClient._private.Connecting;
 interface INetwork
 {
    ///<summary>The network of the operating system that this process runs on.</summary>
-   static INetwork OperatingSystem { get; } = System.OperatingSystem.IsWindows() ? new WindowsNetwork() : new OperatingSystemNetwork();
+   static INetwork OperatingSystem { get; } = System.OperatingSystem.IsWindows() ? new WindowsNetwork()
+                                              : System.OperatingSystem.IsLinux() ? new LinuxNetwork()
+                                              : new OperatingSystemNetwork();
 
    ///<summary>Looks up the addresses of <paramref name="host"/>.</summary>
    IPAddress[] GetAddresses(DnsEndPoint host);
@@ -17,7 +19,7 @@ interface INetwork
    ///<summary>Connects <paramref name="socket"/>, a blocking one, to <paramref name="address"/>.</summary>
    void Connect(Socket socket, IPEndPoint address);
 
-   ///<summary>Whether <paramref name="failure"/>, which a connect threw, is one that the operating system returns when no port is free. The connect<br/>
-   /// then failed on this machine, before it reached the service's, and doesn't show whether the service runs.</summary>
-   bool IsLocalFailure(SocketException failure);
+   ///<summary>What is known to bring about the <paramref name="error"/> of a connect to <paramref name="address"/>, where the operating system's own<br/>
+   /// message doesn't tell, such as <c>no port is free on this machine</c>. Null when nothing is known. It needn't be the cause.</summary>
+   string? FindPossibleCause(SocketError error, IPEndPoint address);
 }

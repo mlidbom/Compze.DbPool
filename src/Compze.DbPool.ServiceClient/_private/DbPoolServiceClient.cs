@@ -11,13 +11,13 @@ namespace Compze.DbPool.ServiceClient._private;
 ///<summary>This process's client of the DbPool service at one address: one for each such address, shared by every pool in the process, for<br/>
 /// as long as the process lives. Each request goes over a connection of its own, which carries the request and the service's answer<br/>
 /// (<see cref="DbPoolServiceWire"/>). The connection that opened a pool then holds the pool open, for as long as the pool keeps it.</summary>
-///<remarks>Until the process has had an answer from the service, a request tells at once that no service is there: when its machine's name<br/>
-/// doesn't resolve, nothing listens at the address, nothing answers the connect within <see cref="PatienceWhileFindingTheService"/>, or<br/>
-/// what answers is no DbPool service of this version; and, once <see cref="DbPoolServiceWire.PatienceForAnAnswer"/> has passed, that what<br/>
-/// listens gave its request no answer. A request whose connects failed on this machine for <see cref="PatienceWhileFindingTheService"/>, as when<br/>
-/// no port is free, tells that instead, as it doesn't show whether the service is there. Once the process has had an answer, an exchange<br/>
-/// that fails, as when the service restarts, is made again until the service has been unreachable for<br/>
-/// <see cref="PatienceWithAnUnreachableService"/>: making a request twice has the effect of making it once.</remarks>
+///<remarks>Until the process has had an answer from the service, a request tells at once when what it met means that no service was found: when<br/>
+/// its machine's name doesn't resolve, every address of the machine refused the connection, or what answers is no DbPool service of this<br/>
+/// version. No other failure shows whether the service runs: a request then tells what happened once it has tried for<br/>
+/// <see cref="PatienceWhileFindingTheService"/>, or once what accepted its connection has given no answer for<br/>
+/// <see cref="DbPoolServiceWire.PatienceForAnAnswer"/>. Once the process has had an answer, an exchange that fails, as when the service<br/>
+/// restarts, is made again until the service has been unreachable for <see cref="PatienceWithAnUnreachableService"/>: making a request twice<br/>
+/// has the effect of making it once.</remarks>
 ///<remarks>The synchronous <see cref="Exchange{TAnswer}"/> needs no thread-pool thread, as a pool's reservations are synchronous, as<br/>
 /// <see cref="IReservedDatabase.OpenConnection"/> is, and a test's first may be made while the other tests keep every thread-pool<br/>
 /// thread busy: it connects with <see cref="BlockingConnect"/>, and reads and writes the blocking socket, whose own timeouts end a wait for<br/>
@@ -64,8 +64,8 @@ sealed class DbPoolServiceClient
 
    ///<summary>Makes <paramref name="request"/> of the service and returns its answer, once the service didn't refuse: throws<br/>
    /// <see cref="DbPoolServiceRefusedException"/> when it did, <see cref="DbPoolServiceNotFoundException"/> when the process looked for the<br/>
-   /// service for the first time and found none, and <see cref="DbPoolServiceUnreachableException"/> when the service it had found stayed<br/>
-   /// unreachable too long, or when the connects that looked for it failed on this machine, as when no port is free.</summary>
+   /// service for the first time and found none, and <see cref="DbPoolServiceUnreachableException"/> when it couldn't learn whether the service<br/>
+   /// runs, or when the service it had found stayed unreachable too long.</summary>
    internal TAnswer Exchange<TAnswer>(RequestAnsweredWith<TAnswer> request, CancellationToken cancellationToken) where TAnswer : AnswerOfTheDbPoolService
    {
       var answered = ExchangeKeepingTheConnection(request, cancellationToken);
@@ -240,39 +240,17 @@ sealed class DbPoolServiceClient
       {
          socket = BlockingConnect.To(_network, _service.EndPoint, patience, cancellationToken);
       }
-      catch(SocketException failed) when(failed.SocketErrorCode is SocketError.HostNotFound or SocketError.NoData)
+      catch(ConnectFailedException failed)
       {
-         throw TheConnectFailed($"the name of the machine at {ServiceAddress}, {_whereTheAddressComesFrom}, doesn't resolve.", failed);
-      }
-      catch(SocketException failed) when(failed.SocketErrorCode == SocketError.ConnectionRefused)
-      {
-         throw TheConnectFailed($"nothing listens at {ServiceAddress}, {_whereTheAddressComesFrom}.", failed);
-      }
-      catch(SocketException failed)
-      {
-         throw TheConnectFailed($"connecting to {ServiceAddress}, {_whereTheAddressComesFrom}, failed: {failed.Message}", failed);
-      }
-      catch(LocalConnectFailureException failed)
-      {
-         throw new ExchangeFailedException(ExchangeFailedException.Failure.TheConnectOnThisMachine,
-                                           $"connecting to {ServiceAddress}, {_whereTheAddressComesFrom}, failed on this machine, and didn't succeed within {patience.TotalSeconds:0.#} seconds. It failed with {failed.Failure.SocketErrorCode}, as when no port is free, which doesn't show whether the service runs: {failed.Failure.Message}",
-                                           failed);
-      }
-      catch(NameResolutionTimeoutException timedOut)
-      {
-         throw TheConnectFailed($"{timedOut.Message} The DbPool service address is {ServiceAddress}, {_whereTheAddressComesFrom}.", timedOut);
-      }
-      catch(TimeoutException timedOut)
-      {
-         throw TheConnectFailed($"nothing answered a connect to {ServiceAddress}, {_whereTheAddressComesFrom}, within {patience.TotalSeconds:0.#} seconds: the machine is off or out of reach, or a firewall drops the connection.", timedOut);
+         throw failed.FoundNoService
+                  ? new ExchangeFailedException(ExchangeFailedException.Failure.FoundNoService, $"connecting to {ServiceAddress}, {_whereTheAddressComesFrom}, failed. {failed.Message}", failed)
+                  : new ExchangeFailedException(ExchangeFailedException.Failure.TheConnect, $"connecting to {ServiceAddress}, {_whereTheAddressComesFrom}, didn't succeed within {patience.TotalSeconds:0.#} seconds. {failed.Message}", failed);
       }
 
       socket.NoDelay = true;
       socket.ReceiveTimeout = socket.SendTimeout = (int)DbPoolServiceWire.PatienceForAnAnswer.TotalMilliseconds;
       return new ConnectionToTheService(socket);
    }
-
-   static ExchangeFailedException TheConnectFailed(string why, Exception cause) => new(ExchangeFailedException.Failure.TheConnect, why, cause);
 
    ExchangeFailedException TheAnswerWasLost(Exception cause) =>
       new(ExchangeFailedException.Failure.TheAnswerWasLost,
@@ -284,19 +262,25 @@ sealed class DbPoolServiceClient
    static bool IsATimeout(Exception cause) => cause is OperationCanceledException || cause.InnerException is SocketException { SocketErrorCode: SocketError.TimedOut };
 
    ExchangeFailedException TheAnswerWasUnreadable(UnreadableDbPoolServiceMessageException unreadable) =>
-      new(ExchangeFailedException.Failure.TheAnswerWasUnreadable, $"what answers at {ServiceAddress}, {_whereTheAddressComesFrom}, answered as no DbPool service of this version: {unreadable.Message}", unreadable);
+      new(ExchangeFailedException.Failure.FoundNoService,
+          $"what answers at {ServiceAddress}, {_whereTheAddressComesFrom}, answered as no DbPool service of this version: {unreadable.Message} It may be a DbPool service older than this client, which speaks another protocol, or another program.",
+          unreadable);
 
    ///<summary>The address of the service as <see cref="DbPoolServiceAddress.Parse"/> reads it, such as <c>192.168.0.11:7531</c>, for a message to<br/>
    /// name.</summary>
    internal string ServiceAddress => _service.ToString();
 
-   ///<summary>How to start a DbPool service: first the one installed on this machine, when the service's address is of this machine and a<br/>
-   /// service is installed here (<see cref="InstalledDbPoolService"/>).</summary>
-   string HowToStartAService => _service.IsOfThisMachine && InstalledDbPoolService.HowToStartTheOneOnThisMachine() is {} howToStartTheInstalledOne
-                                   ? $"{howToStartTheInstalledOne} {HowToStartAnyService}"
-                                   : HowToStartAnyService;
-
-   static string HowToStartAnyService => $"The PostgreSQL, MySQL and SQL Server pools reserve their databases from a DbPool service: start one on this machine, as the .NET tool Compze.DbPool.Service does with 'compze-dbpool-service run', or name the machine and port of one, such as '192.168.0.11:7531', in the test project's build property {DbPoolServiceProjectSetting.Name}.";
+   ///<summary>How to start a DbPool service, for when none runs, which this process can't know: first the one installed on this machine, when the<br/>
+   /// service's address is of this machine and a service is installed here (<see cref="InstalledDbPoolService"/>).</summary>
+   string HowToStartAServiceIfNoneRuns
+   {
+      get
+      {
+         var installedHere = _service.IsOfThisMachine && InstalledDbPoolService.HowToStartTheOneOnThisMachine() is {} howToStartTheInstalledOne ? $"{howToStartTheInstalledOne} " : "";
+         return $"The PostgreSQL, MySQL and SQL Server pools reserve their databases from a DbPool service. {installedHere}If no DbPool service runs, start one on this machine, as the .NET tool Compze.DbPool.Service does with 'compze-dbpool-service run'. "
+              + $"If one runs elsewhere, name its machine and port, such as '192.168.0.11:7531', in the test project's build property {DbPoolServiceProjectSetting.Name}.";
+      }
+   }
 
    ///<summary>What the process knows of the service: whether it has had an answer from it, after which a request waits for a service that<br/>
    /// restarts.</summary>
@@ -343,7 +327,7 @@ sealed class DbPoolServiceClient
       {
          if(_isASearchForTheService)
          {
-            if(failed.ShowsThatNoServiceIsThere || Left(PatienceWhileFindingTheService, _requestStartedAt) <= PauseBeforeTryingAgain)
+            if(failed.WhatFailed == ExchangeFailedException.Failure.FoundNoService || Left(PatienceWhileFindingTheService, _requestStartedAt) <= PauseBeforeTryingAgain)
                throw SearchFailed(failed);
          } else
          {
@@ -356,29 +340,26 @@ sealed class DbPoolServiceClient
          Console.Error.WriteLine($"Compze.DbPool: an exchange with the DbPool service failed: {failed.Message} Trying again.");
       }
 
-      ///<summary>What a request throws as <paramref name="failed"/> ends the search for the service: how to start a service only where nothing<br/>
-      /// listens, or what answered is no DbPool service. What listens and gave no answer may be the service, too busy to answer, and<br/>
-      /// where the connects failed on this machine, the service may run.</summary>
+      ///<summary>What a request throws as <paramref name="failed"/> ends the search for the service: <see cref="DbPoolServiceNotFoundException"/> only<br/>
+      /// when it means that no service was found. How to start one isn't told when something accepted the connection and gave no answer: it may<br/>
+      /// be the service, too busy to answer.</summary>
       Exception SearchFailed(ExchangeFailedException failed) => failed.WhatFailed switch
       {
-         ExchangeFailedException.Failure.TheConnectOnThisMachine => new DbPoolServiceUnreachableException($"The DbPool service could not be reached: {failed.Message}", failed),
-         ExchangeFailedException.Failure.TheAnswerWasLost        => new DbPoolServiceNotFoundException($"No DbPool service answered: {failed.Message}", failed),
-         ExchangeFailedException.Failure.TheAnswerWasUnreadable  => new DbPoolServiceNotFoundException($"No DbPool service was found: {failed.Message} It may be a DbPool service older than this client, which speaks another protocol, or another program. {_client.HowToStartAService}", failed),
-         _                                                       => new DbPoolServiceNotFoundException($"No DbPool service was found: {failed.Message} {_client.HowToStartAService}", failed)
+         ExchangeFailedException.Failure.FoundNoService   => new DbPoolServiceNotFoundException($"No DbPool service was found: {failed.Message} {_client.HowToStartAServiceIfNoneRuns}", failed),
+         ExchangeFailedException.Failure.TheConnect       => new DbPoolServiceUnreachableException($"The DbPool service could not be reached: {failed.Message} That doesn't show whether a DbPool service runs there. {_client.HowToStartAServiceIfNoneRuns}", failed),
+         ExchangeFailedException.Failure.TheAnswerWasLost => new DbPoolServiceUnreachableException($"No DbPool service answered: {failed.Message}", failed),
+         _                                                => throw new UnreachableException($"{failed.WhatFailed} is no {nameof(ExchangeFailedException.Failure)}.")
       };
 
-      ///<summary>Why the service the process had found was lost: since <paramref name="since"/> ago, by <paramref name="first"/>. The<br/>
-      /// <paramref name="last"/> failure tells whether something answers the connect now: how to start a service only where nothing does, and the<br/>
-      /// connects didn't fail on this machine.</summary>
+      ///<summary>Why the service the process had found was lost, <paramref name="since"/> ago: by <paramref name="first"/>, and by<br/>
+      /// <paramref name="last"/> too when that failed otherwise. How to start a service isn't told when something accepts the connection now.</summary>
       string WhyTheServiceWasLost(ExchangeFailedException last, ExchangeFailedException first, TimeSpan since)
       {
          var theService = $"The DbPool service at {_client.ServiceAddress}, {_client._whereTheAddressComesFrom},";
-         return last.WhatFailed switch
-         {
-            ExchangeFailedException.Failure.TheAnswerWasLost        => $"{theService} has given no answer for {since.TotalSeconds:0} seconds: {first.Message}",
-            ExchangeFailedException.Failure.TheConnectOnThisMachine => $"{theService} has been unreachable for {since.TotalSeconds:0} seconds: {(first == last ? "" : $"{first.Message} Then ")}{last.Message}",
-            _                                                       => $"{theService} has been unreachable for {since.TotalSeconds:0} seconds: {first.Message} {_client.HowToStartAService}"
-         };
+         var howItFailed = first.Message == last.Message ? first.Message : $"{first.Message} Then {last.Message}";
+         return last.WhatFailed == ExchangeFailedException.Failure.TheAnswerWasLost
+                   ? $"{theService} has given no answer for {since.TotalSeconds:0} seconds: {howItFailed}"
+                   : $"{theService} has been unreachable for {since.TotalSeconds:0} seconds: {howItFailed} {_client.HowToStartAServiceIfNoneRuns}";
       }
    }
 
@@ -400,25 +381,19 @@ sealed class DbPoolServiceClient
    {
       internal enum Failure
       {
-         ///<summary>The connect failed: the name doesn't resolve, nothing listens, or nothing answered.</summary>
+         ///<summary>What the exchange met means that no DbPool service of this version was found: the machine's name doesn't resolve, every address<br/>
+         /// refused the connection, or what answered is no answer of this version of the protocol.</summary>
+         FoundNoService,
+
+         ///<summary>No connection was made for as long as the connect could wait for one, which doesn't show whether a service runs.</summary>
          TheConnect,
 
-         ///<summary>The connect failed on this machine, as when no port is free, for as long as it could be made again.</summary>
-         TheConnectOnThisMachine,
-
          ///<summary>The connection ended before the whole answer came, or no answer came in time.</summary>
-         TheAnswerWasLost,
-
-         ///<summary>What answered is no answer of this version of the protocol.</summary>
-         TheAnswerWasUnreadable
+         TheAnswerWasLost
       }
 
       internal ExchangeFailedException(Failure whatFailed, string message, Exception cause) : base(message, cause) => WhatFailed = whatFailed;
 
       internal Failure WhatFailed { get; }
-
-      ///<summary>Whether the failure shows that no DbPool service is at the address, rather than that an answer was lost on the way, or that<br/>
-      /// the connect failed on this machine.</summary>
-      internal bool ShowsThatNoServiceIsThere => WhatFailed is Failure.TheConnect or Failure.TheAnswerWasUnreadable;
    }
 }

@@ -1,0 +1,50 @@
+# Temporary: measures what a connect and a pool throw when the machine has no free port. It is deleted before the release.
+name: Port shortage measurement
+
+on:
+  push:
+    branches: [no-free-port-throws-its-own-exception]
+    paths:
+      - .github/workflows/temporary-port-shortage-measurement.yml
+      - temporary-port-shortage-measurement/**
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "true"
+
+jobs:
+  measure:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '11.0.x'
+      - run: dotnet build temporary-port-shortage-measurement/PortShortageMeasurement.csproj --configuration Debug --output measurement
+      - name: Measure where no service runs
+        run: dotnet measurement/PortShortageMeasurement.dll no-service As the machine is
+      - name: Measure where no service runs, with IPv6 turned off
+        if: runner.os == 'Linux'
+        run: |
+          sudo sysctl -w net.ipv6.conf.all.disable_ipv6=1 net.ipv6.conf.lo.disable_ipv6=1
+          dotnet measurement/PortShortageMeasurement.dll no-service With IPv6 turned off
+          sudo sysctl -w net.ipv6.conf.all.disable_ipv6=0 net.ipv6.conf.lo.disable_ipv6=0
+      - name: Narrow the range of dynamic ports on Windows
+        if: runner.os == 'Windows'
+        run: |
+          netsh int ipv4 show dynamicport tcp
+          netsh int ipv4 set dynamicport tcp start=50000 num=255
+          netsh int ipv4 show dynamicport tcp
+      - name: Narrow the range of ephemeral ports on Linux
+        if: runner.os == 'Linux'
+        run: |
+          sysctl net.ipv4.ip_local_port_range
+          sudo sysctl -w net.ipv4.ip_local_port_range="50000 50254"
+      - name: Measure
+        run: dotnet measurement/PortShortageMeasurement.dll

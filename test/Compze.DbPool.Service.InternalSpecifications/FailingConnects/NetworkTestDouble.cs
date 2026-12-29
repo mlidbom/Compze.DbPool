@@ -2,37 +2,43 @@ using System.Net;
 using System.Net.Sockets;
 using Compze.DbPool.ServiceClient._private.Connecting;
 
-namespace Compze.DbPool.Service.InternalSpecifications.WithNoFreePort;
+namespace Compze.DbPool.Service.InternalSpecifications.FailingConnects;
 
-///<summary>The network of Windows, whose connects do what a specification has them do, such as fail as when no port is free: a real shortage of<br/>
-/// ports would cost every process on the machine its connections. Each host has the addresses that the network was created with. It runs on<br/>
-/// every operating system, so that the specifications do.</summary>
+///<summary>A network whose connects and lookups do what a specification has them do, such as fail as when no port is free: a real shortage of ports<br/>
+/// would cost every process on the machine its connections. It knows of its errors what the network of Windows, or of Linux, knows of them,<br/>
+/// whichever operating system it runs on.</summary>
 sealed class NetworkTestDouble : INetwork
 {
-   static readonly WindowsNetwork Windows = new();
-
+   readonly INetwork _operatingSystem;
+   readonly Func<IPAddress[]> _lookUp;
    readonly ConnectBehavior _connect;
-   readonly IPAddress[] _addresses;
 
-   internal NetworkTestDouble(ConnectBehavior connect, params IPAddress[] addresses)
+   NetworkTestDouble(INetwork operatingSystem, ConnectBehavior connect, Func<IPAddress[]> lookUp)
    {
+      _operatingSystem = operatingSystem;
       _connect = connect;
-      _addresses = addresses;
+      _lookUp = lookUp;
    }
 
-   public IPAddress[] GetAddresses(DnsEndPoint host) => _addresses;
+   ///<summary>One of Windows, on which each host has <paramref name="addresses"/>.</summary>
+   internal static NetworkTestDouble OfWindows(ConnectBehavior connect, params IPAddress[] addresses) => new(new WindowsNetwork(), connect, () => addresses);
+
+   ///<summary>One of Linux, on which each host has <paramref name="addresses"/>.</summary>
+   internal static NetworkTestDouble OfLinux(ConnectBehavior connect, params IPAddress[] addresses) => new(new LinuxNetwork(), connect, () => addresses);
+
+   ///<summary>One whose lookups go as <paramref name="lookUp"/> has it, and whose connects never get their turn.</summary>
+   internal static NetworkTestDouble WhoseLookups(Func<IPAddress[]> lookUp) => new(new OperatingSystemNetwork(), Throws(SocketError.SocketError), lookUp);
+
+   public IPAddress[] GetAddresses(DnsEndPoint host) => _lookUp();
 
    public void Connect(Socket socket, IPEndPoint address) => _connect(socket, address);
 
-   public bool IsLocalFailure(SocketException failure) => Windows.IsLocalFailure(failure);
+   public string? FindPossibleCause(SocketError error, IPEndPoint address) => _operatingSystem.FindPossibleCause(error, address);
 
    ///<summary>Connects <paramref name="socket"/> to <paramref name="address"/>, or throws what the operating system would.</summary>
    internal delegate void ConnectBehavior(Socket socket, IPEndPoint address);
 
    internal static ConnectBehavior Succeeds => INetwork.OperatingSystem.Connect;
-
-   ///<summary>What Windows throws while every port is in use.</summary>
-   internal static ConnectBehavior FindsNoFreePort => Throws(SocketError.NoBufferSpaceAvailable);
 
    internal static ConnectBehavior IsRefused => Throws(SocketError.ConnectionRefused);
 
