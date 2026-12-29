@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Net;
 using System.Net.Sockets;
+using Compze.DbPool.Service._private.Listening;
 using Compze.Threading.ResourceAccess;
 
 namespace Compze.DbPool.Service.InternalSpecifications.Network;
@@ -10,7 +11,7 @@ namespace Compze.DbPool.Service.InternalSpecifications.Network;
 /// reach the service through it at its <see cref="Address"/>.</summary>
 sealed class AProxyInFrontOfTheService : IAsyncDisposable
 {
-   readonly TcpListener _listener = new(IPAddress.Loopback, 0);
+   readonly TcpListener _listener = TcpListener.StartNew(new IPEndPoint(IPAddress.Loopback, 0));
    readonly IPEndPoint _service;
    readonly IThreadShared<Connections> _connections = IThreadShared.New(new Connections());
    readonly CancellationTokenSource _endingEveryConnection = new();
@@ -20,7 +21,6 @@ sealed class AProxyInFrontOfTheService : IAsyncDisposable
    internal AProxyInFrontOfTheService(IPEndPoint service)
    {
       _service = service;
-      _listener.Start();
       _accepting = Task.Run(AcceptUntilItStopsAnsweringAsync);
    }
 

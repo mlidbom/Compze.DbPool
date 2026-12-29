@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Net;
 using System.Net.Sockets;
+using Compze.DbPool.Service._private.Listening;
 
 namespace Compze.DbPool.Service.InternalSpecifications.Protocol;
 
@@ -11,15 +12,11 @@ sealed class AServiceOf0_34_0OpeningPools : IAsyncDisposable
 {
    static readonly byte[] PoolOpenedAsThatServiceAnsweredIt = """{"WhyRefused":null}"""u8.ToArray();
 
-   readonly TcpListener _listener = new(IPAddress.Loopback, 0);
+   readonly TcpListener _listener = TcpListener.StartNew(new IPEndPoint(IPAddress.Loopback, 0));
    readonly CancellationTokenSource _stopping = new();
    readonly Task _accepting;
 
-   internal AServiceOf0_34_0OpeningPools()
-   {
-      _listener.Start();
-      _accepting = Task.Run(AcceptUntilStoppedAsync);
-   }
+   internal AServiceOf0_34_0OpeningPools() => _accepting = Task.Run(AcceptUntilStoppedAsync);
 
    internal IPEndPoint Address => (IPEndPoint)_listener.LocalEndpoint;
 

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
 using System.Text.RegularExpressions;
+using Compze.DbPool.Service._private.Listening;
 using Compze.DbPool.Service.InternalSpecifications.AsAChildProcess;
 using Compze.Must;
 using Compze.DbPool.Tests.Infrastructure.XUnit;
@@ -171,8 +172,7 @@ public class A_service_run_by_a_logon_task : DbPoolServiceSpecification
 
    static int AFreePort()
    {
-      using var listener = new TcpListener(IPAddress.Loopback, 0);
-      listener.Start();
+      using var listener = TcpListener.StartNew(new IPEndPoint(IPAddress.Loopback, 0));
       return ((IPEndPoint)listener.LocalEndpoint).Port;
    }
 }

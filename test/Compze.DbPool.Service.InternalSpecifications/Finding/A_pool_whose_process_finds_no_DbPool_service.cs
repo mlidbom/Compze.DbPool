@@ -3,6 +3,7 @@ using System.Diagnostics.Metrics;
 using System.Net;
 using System.Net.Sockets;
 using System.Text.RegularExpressions;
+using Compze.DbPool.Service._private.Listening;
 using Compze.DbPool.ServiceClient;
 using Compze.Must;
 using Compze.DbPool.Tests.Infrastructure;
@@ -53,8 +54,7 @@ public abstract class A_pool_whose_process_finds_no_DbPool_service : UniversalTe
 
    static int APortWhereNothingListens()
    {
-      using var listener = new TcpListener(AnAddressNoServiceOfTheSpecificationsListensOn, 0);
-      listener.Start();
+      using var listener = TcpListener.StartNew(new IPEndPoint(AnAddressNoServiceOfTheSpecificationsListensOn, 0));
       return ((IPEndPoint)listener.LocalEndpoint).Port;
    }
 
@@ -144,8 +144,7 @@ public abstract class A_pool_whose_process_finds_no_DbPool_service : UniversalTe
 
       internal AListenerThatSpeaksAnotherProtocol(IPAddress listenOn)
       {
-         _listener = new TcpListener(listenOn, 0);
-         _listener.Start();
+         _listener = TcpListener.StartNew(new IPEndPoint(listenOn, 0));
          _answering = Task.Run(AnswerUntilStoppedAsync);
       }
 

@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
 using System.Threading.Channels;
+using Compze.DbPool.Service._private.Listening;
 using Compze.Threading;
 using Compze.Threading.ResourceAccess;
 
@@ -11,7 +12,7 @@ namespace Compze.DbPool.Service.InternalSpecifications.Network;
 /// it doesn't forward is made, and gets no answer until the service gives it up, or the proxy answers again.</summary>
 sealed class AProxyInFrontOfASqlServer : IAsyncDisposable
 {
-   readonly TcpListener _listener = new(IPAddress.Loopback, 0);
+   readonly TcpListener _listener = TcpListener.StartNew(new IPEndPoint(IPAddress.Loopback, 0));
    readonly DnsEndPoint _server;
    readonly IAwaitableThreadShared<Behavior> _behavior;
    readonly CancellationTokenSource _disposing = new();
@@ -21,7 +22,6 @@ sealed class AProxyInFrontOfASqlServer : IAsyncDisposable
    {
       _server = server;
       _behavior = IAwaitableThreadShared.New(behavior);
-      _listener.Start();
       _accepting = Task.Run(AcceptUntilDisposedAsync);
    }
 

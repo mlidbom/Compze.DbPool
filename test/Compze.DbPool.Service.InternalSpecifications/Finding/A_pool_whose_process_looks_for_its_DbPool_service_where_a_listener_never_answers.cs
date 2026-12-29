@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Sockets;
+using Compze.DbPool.Service._private.Listening;
 using Compze.DbPool.ServiceClient;
 using Compze.Must;
 using Compze.DbPool.Tests.Infrastructure;
@@ -19,7 +20,7 @@ public class A_pool_whose_process_looks_for_its_DbPool_service_where_a_listener_
    static readonly IPAddress AnAddressNoServiceOfTheSpecificationsListensOn = IPAddress.Parse("127.0.0.2");
 
    readonly TheSqlInstance _instance = TheSqlInstance.OfTheEngineTheSpecificationRunsOn();
-   readonly TcpListener _listenerThatNeverAccepts = new(AnAddressNoServiceOfTheSpecificationsListensOn, 0);
+   readonly TcpListener _listenerThatNeverAccepts = TcpListener.StartNew(new IPEndPoint(AnAddressNoServiceOfTheSpecificationsListensOn, 0));
    IDbPool? _pool;
    DbPoolServiceNotFoundException _notFound = null!;
 
@@ -27,7 +28,6 @@ public class A_pool_whose_process_looks_for_its_DbPool_service_where_a_listener_
 
    protected override async Task InitializeAsyncInternal()
    {
-      _listenerThatNeverAccepts.Start();
       TheProjectsDbPoolServiceSetting.PointThePoolsAt(WhereThePoolLooks);
       var pool = _pool = _instance.NewPool(TimeSpan.FromMinutes(2));
       _notFound = (await InvokingAsync(() => pool.GetDatabase("reserved where a listener never answers").OpenConnectionAsync()).Must().ThrowAsync<DbPoolServiceNotFoundException>()).Which;
