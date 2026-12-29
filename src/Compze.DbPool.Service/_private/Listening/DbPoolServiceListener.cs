@@ -28,9 +28,7 @@ sealed class DbPoolServiceListener : IAsyncDisposable
    internal DbPoolServiceListener(IPEndPoint listenAt, Func<DbPoolServiceRequest, ConnectionOfARequest, Task<AnswerOfTheDbPoolService>> answer)
    {
       _answer = answer;
-      _listener = new TcpListener(listenAt);
-      if(listenAt.Address.Equals(IPAddress.IPv6Any)) _listener.Server.DualMode = true;
-      _listener.Start();
+      _listener = TcpListener.StartNew(listenAt);
       _accepting = Task.Run(AcceptUntilStoppedAsync);
    }
 

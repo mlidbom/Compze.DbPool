@@ -80,12 +80,15 @@ Each entry's code carries a `hack:` comment naming it, so that one search finds 
 - **The caller's token takes precedence** if the driver and the caller cancel at the same time. When the caller
   hasn't cancelled, the driver's exception passes through unchanged.
 
-### `windows-port-tracker-fails-a-random-port`: a connect whose port Windows picks
+### `windows-port-tracker-fails-a-random-port`: a connect or a listener whose port Windows picks
 
-- **Does:** connects once more, on a new socket, when a pool's connect to the DbPool service fails with
-  `SocketError.NoBufferSpaceAvailable` (WSAENOBUFS, 10055), as when no port is free. `BlockingConnect.FirstConnectionTo`, in
-  `src/Compze.DbPool.ServiceClient/_private/BlockingConnect.cs`, does so once for each address of the service's machine, within the
-  patience the connect has. It writes a line to standard error.
+- **Does:** tries once more, on a new socket, when a socket whose port Windows picks fails with
+  `SocketError.NoBufferSpaceAvailable` (WSAENOBUFS, 10055), as when no port is free:
+  - **Connects of the pools to the DbPool service:** `BlockingConnect.FirstConnectionTo`, in
+    `src/Compze.DbPool.ServiceClient/_private/BlockingConnect.cs`, once for each address of the service's machine, within the
+    patience the connect has. It writes a line to standard error.
+  - **Listeners at port 0:** `TcpListenerBX.StartNew`, in `src/Compze.DbPool.Service/_private/Listening/TcpListenerBX.cs`. The
+    DbPool service listens through it, and so do the listeners of the service's specifications.
 - **Works around:** a defect in Windows' flow steering engine (`fse.sys`), whose port tracker is on where
   `PortTrackerEnabledMode` is 2, as with Hyper-V. When Windows picks a port at random and the pick is 65535, the number wraps to 0,
   the tracker rejects that, and the bind or connect fails as if no port were free. Windows then logs event 4231, at most once a
@@ -116,4 +119,4 @@ Each entry's code carries a `hack:` comment naming it, so that one search finds 
 - **Fails:** when no port is free, the second try fails too, and the failure is told as it was before the workaround.
 - **No specification covers it:** none can make Windows pick port 65535. The client's retry was tried out on 2026-12-29 in a copy of
   `BlockingConnect` whose connects could be made to fail.
-- **Could replace it:** nothing on our side. If Windows fixes the defect, the retry never runs.
+- **Could replace it:** nothing on our side. If Windows fixes the defect, neither retry ever runs.
