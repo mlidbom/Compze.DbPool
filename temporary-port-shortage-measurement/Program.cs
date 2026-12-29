@@ -79,7 +79,9 @@ void Measure(string shortage, Action<List<Socket>> useUpThePorts)
       Console.WriteLine($"  a connect to 127.0.0.1:9, where nothing listens: {Outcome(new IPEndPoint(IPAddress.Loopback, 9), held)}");
       foreach(var address in shortage.Contains("listeners") ? [] : new[] { "127.0.0.1:7531", "localhost:7531" }) //Listeners cost the connects the same as open connections do.
       {
+         useUpThePorts(held); //Again, as ports that other processes held may have come free.
          WhatAPoolThrows(address, "synchronous", pool => pool.GetDatabase("measured").OpenConnection().Dispose());
+         useUpThePorts(held);
          WhatAPoolThrows(address, "asynchronous", pool => pool.GetDatabase("measured").OpenConnectionAsync().GetAwaiter().GetResult().Dispose());
       }
    }
