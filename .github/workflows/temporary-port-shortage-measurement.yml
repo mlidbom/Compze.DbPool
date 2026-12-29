@@ -1,4 +1,4 @@
-# Temporary: measures what a connect and a pool throw when the machine has no free port. Deleted before the release.
+# Temporary: measures what a connect and a pool throw when the machine has no free port. It is deleted before the release.
 name: Port shortage measurement
 
 on:

@@ -3,13 +3,13 @@ using System.Net.Sockets;
 
 namespace Compze.DbPool.ServiceClient._private.Connecting;
 
-///<summary>What <see cref="BlockingConnect"/> needs of the network: calls that block until they succeed or throw a<br/>
-/// <see cref="SocketException"/>. A specification passes one of its own to have a connect fail as no specification can make the operating<br/>
-/// system fail it, such as for want of a free port.</summary>
+///<summary>What <see cref="BlockingConnect"/> needs of the network. Its calls block until they succeed or throw a <see cref="SocketException"/>. A<br/>
+/// specification passes one of its own to have a connect fail as no specification can make the operating system fail it, such as when no<br/>
+/// port is free.</summary>
 interface INetwork
 {
-   ///<summary>The network as the operating system offers it.</summary>
-   static INetwork OperatingSystem { get; } = new OperatingSystemNetwork();
+   ///<summary>The network of the operating system that this process runs on.</summary>
+   static INetwork OperatingSystem { get; } = System.OperatingSystem.IsWindows() ? new WindowsNetwork() : new OperatingSystemNetwork();
 
    ///<summary>Looks up the addresses of <paramref name="host"/>.</summary>
    IPAddress[] GetAddresses(DnsEndPoint host);
@@ -17,9 +17,7 @@ interface INetwork
    ///<summary>Connects <paramref name="socket"/>, a blocking one, to <paramref name="address"/>.</summary>
    void Connect(Socket socket, IPEndPoint address);
 
-   sealed class OperatingSystemNetwork : INetwork
-   {
-      public IPAddress[] GetAddresses(DnsEndPoint host) => Dns.GetHostAddresses(host.Host, host.AddressFamily);
-      public void Connect(Socket socket, IPEndPoint address) => socket.Connect(address);
-   }
+   ///<summary>Whether <paramref name="failure"/>, which a connect threw, is one that the operating system returns when no port is free. The connect<br/>
+   /// then failed on this machine, before it reached the service's, and doesn't show whether the service runs.</summary>
+   bool IsLocalFailure(SocketException failure);
 }

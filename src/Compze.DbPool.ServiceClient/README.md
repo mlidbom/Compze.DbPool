@@ -35,9 +35,9 @@ answers there is no DbPool service of this version, and after 5 seconds when not
 which, and how to start a service. Catch it to tell your own users how to start the service you use. Once the process has
 found the service, it waits 30 seconds for one that restarts.
 
-When the connects fail on the test's own machine, as when Windows has no free port, that doesn't show whether the service
-runs. The reservation then tries for the same 5 or 30 seconds, and fails with another exception, which says how the connects
-failed.
+When Windows fails the connects as it does when no port is free, with the errors 10055 and 10048, that doesn't show whether
+the service runs. The reservation then tries for the same 5 or 30 seconds, and fails with another exception, which says how
+the connects failed. On Linux, a machine with no free port still gets `DbPoolServiceNotFoundException`.
 
 ## The protocol
 

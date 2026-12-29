@@ -84,8 +84,8 @@ Each entry's code carries a `hack:` comment naming it, so that one search finds 
 
 - **Does:** tries once more, on a new socket, when a socket whose port Windows picks fails with
   `SocketError.NoBufferSpaceAvailable` (WSAENOBUFS, 10055), as when no port is free:
-  - **Connects of the pools to the DbPool service:** `BlockingConnect.ConnectAttempt.NextAfter`, in
-    `src/Compze.DbPool.ServiceClient/_private/Connecting/BlockingConnect.ConnectAttempt.cs`, once for each address of the
+  - **Connects of the pools to the DbPool service:** `BlockingConnect.AddressConnector.Connect`, in
+    `src/Compze.DbPool.ServiceClient/_private/Connecting/BlockingConnect.AddressConnector.cs`, once for each address of the
     service's machine. It writes a line to standard error.
   - **Listeners at port 0:** `TcpListenerBX.StartNew`, in `src/Compze.DbPool.Service/_private/Listening/TcpListenerBX.cs`. The
     DbPool service listens through it, and so do the listeners of the service's specifications.
@@ -132,4 +132,5 @@ Each entry's code carries a `hack:` comment naming it, so that one search finds 
   - **A listener** throws what Windows returned.
 - **What the specifications cover:** none can make Windows pick port 65535. The client's second connect is specified in
   `WithNoFreePort.A_blocking_connect`, over a network that fails the first one. No specification covers the listener's second try.
-- **Could replace it:** nothing on our side. If Windows fixes the defect, the retries run only when no port is free.
+- **Could replace it:** nothing on our side. If Windows fixes the defect, the retries run only when the connects fail so for another
+  reason, such as that no port is free.

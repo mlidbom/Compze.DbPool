@@ -9,14 +9,14 @@ namespace Compze.DbPool.ServiceClient._private.Connecting;
 ///<summary>Connects to a DbPool service with blocking connects, which need no thread-pool thread: to the first of the addresses of the<br/>
 /// service's machine that answers, within a patience. A pool's synchronous reservations, such as at a test's first<br/>
 /// <see cref="IReservedDatabase.OpenConnection"/>, connect so while every thread-pool thread may be busy.</summary>
-///<remarks>The name lookup and each connect run on a thread of their own, and the connecting thread waits for the first to succeed, with the<br/>
+///<remarks>The name lookup and the connects to each address run on a thread of their own, and the connecting thread waits for the first to succeed, with the<br/>
 /// time left of the patience as its wait's timeout: no timer, which would need a thread-pool thread to fire. The first address gets a<br/>
 /// head start of <see cref="HeadStart"/>, then the next, of the other address family first, starts while the first is still pending<br/>
 /// (RFC 8305): an address that never answers, such as a link-local IPv6 address that another machine's firewall drops, costs a quarter of<br/>
 /// a second, not the operating system's 21 seconds. Compze.Tessaging's <c>TcpConnectByName</c> connects the same way.</remarks>
-///<remarks>A connect that fails on this machine, as when no port is free (<see cref="ConnectAttempt.LocalFailure"/>), doesn't show whether the<br/>
-/// service runs. So its address is connected to again until a connect to it no longer fails so, or the patience ends. An address whose<br/>
-/// connects still failed so then decides what is thrown, however those to the other addresses failed: a<br/>
+///<remarks>A connect that fails on this machine, as Windows has it fail when no port is free (<see cref="INetwork.IsLocalFailure"/>), doesn't show<br/>
+/// whether the service runs. So its address is connected to again until a connect to it no longer fails so, or the patience ends. An address<br/>
+/// whose connects still failed so then decides what is thrown, however those to the other addresses failed: a<br/>
 /// <see cref="LocalConnectFailureException"/>.</remarks>
 ///<remarks>Each socket stays a blocking one throughout: on Unix, a socket switched back from non-blocking mode goes on emulating blocking<br/>
 /// I/O, which can need a thread-pool thread.</remarks>
@@ -25,7 +25,7 @@ sealed partial class BlockingConnect
    static readonly TimeSpan HeadStart = TimeSpan.FromMilliseconds(250);
 
    readonly IAwaitableMonitor _outcomes = IAwaitableMonitor.New();
-   readonly Queue<ConnectAttempt> _finished = new();
+   readonly Queue<AddressConnector> _finished = new();
    readonly INetwork _network;
    readonly EndPoint _service;
    readonly TimeSpan _patience;
@@ -61,9 +61,9 @@ sealed partial class BlockingConnect
 
    TimeSpan TimeLeft => _patience - Stopwatch.GetElapsedTime(_startedAt) is var left && left > TimeSpan.Zero ? left : TimeSpan.Zero;
 
-   ///<summary>Why no address answered before the patience ended, as the connects still <paramref name="pending"/> show it.</summary>
-   Exception NothingAnswered(IEnumerable<ConnectAttempt> pending) =>
-      _outcomes.Read(() => pending.Select(it => it.UnresolvedLocalFailure).FirstOrDefault(it => it != null)) is {} localFailure
+   ///<summary>Why no address answered before the patience ended, as those still <paramref name="pending"/> show it.</summary>
+   Exception NothingAnswered(IEnumerable<AddressConnector> pending) =>
+      pending.Select(it => it.UnresolvedLocalFailure).FirstOrDefault(it => it != null) is {} localFailure
          ? new LocalConnectFailureException(_service, _patience, localFailure)
          : new TimeoutException($"Nothing answered a connect to {_service} within {_patience.TotalSeconds:0.#} seconds.");
 
@@ -83,54 +83,52 @@ sealed partial class BlockingConnect
 
    Socket FirstConnectionTo(Queue<IPEndPoint> addresses, CancellationToken cancellationToken)
    {
-      var pending = new HashSet<ConnectAttempt>();
+      var pending = new HashSet<AddressConnector>();
       try
       {
          while(true)
          {
             cancellationToken.ThrowIfCancellationRequested();
-            if(addresses.TryDequeue(out var address)) pending.Add(Started(new ConnectAttempt(address)));
+            if(addresses.TryDequeue(out var address)) pending.Add(StartConnecting(address));
 
-            var untilTheNextAttempt = addresses.Count == 0 || TimeLeft < HeadStart ? TimeLeft : HeadStart;
-            if(!_outcomes.TryUpdateWhen(() => _finished.Count != 0, _finished.Dequeue, out var finished, cancellationToken, new WaitTimeout(untilTheNextAttempt)))
+            var untilTheNextAddress = addresses.Count == 0 || TimeLeft < HeadStart ? TimeLeft : HeadStart;
+            if(!_outcomes.TryUpdateWhen(() => _finished.Count != 0, _finished.Dequeue, out var finished, cancellationToken, new WaitTimeout(untilTheNextAddress)))
             {
                if(TimeLeft == TimeSpan.Zero) throw NothingAnswered(pending);
                continue;
             }
 
             pending.Remove(finished);
-            if(finished.Failure == null) return finished.Socket;
-            finished.Socket.Dispose();
+            if(finished.Connected is {} connected) return connected;
+            finished.Stop();
 
-            if(finished.LocalFailure is {} localFailure) pending.Add(Started(finished.NextAfter(localFailure)));
-            //bug: When the connects to several addresses fail differently, only the last failure is thrown, so the message leaves out the others.
-            //   On Linux with IPv6 turned off, it says of localhost that ::1 can't be assigned, and not that 127.0.0.1 refused the connect.
-            else if(finished.Failure.SourceException is not SocketException || (addresses.Count == 0 && pending.Count == 0)) finished.Failure.Throw();
+            //bug: When the connects to several addresses fail differently, what is thrown tells of only one of them, here and in NothingAnswered.
+            //   On Linux with IPv6 turned off, the message says of localhost that ::1 can't be assigned, and not that 127.0.0.1 refused the connect.
+            var failure = finished.Failure!;
+            if(failure.SourceException is not SocketException || (addresses.Count == 0 && pending.Count == 0)) failure.Throw();
          }
       }
       finally
       {
-         foreach(var attempt in pending) attempt.Socket.Dispose();
+         foreach(var connector in pending) connector.Stop();
       }
    }
 
-   ///<summary><paramref name="attempt"/>, whose connect starts once its <see cref="ConnectAttempt.Pause"/> is over.</summary>
-   ConnectAttempt Started(ConnectAttempt attempt)
+   AddressConnector StartConnecting(IPEndPoint address)
    {
-      OnAThreadOfItsOwn(() =>
+      var connector = new AddressConnector(_network, address);
+      OnAThreadOfItsOwn(connector.Connect,
+                        connected =>
                         {
-                           Thread.Sleep(attempt.Pause);
-                           _outcomes.Update(attempt.MarkConnectStarted);
-                           _network.Connect(attempt.Socket, attempt.Address);
-                           return attempt;
+                           connector.Connected = connected;
+                           _finished.Enqueue(connector);
                         },
-                        _finished.Enqueue,
                         failure =>
                         {
-                           attempt.Failure = failure;
-                           _finished.Enqueue(attempt);
+                           connector.Failure = failure;
+                           _finished.Enqueue(connector);
                         });
-      return attempt;
+      return connector;
    }
 
    ///<summary>The addresses, alternating between the families, starting with the first address's: an address of the other family is tried<br/>

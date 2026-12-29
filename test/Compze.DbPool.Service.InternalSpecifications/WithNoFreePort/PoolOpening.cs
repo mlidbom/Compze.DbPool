@@ -25,7 +25,7 @@ sealed class PoolOpening
    public TimeSpan Took { get; }
 
    ///<summary>A new client of the service at <paramref name="address"/>, as the project's setting would name it, that connects over<br/>
-   /// <paramref name="network"/>.</summary>
+   /// <paramref name="network"/>. It sets the process's setting for a moment, so a specification creates its clients one after the other.</summary>
    internal static DbPoolServiceClient NewClient(string address, INetwork network)
    {
       TheProjectsDbPoolServiceSetting.PointThePoolsAt(address);
@@ -40,17 +40,14 @@ sealed class PoolOpening
    }
 
    ///<summary>How the first request of a new client ends, made synchronously by one client and asynchronously by another, beside each other. Each<br/>
-   /// connects over a network of its own, as <paramref name="newConnecting"/> has it.</summary>
-   internal static async Task<IReadOnlyList<PoolOpening>> FirstOfNewClientsAsync(string address, Func<NetworkTestDouble.Connecting> newConnecting) =>
-      await BothWaysAsync(() => NewClient(address, new NetworkTestDouble(newConnecting())));
+   /// connects over a network of its own, as <paramref name="newConnectBehavior"/> has it.</summary>
+   internal static async Task<IReadOnlyList<PoolOpening>> FirstOfNewClientsAsync(string address, Func<NetworkTestDouble.ConnectBehavior> newConnectBehavior) =>
+      await BothWaysAsync(NewClient(address, new NetworkTestDouble(newConnectBehavior())), NewClient(address, new NetworkTestDouble(newConnectBehavior())));
 
-   ///<summary>How a request ends, made synchronously by one client and asynchronously by another, beside each other.</summary>
-   internal static async Task<IReadOnlyList<PoolOpening>> BothWaysAsync(Func<DbPoolServiceClient> getClient)
-   {
-      var synchronousClient = getClient();
-      var asynchronousClient = getClient();
-      return await Task.WhenAll(SynchronousAsync(synchronousClient), AsynchronousAsync(asynchronousClient));
-   }
+   ///<summary>How a synchronous request of <paramref name="synchronousClient"/> ends, and an asynchronous one of<br/>
+   /// <paramref name="asynchronousClient"/>, beside each other.</summary>
+   internal static async Task<IReadOnlyList<PoolOpening>> BothWaysAsync(DbPoolServiceClient synchronousClient, DbPoolServiceClient asynchronousClient) =>
+      await Task.WhenAll(SynchronousAsync(synchronousClient), AsynchronousAsync(asynchronousClient));
 
    ///<summary>How a synchronous request of <paramref name="client"/> ends, made on a thread of its own.</summary>
    internal static Task<PoolOpening> SynchronousAsync(DbPoolServiceClient client) =>

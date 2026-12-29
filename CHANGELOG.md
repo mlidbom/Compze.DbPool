@@ -11,7 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ## [0.47.0-alpha] - 2026-12-29
 
 **This release matters if your tests run on Windows, and you catch `DbPoolServiceNotFoundException`.** A test process no longer throws
-it when its connections to the DbPool service fail on its own machine, as they do when Windows has no free port.
+it when Windows fails its connections to the DbPool service as it does when no port is free.
 
 **The change is in the packages that your tests use.** Nothing changed in the DbPool service but its version.
 
@@ -19,14 +19,14 @@ it when its connections to the DbPool service fail on its own machine, as they d
   That one says that no DbPool service was found, and how to start one, but such a failure doesn't show whether the service runs.
   The new message says which error Windows returned, that this happens when no port is free, and that the service may be running.
   The exception's type isn't public.
-- **The process now tries for 5 seconds before it gives up so,** or for 30 once it has found the service. Before, it gave up after
-  its second connection failed, if it hadn't found the service yet.
+- **The process now tries for 5 seconds before it gives up so,** or for 30 once it has found the service. Before, if it
+  hadn't found the service yet, it gave up at once, after one connection or two.
 - **It covers two of Windows' errors:** `SocketError.NoBufferSpaceAvailable` (10055), and `SocketError.AddressAlreadyInUse` (10048),
   which Windows returns when the ports for connections to one address are used up.
 - **Fixed: with a host name of several addresses, such as `localhost`, a test could fail with "nothing listens",** although only one
   address had refused the connection, and Windows had failed the connection to the other.
 
-On Linux, nothing changed.
+On Linux, nothing changed: a machine with no free port still gets `DbPoolServiceNotFoundException` there.
 
 Pools and services of 0.46.0-alpha to 0.47.0-alpha work together either way round.
 

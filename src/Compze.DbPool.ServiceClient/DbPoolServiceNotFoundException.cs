@@ -8,8 +8,9 @@ namespace Compze.DbPool.ServiceClient;
 ///<remarks>A consumer can catch it to tell its users how to start the service it uses, and to stop trying for the rest of its run. Each<br/>
 /// reservation of a process that hasn't found the service yet looks for it again. Once the process has found it, losing it, as when the<br/>
 /// service restarts, fails a reservation only after the service has stayed away for 30 seconds, and with another exception.</remarks>
-///<remarks>It isn't thrown when the process's connects fail on this machine, as they do when Windows has no free port: the service may be<br/>
-/// running. The process then tries for 5 seconds, and its reservation fails with another exception, which says how the connects failed.</remarks>
+///<remarks>When Windows fails the process's connects as it does when no port is free, with the errors 10055 and 10048, the service may be running,<br/>
+/// so this isn't thrown. The process then tries for 5 seconds, and its reservation fails with another exception, which says how the connects<br/>
+/// failed. On Linux, this is thrown then too.</remarks>
 public sealed class DbPoolServiceNotFoundException : Exception
 {
    internal DbPoolServiceNotFoundException(string message, Exception? cause = null) : base(message, cause) {}

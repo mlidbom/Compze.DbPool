@@ -15,17 +15,20 @@ public static class A_blocking_connect
 {
    static readonly IPAddress FirstAddress = IPAddress.IPv6Loopback;
    static readonly IPAddress SecondAddress = IPAddress.Loopback;
-   static readonly TimeSpan Patience = TimeSpan.FromSeconds(1);
 
-   static Exception WhatItThrows(Connecting connect, params IPAddress[] addresses) => WhatItThrows(connect, Patience, addresses);
+   ///<summary>Too short for a connect to show that nothing answers: that takes 3 seconds.</summary>
+   static readonly TimeSpan ShortPatience = TimeSpan.FromSeconds(1);
 
-   static Exception WhatItThrows(Connecting connect, TimeSpan patience, params IPAddress[] addresses) =>
+   ///<summary>For a connect that ends long before its patience does.</summary>
+   static readonly TimeSpan LongPatience = TimeSpan.FromSeconds(30);
+
+   static Exception WhatItThrows(ConnectBehavior connect, TimeSpan patience, params IPAddress[] addresses) =>
       Invoking(() => BlockingConnect.To(new NetworkTestDouble(connect, addresses), new DnsEndPoint("dbpool-service.invalid", 7531), patience, CancellationToken.None).Dispose()).Must().Throw<Exception>().Which;
 
    public class with_no_free_port_for_one_of_two_addresses
    {
-      static Exception WhatItThrowsWhenTheOther(Connecting other, IPAddress withoutAPort) =>
-         WhatItThrows(At(withoutAPort, FindsNoFreePort, elsewhere: other), FirstAddress, SecondAddress);
+      static Exception WhatItThrowsWhenTheOther(ConnectBehavior other, IPAddress withoutAPort) =>
+         WhatItThrows(At(withoutAPort, FindsNoFreePort, elsewhere: other), ShortPatience, FirstAddress, SecondAddress);
 
       [XF] public void throws_a_LocalConnectFailureException_when_the_second_refuses() => WhatItThrowsWhenTheOther(IsRefused, withoutAPort: FirstAddress).Must(it => it is LocalConnectFailureException);
       [XF] public void throws_a_LocalConnectFailureException_when_the_first_refuses() => WhatItThrowsWhenTheOther(IsRefused, withoutAPort: SecondAddress).Must(it => it is LocalConnectFailureException);
@@ -35,16 +38,15 @@ public static class A_blocking_connect
 
    public class that_gets_a_port
    {
-      ///<summary>It connects every 200 milliseconds while no port is free, so the connect that gets a port, after one second, has 100 of them left.</summary>
-      [XF] public void just_before_its_patience_ends_and_no_answer_throws_a_LocalConnectFailureException() =>
-         WhatItThrows(For(TimeSpan.FromMilliseconds(900), FindsNoFreePort, then: IsNeverAnswered), patience: TimeSpan.FromMilliseconds(1100), FirstAddress).Must(it => it is LocalConnectFailureException);
+      [XF] public void a_second_before_its_patience_ends_and_no_answer_throws_a_LocalConnectFailureException() =>
+         WhatItThrows(InTurn(FindsNoFreePort, IsNeverAnswered), ShortPatience, FirstAddress).Must(it => it is LocalConnectFailureException);
 
-      [XF] public void long_before_its_patience_ends_and_no_answer_throws_a_TimeoutException() =>
-         WhatItThrows(InTurn(FindsNoFreePort, IsNeverAnswered), FirstAddress).Must(it => it is TimeoutException);
+      [XF] public void five_seconds_before_its_patience_ends_and_no_answer_throws_a_TimeoutException() =>
+         WhatItThrows(InTurn(FindsNoFreePort, IsNeverAnswered), patience: TimeSpan.FromSeconds(5), FirstAddress).Must(it => it is TimeoutException);
 
       ///<summary>The other address refused before, while this one had no port.</summary>
       [XF] public void and_is_refused_at_its_last_address_throws_that_it_was_refused() =>
-         WhatItThrows(At(FirstAddress, InTurn(FindsNoFreePort, FindsNoFreePort, IsRefused), elsewhere: IsRefused), FirstAddress, SecondAddress)
+         WhatItThrows(At(FirstAddress, InTurn(FindsNoFreePort, FindsNoFreePort, IsRefused), elsewhere: IsRefused), LongPatience, FirstAddress, SecondAddress)
            .Must(it => it is SocketException { SocketErrorCode: SocketError.ConnectionRefused });
 
       ///<summary>As when Windows' port tracker fails the first connect, while thousands of ports are free: see<br/>
@@ -52,7 +54,7 @@ public static class A_blocking_connect
       [XF] public void with_its_second_connect_returns_that_ones_socket()
       {
          using var listener = TcpListener.StartNew(new IPEndPoint(IPAddress.Loopback, 0));
-         using var connected = BlockingConnect.To(new NetworkTestDouble(InTurn(FindsNoFreePort, Succeeds)), listener.LocalEndpoint, Patience, CancellationToken.None);
+         using var connected = BlockingConnect.To(new NetworkTestDouble(InTurn(FindsNoFreePort, Succeeds)), listener.LocalEndpoint, LongPatience, CancellationToken.None);
          connected.RemoteEndPoint.Must().Be(listener.LocalEndpoint);
       }
    }
@@ -62,7 +64,7 @@ public static class A_blocking_connect
       [XF] public void throws_an_OperationCanceledException()
       {
          using var cancelledSoon = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
-         Invoking(() => BlockingConnect.To(new NetworkTestDouble(FindsNoFreePort), new IPEndPoint(FirstAddress, 7531), TimeSpan.FromSeconds(30), cancelledSoon.Token).Dispose()).Must().Throw<OperationCanceledException>();
+         Invoking(() => BlockingConnect.To(new NetworkTestDouble(FindsNoFreePort), new IPEndPoint(FirstAddress, 7531), LongPatience, cancelledSoon.Token).Dispose()).Must().Throw<OperationCanceledException>();
       }
    }
 }

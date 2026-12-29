@@ -368,7 +368,8 @@ sealed class DbPoolServiceClient
       };
 
       ///<summary>Why the service the process had found was lost: since <paramref name="since"/> ago, by <paramref name="first"/>. The<br/>
-      /// <paramref name="last"/> failure tells whether something answers the connect now: how to start a service only where nothing does.</summary>
+      /// <paramref name="last"/> failure tells whether something answers the connect now: how to start a service only where nothing does, and the<br/>
+      /// connects didn't fail on this machine.</summary>
       string WhyTheServiceWasLost(ExchangeFailedException last, ExchangeFailedException first, TimeSpan since)
       {
          var theService = $"The DbPool service at {_client.ServiceAddress}, {_client._whereTheAddressComesFrom},";
