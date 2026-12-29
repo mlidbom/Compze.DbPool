@@ -29,15 +29,25 @@ When no service is found on the test's own machine and one is installed there, a
 
 ## When there is no service
 
-The first time a process looks for the service, a reservation that finds none fails within a few seconds with
-`DbPoolServiceNotFoundException`: at once when the machine's name doesn't resolve, nothing listens at the address, or what
-answers there is no DbPool service of this version, and after 5 seconds when nothing answers the connect. The message says
-which, and how to start a service. Catch it to tell your own users how to start the service you use. Once the process has
-found the service, it waits 30 seconds for one that restarts.
+The first time a process looks for the service, a reservation fails at once with `DbPoolServiceNotFoundException` when it finds
+none:
 
-When Windows fails the connects as it does when no port is free, with the errors 10055 and 10048, that doesn't show whether
-the service runs. The reservation then tries for the same 5 or 30 seconds, and fails with another exception, which says how
-the connects failed. On Linux, a machine with no free port still gets `DbPoolServiceNotFoundException`.
+- every address of the service's machine refused the connection
+- the machine's name doesn't resolve
+- what answered is no DbPool service of this version
+
+The message says which, and how to start a service if none runs. Catch the exception to tell your own users how to start the
+service you use.
+
+**Any other failure doesn't show whether the service runs.** Nothing may answer, as when the service's machine is switched off or a
+firewall drops the connection. The connection may also fail on the test's own machine, as when no port is free there. The
+reservation then tries for 5 seconds, and fails with another exception. If something accepts the connection and gives no answer,
+the reservation waits for 45 seconds.
+
+Once the process has found the service, it waits 30 seconds for one that restarts.
+
+Each message says what happened at each address of the service's machine. A cause that it names is one that is possible, not
+known.
 
 ## The protocol
 

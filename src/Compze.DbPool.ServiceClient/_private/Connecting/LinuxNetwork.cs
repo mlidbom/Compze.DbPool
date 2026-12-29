@@ -10,6 +10,6 @@ sealed class LinuxNetwork : OperatingSystemNetwork
    /// every connect to an IPv6 address where IPv6 is turned off, as to <c>localhost</c>'s <c>::1</c>.</summary>
    public override string? FindPossibleCause(SocketError error, IPEndPoint address) =>
       error != SocketError.AddressNotAvailable ? null
-      : address.AddressFamily == AddressFamily.InterNetworkV6 ? $"IPv6 is turned off, or {NoPortIsFree}"
-      : NoPortIsFree;
+      : address.AddressFamily == AddressFamily.InterNetworkV6 ? $"IPv6 is turned off, or {NoPortIsFreeForTheAddress}"
+      : NoPortIsFreeForTheAddress;
 }

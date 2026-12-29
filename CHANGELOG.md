@@ -10,23 +10,29 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [0.47.0-alpha] - 2026-12-29
 
-**This release matters if your tests run on Windows, and you catch `DbPoolServiceNotFoundException`.** A test process no longer throws
-it when Windows fails its connections to the DbPool service as it does when no port is free.
+**This release matters if you catch `DbPoolServiceNotFoundException`: you now get it in fewer cases.** It tells your users that no
+DbPool service was found, so it is now thrown only when what the test process met means that:
+
+- every address of the service's machine refused the connection
+- the machine's name doesn't resolve
+- what answered is no DbPool service of this version
 
 **The change is in the packages that your tests use.** Nothing changed in the DbPool service but its version.
 
-- **Changed: when Windows fails the connections of a test process, you get another exception than `DbPoolServiceNotFoundException`.**
-  That one says that no DbPool service was found, and how to start one, but such a failure doesn't show whether the service runs.
-  The new message says which error Windows returned, that this happens when no port is free, and that it doesn't show whether the
-  service runs. The exception's type isn't public.
-- **The process now tries for 5 seconds before it gives up so,** or for 30 once it has found the service. Before, if it
-  hadn't found the service yet, it gave up at once, after one connection or two.
-- **It covers two of Windows' errors:** `SocketError.NoBufferSpaceAvailable` (10055), and `SocketError.AddressAlreadyInUse` (10048),
-  which Windows returns when the ports for connections to one address are used up.
+- **Changed: every other failure throws another exception, whose type isn't public,** as it doesn't show whether the service runs. You no
+  longer get `DbPoolServiceNotFoundException` when:
+  - nothing answers within 5 seconds, as when the service's machine is switched off, or a firewall drops the connection
+  - something accepts the connection, and then gives no answer within 45 seconds, or ends the connection each time for 5 seconds
+  - the lookup of the machine's name doesn't end within 5 seconds, or fails with an error that doesn't mean that the name doesn't resolve
+  - the connection fails with any other error, such as that the network is unreachable, or what Windows and Linux return when no port
+    is free on the test's own machine
+- **Changed: the process tries for 5 seconds before it gives up after such an error.** Before, it gave up at once. One such error is what
+  Linux returns for `localhost`'s address `::1` when IPv6 is turned off. If no service runs there, a test at `localhost` now fails after
+  5 seconds, and not with `DbPoolServiceNotFoundException`.
+- **The messages say what happened, and no more.** They list each address of the service's machine with its own result, where they named
+  only one of them before. A cause that isn't known is told as a possible one, and the advice begins with "If no DbPool service runs".
 - **Fixed: with a host name of several addresses, such as `localhost`, a test could fail with "nothing listens",** although only one
-  address had refused the connection, and Windows had failed the connection to the other.
-
-On Linux, nothing changed: a machine with no free port still gets `DbPoolServiceNotFoundException` there.
+  address had refused the connection, and the connection to the other had failed for want of a free port.
 
 Pools and services of 0.46.0-alpha to 0.47.0-alpha work together either way round.
 

@@ -1,16 +1,15 @@
 namespace Compze.DbPool.ServiceClient;
 
 ///<summary>The PostgreSQL, MySQL or SQL Server pools of this process found no DbPool service to reserve their databases from, the first<br/>
-/// time the process looked for it, within a few seconds: the name of the service's machine doesn't resolve, nothing listens at the<br/>
-/// service's address, nothing answered there, or what answers there is no DbPool service of this version; or, after the 45 seconds a<br/>
-/// pool waits for an answer, what listens there gave the first request no answer. The message says which, and, but for the last, how to<br/>
-/// start a service.</summary>
+/// time the process looked for it: every address of the service's machine refused the connection, the name of the machine doesn't resolve, or<br/>
+/// what answered is no DbPool service of this version. The message says which, and how to start a service if none runs.</summary>
 ///<remarks>A consumer can catch it to tell its users how to start the service it uses, and to stop trying for the rest of its run. Each<br/>
-/// reservation of a process that hasn't found the service yet looks for it again. Once the process has found it, losing it, as when the<br/>
-/// service restarts, fails a reservation only after the service has stayed away for 30 seconds, and with another exception.</remarks>
-///<remarks>When Windows fails the process's connects as it does when no port is free, with the errors 10055 and 10048, the service may be running,<br/>
-/// so this isn't thrown. The process then tries for 5 seconds, and its reservation fails with another exception, which says how the connects<br/>
-/// failed. On Linux, this is thrown also when no port is free.</remarks>
+/// reservation of a process that hasn't found the service yet looks for it again.</remarks>
+///<remarks>It isn't thrown for what doesn't show whether the service runs: when nothing answers, as when the service's machine is switched off or a<br/>
+/// firewall drops the connection, when what accepted the connection gives no answer, or when the connection fails otherwise, as when no port<br/>
+/// is free on this machine. Such a reservation tries for 5 seconds, or waits 45 for an answer, and then fails with another exception, whose<br/>
+/// message says what happened. So does one that loses the service once the process has found it, as when the service restarts, after 30<br/>
+/// seconds.</remarks>
 public sealed class DbPoolServiceNotFoundException : Exception
 {
    internal DbPoolServiceNotFoundException(string message, Exception? cause = null) : base(message, cause) {}

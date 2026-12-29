@@ -87,19 +87,19 @@ public static class A_process_that_looks_for_its_DbPool_service
 
       [XF] public Task with_every_port_of_Windows_in_use_for_the_services_address() => TheMessageSaysAsync(
          nameof(with_every_port_of_Windows_in_use_for_the_services_address), AtAnAddress,
-         $"The connect to {AtAnAddress} failed with AddressAlreadyInUse, as can happen when no port is free on this machine: {OperatingSystemMessage(SocketError.AddressAlreadyInUse)}");
+         $"The connect to {AtAnAddress} failed with AddressAlreadyInUse, as can happen when no port of this machine is free for another connection to that address: {OperatingSystemMessage(SocketError.AddressAlreadyInUse)}");
 
       [XF] public Task with_every_port_of_Linux_in_use_for_the_services_address() => TheMessageSaysAsync(
          nameof(with_every_port_of_Linux_in_use_for_the_services_address), AtAnAddress,
-         $"The connect to {AtAnAddress} failed with AddressNotAvailable, as can happen when no port is free on this machine: {OperatingSystemMessage(SocketError.AddressNotAvailable)}");
+         $"The connect to {AtAnAddress} failed with AddressNotAvailable, as can happen when no port of this machine is free for another connection to that address: {OperatingSystemMessage(SocketError.AddressNotAvailable)}");
 
       [XF] public Task on_Linux_with_IPv6_turned_off_where_the_other_address_refuses() => TheMessageSaysAsync(
          nameof(on_Linux_with_IPv6_turned_off_where_the_other_address_refuses), AtAHostName,
-         $"The connect to [::1]:7531 failed with AddressNotAvailable, as can happen when IPv6 is turned off, or no port is free on this machine: {OperatingSystemMessage(SocketError.AddressNotAvailable)} 127.0.0.1:7531 refused the connection.");
+         $"The connect to [::1]:7531 failed with AddressNotAvailable, as can happen when IPv6 is turned off, or no port of this machine is free for another connection to that address: {OperatingSystemMessage(SocketError.AddressNotAvailable)} 127.0.0.1:7531 refused the connection.");
 
       [XF] public Task on_Windows_with_no_free_port_for_one_address_where_the_other_refuses() => TheMessageSaysAsync(
          nameof(on_Windows_with_no_free_port_for_one_address_where_the_other_refuses), AtAHostName,
-         $"[::1]:7531 refused the connection. The connect to 127.0.0.1:7531 failed with AddressAlreadyInUse, as can happen when no port is free on this machine: {OperatingSystemMessage(SocketError.AddressAlreadyInUse)}");
+         $"[::1]:7531 refused the connection. The connect to 127.0.0.1:7531 failed with AddressAlreadyInUse, as can happen when no port of this machine is free for another connection to that address: {OperatingSystemMessage(SocketError.AddressAlreadyInUse)}");
 
       [XF] public Task with_the_network_unreachable() => TheMessageSaysAsync(
          nameof(with_the_network_unreachable), AtAnAddress,

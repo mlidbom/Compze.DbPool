@@ -10,6 +10,10 @@ sealed class WindowsNetwork : OperatingSystemNetwork
    /// <see cref="SocketError.AddressAlreadyInUse"/> when each is in use for a connection to the same address, as one that waits out its close is.</summary>
    ///<remarks>Neither shows that no port was free: Windows documents the first for a lack of buffer space too, and a defect of its port tracker<br/>
    /// brings it about while thousands of ports are free.</remarks>
-   public override string? FindPossibleCause(SocketError error, IPEndPoint address) =>
-      error is SocketError.NoBufferSpaceAvailable or SocketError.AddressAlreadyInUse ? NoPortIsFree : null;
+   public override string? FindPossibleCause(SocketError error, IPEndPoint address) => error switch
+   {
+      SocketError.NoBufferSpaceAvailable => "no port is free on this machine",
+      SocketError.AddressAlreadyInUse    => NoPortIsFreeForTheAddress,
+      _                                  => null
+   };
 }
