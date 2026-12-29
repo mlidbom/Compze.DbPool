@@ -48,3 +48,6 @@ jobs:
           sudo sysctl -w net.ipv4.ip_local_port_range="50000 50254"
       - name: Measure
         run: dotnet measurement/PortShortageMeasurement.dll
+      - run: dotnet build src/Compze.DbPool.Service/Compze.DbPool.Service.csproj --configuration Debug --output service
+      - name: Measure once the service was found
+        run: dotnet measurement/PortShortageMeasurement.dll found service/Compze.DbPool.Service.dll

@@ -23,6 +23,68 @@ if(args is ["no-service", ..])
    return;
 }
 
+if(args is ["found", var serviceProgram])
+{
+   // What a pool throws once its process has found the service, when the service then stops, and when no port is free for it.
+   Console.WriteLine("== The process has found its service");
+   using var stopping = StartService(7541);
+   using var running = StartService(7542);
+   WhatAPoolThrows("127.0.0.1:7541", "as the process finds the service", pool => pool.GetDatabase("measured").OpenConnection().Dispose());
+   WhatAPoolThrows("127.0.0.1:7542", "as the process finds the service", pool => pool.GetDatabase("measured").OpenConnection().Dispose());
+   stopping.Kill();
+   stopping.WaitForExit();
+   var held = new List<Socket>();
+   var used = 0;
+   while(true)
+   {
+      var once = new List<Socket>();
+      if(TryConnect(new IPEndPoint(IPAddress.Loopback, 7542), once) is not null) break;
+      used++;
+      if(OperatingSystem.IsWindows())
+      {
+         once[0].Shutdown(SocketShutdown.Send); //Its port then waits out the close, which costs only the connections to this address.
+         while(once[0].Receive(new byte[16]) != 0) {}
+         once[0].Dispose();
+      } else held.AddRange(once); //Linux hands such a port out again after a second.
+   }
+   Console.WriteLine($"  {used} connections used up the ports for 127.0.0.1:7542");
+   var stopped = NewPool("127.0.0.1:7541");
+   var withoutPorts = NewPool("127.0.0.1:7542");
+   var ended = new[] { ("whose service has stopped", stopped), ("with no free port for its service", withoutPorts) }.Select(it => Task.Factory.StartNew(() =>
+   {
+      var startedAt = Stopwatch.GetTimestamp();
+      try { it.Item2.GetDatabase("measured").OpenConnection().Dispose(); return "reserved"; }
+      catch(Exception thrown) { return $"  a pool {it.Item1}, after {Stopwatch.GetElapsedTime(startedAt).TotalSeconds:0.00} seconds: {thrown.GetType().Name}: {thrown.Message}"; }
+   }, TaskCreationOptions.LongRunning)).ToArray();
+   Task.WaitAll(ended);
+   foreach(var one in ended) Console.WriteLine(one.Result);
+   running.Kill();
+   GC.KeepAlive(held);
+   return;
+
+   static IDbPool NewPool(string address)
+   {
+      AppContext.SetData("Compze.DbPool.Service", address);
+      return IDbPool.NewPgSql(TimeSpan.FromMinutes(1));
+   }
+
+   Process StartService(int port)
+   {
+      var configuration = Path.GetFullPath($"service-{port}.json");
+      var addressFile = Path.GetFullPath($"service-{port}.address");
+      File.WriteAllText(configuration, $$"""{ "ListenOn": "127.0.0.1", "Port": {{port}} }""");
+      var process = Process.Start(new ProcessStartInfo("dotnet", [serviceProgram, "run", "--configuration", configuration, "--address-file", addressFile]) { RedirectStandardOutput = true }) ?? throw new InvalidOperationException("The service didn't start.");
+      process.OutputDataReceived += (_, _) => {};
+      process.BeginOutputReadLine();
+      for(var wait = 0; !File.Exists(addressFile); wait++)
+      {
+         if(wait > 300 || process.HasExited) throw new InvalidOperationException("The service didn't start.");
+         Thread.Sleep(100);
+      }
+      return process;
+   }
+}
+
 using var serviceListener = Listener.At(service);
 using var anotherListener = Listener.At(another);
 
