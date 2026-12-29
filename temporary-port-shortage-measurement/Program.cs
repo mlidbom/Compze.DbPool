@@ -26,7 +26,7 @@ Measure("Ports used up by connections to the service's own address that the clie
    {
       var once = new List<Socket>();
       if(TryConnect(service, once) is not null) return;
-      once[0].Shutdown(SocketShutdown.Both);
+      once[0].Shutdown(SocketShutdown.Send);
       while(once[0].Receive(new byte[16]) != 0) {}
       once[0].Dispose();
    }
@@ -123,12 +123,13 @@ static void WhatAPoolThrows(string address, string how, Action<IDbPool> reserve)
 
    var took = Stopwatch.GetElapsedTime(startedAt);
    Console.SetError(standardError);
-   Console.WriteLine($"  a pool whose service is at {address}, {how}, after {took.TotalSeconds:0.00} seconds: {(thrown is null ? "reserved" : $"{thrown.GetType().FullName}: {thrown.Message}")}");
+   Console.WriteLine($"  a pool whose service is at {address}, {how}, after {took.TotalSeconds:0.00} seconds: {(thrown is null ? "reserved" : $"{thrown.GetType().Name}: {thrown.Message[..Math.Min(thrown.Message.Length, 330)]}")}");
    var lines = writtenToStandardError.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries);
    Console.WriteLine($"     {lines.Length} lines on standard error{(lines.Length == 0 ? "" : $", the first: {lines[0].Trim()}")}");
 }
 
-///<summary>Accepts connections until disposed, and reads each to its end, so that its client is the one that closes first.</summary>
+///<summary>Accepts connections until disposed, and reads each to its end, so that its client is the one that closes first. It answers a request as
+/// no DbPool service does, so that a pool that gets a port ends at once.</summary>
 sealed class Listener : IDisposable
 {
    readonly TcpListener _listener;
@@ -157,7 +158,7 @@ sealed class Listener : IDisposable
       {
          try
          {
-            while(await connection.ReceiveAsync(new byte[1024]) != 0) {}
+            while(await connection.ReceiveAsync(new byte[1024]) != 0) await connection.SendAsync("HTTP/1.1 400 Bad Request\r\n\r\n"u8.ToArray());
          }
          catch(SocketException) {}
       }
