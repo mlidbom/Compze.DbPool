@@ -8,6 +8,22 @@ Each package's history before it moved here, from Compze's repository, is in its
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.46.5-alpha] - 2026-12-29
+
+**This release matters if your tests run on Windows, above all with Hyper-V on.** Windows has a defect there: once in a great while, it
+fails a new connection as if the machine had no free port, although thousands are free.
+
+**The fix is in the packages that your tests use, so raise their version.** In the DbPool service, only the last point below changed.
+
+- **Fixed: tests could fail with `DbPoolServiceNotFoundException`, "No DbPool service was found", although the service ran.** It happened
+  when Windows failed the first connection of a test process so. The process now connects once more, from another port, and writes a
+  line about it to standard error. If that fails too, as when the machine really has no free port, you get the same exception as
+  before.
+- **The DbPool service also tries once more when Windows fails its listener so,** which can only happen with `Port` 0, where Windows
+  picks the port. Before, the service didn't start.
+
+Pools and services of 0.46.0-alpha to 0.46.5-alpha work together either way round.
+
 ## [0.46.4-alpha] - 2026-12-26
 
 **This release matters if one of your DbPool service's database servers can be down, or too busy to answer,** as when a test run fills
