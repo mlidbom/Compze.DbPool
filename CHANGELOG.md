@@ -8,6 +8,13 @@ Each package's history before it moved here, from Compze's repository, is in its
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.47.1-alpha] - 2026-12-31
+
+**You don't need this release:** nothing changes for you in any of the six packages, nor in the action `start-dbpool-service`. Four
+internal types moved to other namespaces.
+
+Pools and services of 0.46.0-alpha to 0.47.1-alpha work together either way round.
+
 ## [0.47.0-alpha] - 2026-12-29
 
 **This release matters if you catch `DbPoolServiceNotFoundException`: you now get it in fewer cases.** It tells your users that no
