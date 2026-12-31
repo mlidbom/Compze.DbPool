@@ -2,6 +2,11 @@
   <PropertyGroup>
     <IsTestProject>true</IsTestProject>
   </PropertyGroup>
+  <!-- Tells Compze.CodePolicies.Analyzers that every project here is test code, whose types may be in any namespace: also the ones that
+       set IsTestProject to false, as they contain no tests to run. -->
+  <PropertyGroup>
+    <CompzeIsTestCode>true</CompzeIsTestCode>
+  </PropertyGroup>
   <!-- After IsTestProject, which the repository's Directory.Build.props reads. -->
   <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)..'))" />
 </Project>
