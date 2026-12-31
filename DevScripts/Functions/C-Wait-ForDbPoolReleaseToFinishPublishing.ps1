@@ -3,7 +3,7 @@ function C-Wait-ForDbPoolReleaseToFinishPublishing {
     .SYNOPSIS
     Waits for DbPool's tag release to reach the shared feed and create its GitHub release.
     .DESCRIPTION
-    Returns as soon as both jobs succeed. It doesn't follow nuget-org, paused while nuget.org keeps the account locked.
+    Returns as soon as both jobs succeed. It doesn't follow nuget-org, as nothing waits for nuget.org.
     Throws with the run URL if a required job fails, is skipped, or takes longer than 15 minutes.
 
     It writes which run it follows, with its URL, at the start, and the reason when it fails, to the information stream,

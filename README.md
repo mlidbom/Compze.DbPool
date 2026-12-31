@@ -10,7 +10,7 @@ pool. When the test returns it, the service empties it for the next borrower.
 | [Compze.DbPool.PostgreSql](https://www.nuget.org/packages/Compze.DbPool.PostgreSql) | PostgreSQL databases: `IDbPool.NewPgSql()` |
 | [Compze.DbPool.MySql](https://www.nuget.org/packages/Compze.DbPool.MySql) | MySQL databases: `IDbPool.NewMySql()` |
 | [Compze.DbPool.ServiceClient](https://www.nuget.org/packages/Compze.DbPool.ServiceClient) | How the server layers reserve their databases from a DbPool service. Not for direct use |
-| [Compze.DbPool.Service](https://www.nuget.org/packages/Compze.DbPool.Service) | The DbPool service, a .NET tool: owns the database servers and lends their databases to the pools of every machine on a trusted network |
+| [Compze.DbPool.Service](src/Compze.DbPool.Service/README.md) | The DbPool service, a .NET tool from the feed `https://nuget.compze.net/index.json`: owns the database servers and lends their databases to the pools of every machine on a trusted network |
 
 **In GitHub Actions,** the action
 [start-dbpool-service](src/Compze.DbPool.Service/README.md#in-a-github-actions-job) starts the service for a job's tests:
@@ -34,8 +34,8 @@ on separate lines. Each layer reserves its databases from a DbPool service.
 ## Releasing
 
 All six packages are released together, at the version in `Directory.Build.props`, by pushing the tag `v<version>` on a
-commit whose CI run passed: `.github/workflows/publish.yml` publishes them to the shared feed, nuget.compze.net, and to
-nuget.org, with that version's section of `CHANGELOG.md` as the GitHub release's notes.
+commit whose CI run passed: `.github/workflows/publish.yml` publishes them to the shared feed, nuget.compze.net, and all but
+Compze.DbPool.Service to nuget.org, with that version's section of `CHANGELOG.md` as the GitHub release's notes.
 The tag also releases the GitHub action, which jobs use at it.
 
 ## License

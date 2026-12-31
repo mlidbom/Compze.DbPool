@@ -1,7 +1,7 @@
 # Compze.DbPool.ServiceClient
 
 How the PostgreSQL, MySQL and SQL Server providers of [Compze.DbPool](https://www.nuget.org/packages/Compze.DbPool) reserve
-their databases from a [DbPool service](https://www.nuget.org/packages/Compze.DbPool.Service). Take a dependency on the
+their databases from a [DbPool service](https://github.com/mlidbom/Compze.DbPool/blob/main/src/Compze.DbPool.Service/README.md). Take a dependency on the
 provider of your engine, such as [Compze.DbPool.PostgreSql](https://www.nuget.org/packages/Compze.DbPool.PostgreSql), rather
 than on this package: its one public type is the exception below.
 

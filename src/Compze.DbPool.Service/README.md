@@ -29,9 +29,12 @@ first's do (below).
 ## Running it
 
 ```powershell
-dotnet tool install --global Compze.DbPool.Service --prerelease
+dotnet tool install --global Compze.DbPool.Service --prerelease --add-source https://nuget.compze.net/index.json
 compze-dbpool-service run
 ```
+
+New versions of the service are only on the feed `https://nuget.compze.net/index.json`. nuget.org has old ones, up to
+0.30.0-alpha. Where a `nuget.config` maps packages to sources, add the feed there instead of with `--add-source`.
 
 The service runs on the ASP.NET Core runtime, which serves its web pages. The .NET SDK includes it; a machine with only the
 .NET runtime needs the ASP.NET Core runtime of the same version too.
@@ -349,7 +352,8 @@ the machine and no fixed port:
 
 1. **Get the tool without installing it for the machine:** a local tool manifest in your repository
    (`dotnet new tool-manifest`, then `dotnet tool install Compze.DbPool.Service --prerelease`, and `dotnet tool restore`
-   where it runs), or `dotnet tool install Compze.DbPool.Service --prerelease --tool-path <folder>`.
+   where it runs), or `dotnet tool install Compze.DbPool.Service --prerelease --tool-path <folder>`. Either takes the feed
+   `https://nuget.compze.net/index.json` in your `nuget.config`.
 2. **Write its configuration to a file of your own:**
 
    ```json

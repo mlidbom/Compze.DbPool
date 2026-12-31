@@ -1,7 +1,6 @@
 # Publishes a release of the DbPool family when its tag, v<version>, is pushed on a commit whose CI run passed: the six
-# packages to the shared feed and to nuget.org, and a GitHub release with that version's section of CHANGELOG.md once the
-# shared feed serves them. Nothing waits for nuget.org, and its job is paused while nuget.org has locked the account, since
-# 2026-12-10. The shared feed keeps every version.
+# packages to the shared feed, all of them but Compze.DbPool.Service to nuget.org, and a GitHub release with that version's
+# section of CHANGELOG.md once the shared feed serves them. Nothing waits for nuget.org. The shared feed keeps every version.
 name: Publish
 
 on:
@@ -122,10 +121,8 @@ jobs:
           prerelease=$([[ "$VERSION" == *-* ]] && echo --prerelease || true)
           gh release create "$GITHUB_REF_NAME" release/*.nupkg --repo "$GITHUB_REPOSITORY" --title "$VERSION" --notes-file release/release-notes.md $prerelease
 
-  # Paused while nuget.org keeps the account locked, since 2026-12-10: it was failing at every tag. To resume, delete the
-  # if: false below.
+  # Every package but Compze.DbPool.Service. When this job alone fails, the release is out all the same.
   nuget-org:
-    if: false
     needs: pack
     runs-on: ubuntu-latest
     permissions:
@@ -140,6 +137,11 @@ jobs:
         with:
           name: ${{ needs.pack.outputs.artifact }}-symbols-and-notes
           path: release
+
+      # nuget.org locked the account on 2026-12-10, and with it all our packages there, because one antivirus engine flagged
+      # Compze.DbPool.Service 0.28.1-alpha by mistake. A new version of it could be flagged again.
+      - name: Leave out Compze.DbPool.Service
+        run: rm release/Compze.DbPool.Service.[0-9]*
 
       # nuget.org Trusted Publishing: a policy on nuget.org (owner MagnusLidbom) trusts repository mlidbom/Compze.DbPool,
       # workflow file publish.yml. Renaming this file or the repository stops publishing until that policy is updated. The key
