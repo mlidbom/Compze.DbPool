@@ -1,3 +1,5 @@
+using Compze.DbPool.ServiceClient._private.Protocol;
+
 namespace Compze.DbPool.ServiceClient._internal.Protocol;
 
 ///<summary>What a pool asks of the DbPool service: one of four operations on the pool <see cref="PoolId"/>, at the service's instance of<br/>

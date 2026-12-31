@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Compze.DbPool.ServiceClient._private.Protocol;
 using Compze.Threading.Tasks;
 
 namespace Compze.DbPool.ServiceClient._internal.Protocol;

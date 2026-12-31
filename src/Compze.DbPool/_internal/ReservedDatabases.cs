@@ -1,4 +1,5 @@
 using System.Data.Common;
+using Compze.DbPool._private;
 
 namespace Compze.DbPool._internal;
 

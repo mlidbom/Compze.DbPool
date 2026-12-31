@@ -1,4 +1,4 @@
-namespace Compze.DbPool._internal;
+namespace Compze.DbPool._private;
 
 ///<summary>Thrown by an <see cref="IDbPool"/>'s <see cref="IDisposable.Dispose"/> when connections the pool opened were still open: the pool<br/>
 /// closed them, and returned their databases, but whoever used them still meant to, or forgot to close them. Either is a bug: another pool<br/>

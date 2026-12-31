@@ -1,6 +1,7 @@
 using System.Data.Common;
+using Compze.DbPool._internal;
 
-namespace Compze.DbPool._internal;
+namespace Compze.DbPool._private;
 
 ///<summary>An <see cref="IReservedDatabase{TConnection}"/> of a DbPool's, which takes the settings of a driver's connection string that its<br/>
 /// database's package hands it.</summary>

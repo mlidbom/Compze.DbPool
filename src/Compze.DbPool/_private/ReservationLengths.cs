@@ -1,4 +1,4 @@
-namespace Compze.DbPool._internal;
+namespace Compze.DbPool._private;
 
 ///<summary>How long a pool's reservations last unless its creator says otherwise.</summary>
 static class ReservationLengths

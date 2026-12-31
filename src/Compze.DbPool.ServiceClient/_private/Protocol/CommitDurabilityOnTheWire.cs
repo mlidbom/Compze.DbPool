@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace Compze.DbPool.ServiceClient._internal.Protocol;
+namespace Compze.DbPool.ServiceClient._private.Protocol;
 
 ///<summary>How the protocol writes a <see cref="CommitDurability"/>: by name, and <see cref="CommitDurability.Fastest"/> as <c>AsTheServerIs</c>,<br/>
 /// the name that the clients and services of 0.35.0-alpha give a pool's default durability. So, with no new version of the protocol, a<br/>
