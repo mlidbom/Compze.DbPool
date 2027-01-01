@@ -25,7 +25,7 @@
   </ItemGroup>
   <!-- The analyzers of the namespaces _internal and _private, in every project: a public type inside one, an internal type outside
        them, a use of another assembly's _private type, and internals granted to a test project whose name doesn't say that it tests
-       internals. Their warnings are errors here: see .editorconfig. Private assets, so that no DbPool package depends on it. -->
+       internals. Private assets, so that no DbPool package depends on it. -->
   <ItemGroup>
     <PackageReference Include="Compze.CodePolicies.Analyzers" PrivateAssets="all" />
   </ItemGroup>
